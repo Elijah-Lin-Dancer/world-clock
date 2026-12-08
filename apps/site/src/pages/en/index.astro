@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { t, altPath } from '../../i18n/ui';
+
+const lang = 'en' as const;
+---
+<BaseLayout lang={lang} title={t(lang, 'site.title')} description={t(lang, 'site.description')}>
+  <main>
+    <h1>{t(lang, 'site.title')}</h1>
+    <p>{t(lang, 'site.tagline')}</p>
+    <p>
+      <a href={altPath('zh', Astro.url.pathname)}>{t(lang, 'nav.switch')}</a>
+    </p>
+  </main>
+</BaseLayout>

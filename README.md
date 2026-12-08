@@ -2,7 +2,18 @@
 
 跨时区协作工具。目标不是「查那边几点」，而是「把会定下来」。
 
-> **状态**：段 0–2 完成（立项 / 调研 / 验收标准），**尚未开始编码**。当前仓库为规划文档。
+> **状态**：段 0–3 完成（立项 / 调研 / 验收标准 / 方案冻结），段 4 第一批已跑通——workspace + Astro 双语骨架 + `tz-core` 空壳 + 1 条预期红测试。**业务功能尚未实现。**
+
+## 本地运行
+
+需要 **Node ≥ 22.23.4**（Astro 7 硬要求）与 pnpm。
+
+```bash
+pnpm install
+pnpm dev      # http://localhost:4321/ ，/en/ 为英文版
+pnpm build    # 产物在 apps/site/dist
+pnpm test     # 当前故意为红：not implemented: zonedAt（第二批转绿）
+```
 
 ## 为什么做这个
 

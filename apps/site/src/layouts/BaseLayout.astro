@@ -1,0 +1,40 @@
+---
+import { SITE_URL } from '../config';
+import { languages, defaultLang, altPath, htmlLang, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description: string;
+}
+
+const { lang, title, description } = Astro.props;
+const pathname = Astro.url.pathname;
+
+const absolute = (p: string) => new URL(p, SITE_URL).href;
+const canonical = absolute(pathname);
+const xDefault = absolute(altPath(defaultLang, pathname));
+const alternates = (Object.keys(languages) as Lang[]).map((l) => ({
+  hreflang: htmlLang(l),
+  href: absolute(altPath(l, pathname)),
+}));
+
+// 把 Astro 实际解析出的语言写进 HTML 属性 —— 这是 ADR 0002「currentLocale 在无前缀页
+// 是否返回 zh」的验证点：curl 抓 HTML 就能核对，不用靠猜。
+const resolvedLocale = Astro.currentLocale ?? 'undefined';
+---
+<!doctype html>
+<html lang={htmlLang(lang)} data-locale={resolvedLocale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={a.href} />)}
+    <link rel="alternate" hreflang="x-default" href={xDefault} />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
