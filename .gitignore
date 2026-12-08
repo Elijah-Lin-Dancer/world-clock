@@ -1,0 +1,22 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.astro/
+.output/
+.vercel/
+.wrangler/
+
+# 环境与密钥（铁律 3e：绝不入库）
+.env
+.env.*
+!.env.example
+
+# 工作台账（段 7 交付闸：过程产物不进公开仓库）
+.work/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
