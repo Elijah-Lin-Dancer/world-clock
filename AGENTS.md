@@ -4,7 +4,17 @@
 
 **一句话**：跨时区协作工具——把「查那边几点」升级为「把会定下来」：查时间 → 找重叠工作时段 → 生成可直接粘贴的会议时间。v1.0 = P0（时钟 + 转换器）+ P0.5（3D 地球），中英双语。
 
-**当前状态**：LIFECYCLE 段 0–3 完成——段 0 立项三行**已确认**（D1–D4 拍板）、段 1 调研完成、段 2 验收标准冻结（`docs/ACCEPTANCE.md`，7 M / 6 S / 4 N）、段 3 方案冻结（ADR 0001 托管 / 0002 框架与 i18n 路由 / 0003 `tz-core` 接口契约）。**段 4 第一批已跑通**：workspace + Astro 双语骨架（`/` 与 `/en/`）+ `tz-core` 空壳 + 1 条预期红测试。业务代码尚未开始。
+**当前状态**：LIFECYCLE 段 0–3 完成——段 0 立项三行**已确认**（D1–D4 拍板）、段 1 调研完成、段 2 验收标准冻结（`docs/ACCEPTANCE.md`，7 M / 6 S / 4 N）、段 3 方案冻结（ADR 0001 托管 / 0002 框架与 i18n 路由 / 0003 `tz-core` 接口契约）。**段 4 第一批已跑通并上线**：workspace + Astro 双语骨架（`/` 与 `/en/`）+ `tz-core` 空壳 + 1 条预期红测试 + Cloudflare Workers 自动部署。业务代码尚未开始。
+
+## 线上环境
+
+| 项 | 值 |
+|---|---|
+| 生产地址 | <https://world-clock.linyvlin718.workers.dev> |
+| 托管 | Cloudflare Workers 静态资源（`wrangler.jsonc`：`assets.directory = ./apps/site/dist`） |
+| 部署方式 | GitHub `main` 分支 push 触发 Workers Builds，**不需要本地手动 deploy** |
+| 构建配置 | Build `pnpm install && pnpm run build`；Deploy `npx wrangler deploy`；Node 由 `.nvmrc` 锁定 22.23.5 |
+| 域名单一来源 | `apps/site/src/config.ts` 的 `SITE_URL`，换域名只改这一处 |
 
 ## 可执行命令
 
@@ -17,6 +27,7 @@
 | 构建 | `pnpm build` | `2 page(s) built in 291ms` → `apps/site/dist/` |
 | 测试 | `pnpm test` | **1 failed** —— 预期，失败原因是 `not implemented: zonedAt`（第二批转绿） |
 | 类型检查 | `pnpm check` | `tsc --noEmit` 通过，无输出 |
+| 部署 | `git push origin main` | Cloudflare 侧实测：`Success: Build completed` → `Deployed world-clock` / `Uploaded 2 files`（2026-12-08 15:00 UTC） |
 
 > 铁律 3a：以上为真实执行输出；换机器或升依赖后须重跑确认再改本表。
 > `pnpm test` 现在**故意是红的**。它变绿之前不要以为 CI 坏了——那是第二批的工作。
