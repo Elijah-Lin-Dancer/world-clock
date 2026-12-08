@@ -30,10 +30,11 @@
 
 | 层 | 选型 | 理由 |
 |---|---|---|
-| 框架 | Astro | 内容页静态、SEO 好、交互按需挂载 |
-| 语言 | TypeScript | 时间计算的 bug 多为类型错（offset 当 timestamp） |
+| 框架 | Astro 7（静态输出） | 内容页静态、SEO 好、交互按需挂载 |
+| 工程 | pnpm workspace | `tz-core` 可独立测试、`globe` 保证独立 chunk |
+| 语言 | TypeScript（strict） | 时间计算的 bug 多为类型错（offset 当 timestamp） |
 | 样式 | Tailwind CSS | — |
-| 时区计算 | luxon + @vvo/tzdb | IANA 规则，不手写 UTC 偏移 |
+| 时区计算 | luxon + Intl，元数据 @vvo/tzdb | IANA 规则，不手写 UTC 偏移 |
 | 3D 地球 | cobe（首选） | 单 shader、体积小、无 three.js 依赖 |
 | 托管 | Cloudflare Workers 静态资源 | 静态请求免费无限量；后续可原地加后端 |
 
@@ -41,7 +42,7 @@
 
 ## 语言
 
-v1.0 即**中英双语**（`/zh`、`/en`），架构支持扩展更多语言——新增语言只加内容目录，不改代码。
+v1.0 即**中英双语**：中文无前缀（`/`、`/converter/`），英文带前缀（`/en/`）。架构支持扩展更多语言——新增语言只加内容目录与字典，不改代码。
 
 ## 文档
 
@@ -49,11 +50,13 @@ v1.0 即**中英双语**（`/zh`、`/en`），架构支持扩展更多语言—�
 |---|---|
 | [docs/00-立项三行](docs/00-立项三行.md) | 目标假设 / 成功判据 / 不做什么（**已确认**） |
 | [docs/01-调研报告](docs/01-调研报告.md) | 竞品实测、开源盘点、三条技术路线 |
-| [docs/02-总计划](docs/02-总计划.md) | 产品线、架构、里程碑（v1.1） |
+| [docs/02-总计划](docs/02-总计划.md) | 产品线、架构、里程碑（v1.2） |
 | [docs/03-能力与资源清单](docs/03-能力与资源清单.md) | 可用工具与素材库、许可证风险 |
 | [docs/04-产品生命周期](docs/04-产品生命周期.md) | 九段闸门与产物 |
 | [docs/ACCEPTANCE](docs/ACCEPTANCE.md) | **验收标准**：7 条 M / 6 条 S / 4 条 N，每条含取证方式与反例 |
-| [docs/decisions](docs/decisions/) | 架构决策记录（ADR） |
+| [ADR 0001](docs/decisions/0001-托管与部署.md) | 托管与部署 |
+| [ADR 0002](docs/decisions/0002-框架与目录结构.md) | 框架、目录结构、i18n 路由 |
+| [ADR 0003](docs/decisions/0003-tz-core接口契约.md) | `tz-core` 接口契约（类型 / 签名 / 文本格式） |
 
 ## 里程碑
 
