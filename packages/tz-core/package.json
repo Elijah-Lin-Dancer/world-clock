@@ -10,6 +10,13 @@
   },
   "scripts": {
     "test": "vitest run",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "gen:cities": "node scripts/gen-cities.mjs"
+  },
+  "dependencies": {
+    "@vvo/tzdb": "^6.211.0"
+  },
+  "devDependencies": {
+    "city-timezones": "^1.3.4"
   }
 }

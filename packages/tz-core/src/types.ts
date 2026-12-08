@@ -75,14 +75,27 @@ export interface OverlapSlot {
   readonly locals: readonly OverlapLocal[];
 }
 
-/** 城市元数据。地理与展示用，不含偏移——偏移一律由 Intl 计算。 */
+/**
+ * 城市元数据。地理与展示用，**不含偏移**——偏移一律在运行时由 `Intl` 计算。
+ *
+ * 字段口径（M1 实测后定稿，ADR 0003 留白项）：
+ * - `city` 已按调用方 locale 解析好，可直接上屏；`cityEn` 是稳定键，排序、去重、埋点都用它
+ * - `country` 同样已本地化（`Intl.DisplayNames` 展开国家码，零字节拿到全语言国家名）
+ * - `lat/lng` 恒为数值：坐标缺失的城市在生成阶段就被剔除了，不留 null 进产品
+ */
 export interface CityMeta {
   readonly zone: ZoneId;
   readonly city: string;
+  readonly cityEn: string;
   readonly country: string;
+  readonly countryCode: string;
   readonly lat: number;
   readonly lng: number;
-  readonly aliases?: readonly string[];
+  readonly population: number;
+  /** 同城群别名（上海之于北京、大阪之于东京），搜索用，不上屏 */
+  readonly aliases: readonly string[];
+  /** 是否首页推荐城市（`FEATURED_ZONE_ORDER`） */
+  readonly featured: boolean;
 }
 
 export interface FormatOptions {

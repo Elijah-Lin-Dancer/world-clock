@@ -1,10 +1,10 @@
 /**
  * `tz-core` 的公开接口（ADR 0003 决策 5，**已冻结**）。
  *
- * 第一批只冻结契约：除 `asInstant` / `asZoneId` / `nowInstant` 外全部 throw。
- * 第二批才填实现 —— 先让测试红，再让它绿，这是刻意的顺序。
+ * 页面、组件、地球**只能**从这里 import —— 不许直接摸 `luxon` / `@vvo/tzdb`（ADR 0003 规则 1）。
+ * 这样「页面显示 10:00、地球显示 11:00」这类 bug 在架构上不可能发生。
  */
-import { CITY_LABELS, fallbackCityName } from './city-names';
+import { cityByZone } from './cities';
 import {
   abbreviationAt,
   assertZone,
@@ -17,7 +17,6 @@ import {
   wallParts,
 } from './internal';
 import type {
-  CityMeta,
   FormatOptions,
   Instant,
   LocalDateTime,
@@ -30,6 +29,8 @@ import type {
 } from './types';
 
 export * from './types';
+export { CITY_TZDB_VERSION, FEATURED_ZONE_ORDER } from './generated/cities';
+export { listCities, searchCities, cityByZone } from './cities';
 
 /**
  * tzdata 版本，写进验收记录使「环境不同」可追溯（ADR 0003 决策 3）。
@@ -43,10 +44,6 @@ export const TZDATA_VERSION: string = (() => {
   const v = proc?.versions?.tz;
   return typeof v === 'string' && v.length > 0 ? v : 'runtime';
 })();
-
-function notImplemented(fn: string): never {
-  throw new Error(`not implemented: ${fn}`);
-}
 
 /* ── 类型收窄辅助 ─────────────────────────────────────── */
 
@@ -305,12 +302,17 @@ function offsetText(minutes: number): string {
   return rest === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${pad2(rest)}`;
 }
 
+/**
+ * 取展示名。
+ *
+ * 名字统一来自 `cities.ts`（与搜索、地球同一份数据），**不再维护第二份城市名字典** ——
+ * 两份字典必然漂移，`formatSlot` 输出「北京」而搜索显示「Beijing」这种不一致会被用户当成 bug。
+ */
 function nameOf(zone: string, locale: 'zh' | 'en', kind: 'city' | 'country' | 'iana'): string {
   if (kind === 'iana') return zone;
-  // 'country' 需要国家数据，v1 尚未接入 tzdb，先回落城市名而不是编一个国家
-  const hit = CITY_LABELS[zone];
-  if (hit) return locale === 'zh' ? hit.zh : hit.en;
-  return fallbackCityName(zone);
+  const meta = cityByZone(zone, { locale });
+  if (!meta) return zone.split('/').pop()?.replace(/_/g, ' ') ?? zone;
+  return kind === 'country' ? meta.country : meta.city;
 }
 
 /**
@@ -374,17 +376,4 @@ export function formatSlot(slot: OverlapSlot, options: FormatOptions): string {
       : ` (${durationText(slot.minutes, locale)} overlap)`;
 
   return `${head}${segments.join(' / ')}${tail}`;
-}
-
-/* ── 元数据 ───────────────────────────────────────────── */
-
-export function listCities(): readonly CityMeta[] {
-  return notImplemented('listCities');
-}
-
-export function searchCities(
-  _keyword: string,
-  _options?: { locale?: 'zh' | 'en'; limit?: number },
-): readonly CityMeta[] {
-  return notImplemented('searchCities');
 }
