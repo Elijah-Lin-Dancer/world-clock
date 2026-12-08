@@ -2,7 +2,7 @@
 
 跨时区协作工具。目标不是「查那边几点」，而是「把会定下来」。
 
-> **状态**：段 0–3 完成（立项 / 调研 / 验收标准 / 方案冻结），段 4 第一批已跑通**并已上线**——workspace + Astro 双语骨架 + `tz-core` 空壳 + 1 条预期红测试 + Cloudflare Workers 自动部署。**业务功能尚未实现。**
+> **状态**：段 0–3 完成（立项 / 调研 / 验收标准 / 方案冻结），段 4 进行中——骨架已上线，`tz-core` 四个核心函数（`zonedAt` / `resolveLocal` / `findOverlap` / `formatSlot`）已实现，37 条用例全绿。**页面尚未接入这些函数，还看不到实际功能。**
 >
 > 线上：<https://world-clock.linyvlin718.workers.dev>（`main` 分支 push 即自动部署）
 

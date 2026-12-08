@@ -25,12 +25,13 @@
 | 安装 | `pnpm install` | `Scope: all 3 workspace projects` / `Done in 10ms` |
 | 开发 | `pnpm dev` | `astro v7.4.14 ready in 132 ms` → `http://localhost:4321/` |
 | 构建 | `pnpm build` | `2 page(s) built in 291ms` → `apps/site/dist/` |
-| 测试 | `pnpm test` | **1 failed** —— 预期，失败原因是 `not implemented: zonedAt`（第二批转绿） |
+| 测试 | `pnpm test` | **5 files / 37 passed**，0 failed，229ms（2026-12-08 第二批后） |
 | 类型检查 | `pnpm check` | `tsc --noEmit` 通过，无输出 |
 | 部署 | `git push origin main` | Cloudflare 侧实测：`Success: Build completed` → `Deployed world-clock` / `Uploaded 2 files`（2026-12-08 15:00 UTC） |
 
 > 铁律 3a：以上为真实执行输出；换机器或升依赖后须重跑确认再改本表。
-> `pnpm test` 现在**故意是红的**。它变绿之前不要以为 CI 坏了——那是第二批的工作。
+> `tz-core` 的四个核心函数（`zonedAt` / `resolveLocal` / `findOverlap` / `formatSlot`）已实现并有用例覆盖；
+> `listCities` / `searchCities` **仍抛 `not implemented`**，等接入 tzdb 那批再填。
 
 ## 不可协商规则
 
