@@ -222,7 +222,7 @@ body::before {
     font-size: 0.9375rem;
   }
   .picker-input::placeholder { color: var(--color-ink-faint); }
-  .picker-input:focus { border-color: color-mix(in srgb, var(--color-mint) 50%, transparent); background: rgb(0 0 0 / 0.5); }
+  .picker-input:focus { border-color: color-mix(in srgb, var(--color-mint) 34%, transparent); background: rgb(0 0 0 / 0.5); }
   /* 输入框靠边框变色表达焦点就够了，再叠一圈 2px 描边太吵 */
   .picker-input:focus-visible { outline: none; }
 

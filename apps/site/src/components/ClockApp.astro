@@ -122,7 +122,7 @@ const workEnd = 18;
     </div>
   </section>
 
-  <section class="mt-3 sm:mt-4" aria-live="polite">
+  <section class="mt-3 sm:mt-4">
     <div class="card p-4 sm:p-6" data-role="result">
       <div class="flex items-center justify-between gap-3">
         <span class="label">{t(lang, 'overlap.title')}</span>
@@ -156,7 +156,7 @@ const workEnd = 18;
             <rect x="9" y="9" width="11" height="11" rx="2.5" />
             <path d="M15 5.5A2.5 2.5 0 0 0 12.5 3H6.5A2.5 2.5 0 0 0 4 5.5v6A2.5 2.5 0 0 0 6.5 14" stroke-linecap="round" />
           </svg>
-          <span data-role="copy-label">{t(lang, 'copy.action')}</span>
+          <span data-role="copy-label" aria-live="polite">{t(lang, 'copy.action')}</span>
         </button>
       </div>
 
@@ -471,15 +471,28 @@ const workEnd = 18;
     const resultList = overlay.querySelector<HTMLElement>('[data-role="results"]')!;
 
     function renderResults(keyword: string): void {
-      results = searchCities(keyword, { locale: lang, limit: 8 });
+      const hits = searchCities(keyword, { locale: lang, limit: 9 });
       activeIndex = 0;
+
+      // 打开时把「当前城市」钉在最前：featured 只列 16 个，当前城市很可能排在第 9 位之后，
+      // 用户会看不到自己现在选的是哪个 —— 选择器里「我在哪」比「推荐什么」更重要
+      const currentZone = pickSlot === null ? '' : zones[pickSlot];
+      if (keyword.trim() === '' && currentZone !== '') {
+        const current = hits.find((c) => c.zone === currentZone);
+        const rest = hits.filter((c) => c.zone !== currentZone);
+        results =
+          current !== undefined
+            ? [current, ...rest]
+            : ([cityByZone(currentZone, { locale: lang }), ...rest].filter(Boolean) as CityMeta[]).slice(0, 9);
+      } else {
+        results = hits;
+      }
 
       if (results.length === 0) {
         resultList.innerHTML = `<li class="picker-empty">${escapeHtml(tr('city.noResult'))}</li>`;
         return;
       }
 
-      const currentZone = pickSlot === null ? '' : zones[pickSlot];
       resultList.innerHTML = results
         .map((city, i) => {
           const isCurrent = city.zone === currentZone;
