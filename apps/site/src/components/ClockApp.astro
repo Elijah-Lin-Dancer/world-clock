@@ -1,0 +1,630 @@
+---
+/**
+ * 主时钟面板 —— M1 核心闭环的全部 UI。
+ *
+ * 服务端只渲染**结构**与**城市名**（构建期确定，不随时间变）；
+ * 时间、重叠时段、复制文本全部由客户端脚本填充。
+ * 理由：静态构建时算出来的时间在部署那一刻就过期了，写进 HTML 只会误导。
+ *
+ * 布局顺序按 M1 判据倒推：首屏第一眼是「两个城市 + 两个时间」，
+ * 第二眼是「重叠时段」，第三眼是「复制按钮」——不需要滚动，不需要读说明。
+ */
+import { cityByZone } from '@world-clock/tz-core';
+import { t, messagesFor, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  /** 语言切换目标地址 */
+  altHref: string;
+}
+
+const { lang, altHref } = Astro.props;
+const messages = messagesFor(lang);
+
+/**
+ * 默认两城：北京 × 纽约。
+ *
+ * 为什么是这一对：首屏必须**有结果**。北京×纽约的工作时段完全不重叠，
+ * 新用户第一眼看到「没有重叠」会以为产品坏了；北京×伦敦留出 16:00–18:00 的两小时窗口，
+ * 一眼就能看懂这产品在解决什么。等 M1.5 的地球上线后，默认组合再按用户时区猜。
+ */
+const initialZones = ['Asia/Shanghai', 'Europe/London'] as const;
+const initialCities = initialZones.map((zone) => cityByZone(zone, { locale: lang }));
+const workStart = 9;
+const workEnd = 18;
+---
+
+<div
+  id="clock-app"
+  class="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 pb-8 pt-6 sm:px-8"
+  data-lang={lang}
+  data-zones={JSON.stringify(initialZones)}
+  data-work-start={workStart}
+  data-work-end={workEnd}
+>
+  <header class="flex items-center justify-between">
+    <a href={lang === 'zh' ? '/' : '/en/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+      {t(lang, 'site.title')}
+    </a>
+    <a
+      href={altHref}
+      class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+    >
+      {t(lang, 'nav.switch')}
+    </a>
+  </header>
+
+  <main class="flex-1">
+  <section class="mt-5 sm:mt-14">
+    <p class="label">{t(lang, 'hero.kicker')}</p>
+    <h1 class="mt-2.5 max-w-2xl text-[1.5rem] font-semibold leading-[1.25] tracking-tight sm:mt-3 sm:text-4xl md:text-[2.75rem]">
+      {t(lang, 'hero.title')}
+    </h1>
+    <p class="mt-2.5 max-w-xl text-sm leading-relaxed text-ink-dim sm:mt-4 sm:text-[0.9375rem]">
+      {t(lang, 'hero.subtitle')}
+    </p>
+  </section>
+
+  <section
+    class="mt-4 grid grid-cols-2 gap-2.5 sm:mt-10 sm:gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch"
+    aria-label={t(lang, 'overlap.title')}
+  >
+    {
+      initialCities.map((city, index) => (
+        <div
+          class:list={[
+            'card city-card min-w-0 md:row-start-1',
+            index === 0 ? 'order-1 md:col-start-1' : 'order-2 md:col-start-3',
+          ]}
+          data-slot={index}
+        >
+          <button class="city-trigger" type="button" data-pick={index}>
+            <span class="flex items-baseline gap-2">
+              <span class="truncate text-base font-medium sm:text-lg" data-role="city-name">
+                {city?.city ?? initialZones[index]}
+              </span>
+              <span class="text-xs text-ink-faint" data-role="country">
+                {city?.country ?? ''}
+              </span>
+            </span>
+            <span class="hint">
+              <span class="hidden sm:inline">{t(lang, 'city.pick')}</span>
+              <span aria-hidden="true" class="sm:hidden">›</span>
+            </span>
+          </button>
+
+          <div class="clock mt-1.5 text-[1.75rem] font-semibold sm:mt-3 sm:text-[3.25rem]" data-role="time">
+            --:--
+          </div>
+
+          <div class="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-dim">
+            <span data-role="date">—</span>
+            <span class="text-ink-faint" data-role="offset">—</span>
+          </div>
+
+        </div>
+      ))
+    }
+
+    <div class="order-3 col-span-2 flex items-center justify-center py-0.5 md:order-none md:col-span-1 md:col-start-2 md:row-start-1 md:py-0 md:px-1">
+      <button
+        type="button"
+        class="grid size-9 place-items-center rounded-full border border-line text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        aria-label={t(lang, 'swap.label')}
+        data-role="swap"
+      >
+        <svg viewBox="0 0 24 24" class="size-4 rotate-90 md:rotate-0" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <section class="mt-3 sm:mt-4" aria-live="polite">
+    <div class="card p-4 sm:p-6" data-role="result">
+      <div class="flex items-center justify-between gap-3">
+        <span class="label">{t(lang, 'overlap.title')}</span>
+        <span
+          class="rounded-full border border-mint/30 bg-mint/10 px-2.5 py-0.5 text-xs font-medium text-mint"
+          data-role="day-badge"
+        >
+          —
+        </span>
+      </div>
+
+      <div class="clock mt-2 text-[1.75rem] font-semibold sm:mt-3 sm:text-[2.5rem]" data-role="slot-range">
+        {t(lang, 'overlap.loading')}
+      </div>
+
+      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-dim" data-role="slot-detail"></div>
+
+      <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-amber" data-role="empty-hint"></p>
+
+
+      <div class="mt-4 border-t border-line pt-3 sm:mt-5 sm:pt-4">
+        <p class="label">{t(lang, 'copy.preview')}</p>
+        <p class="preview-text" data-role="preview">
+          —
+        </p>
+      </div>
+
+      <div class="mt-3 flex sm:mt-4">
+        <button class="btn-primary sm:w-auto sm:min-w-52" type="button" data-role="copy" disabled>
+          <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <rect x="9" y="9" width="11" height="11" rx="2.5" />
+            <path d="M15 5.5A2.5 2.5 0 0 0 12.5 3H6.5A2.5 2.5 0 0 0 4 5.5v6A2.5 2.5 0 0 0 6.5 14" stroke-linecap="round" />
+          </svg>
+          <span data-role="copy-label">{t(lang, 'copy.action')}</span>
+        </button>
+      </div>
+
+    </div>
+  </section>
+  </main>
+
+  <footer class="mt-auto pt-8 text-xs leading-relaxed text-ink-faint">
+    <p>{t(lang, 'footer.note')}</p>
+    <p class="mt-1 flex flex-wrap gap-x-2" >
+      <span data-role="work-note"></span>
+      <span aria-hidden="true">·</span>
+      <span data-role="tzdb"></span>
+    </p>
+  </footer>
+
+  <!-- 城市选择器：居中模态，不挂在卡片里 —— 卡片高度装不下 8 条结果，会被 overflow:hidden 裁掉 -->
+  <div class="picker-overlay" hidden data-role="picker-overlay">
+    <div
+      class="picker-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="picker-title"
+    >
+      <div class="flex items-center justify-between gap-3">
+        <p id="picker-title" class="text-sm font-medium">{t(lang, 'city.pick')}</p>
+        <button type="button" class="picker-close" data-role="picker-close" aria-label={t(lang, 'city.close')}>
+          <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <label class="sr-only" for="city-search">{t(lang, 'city.searchLabel')}</label>
+      <input
+        id="city-search"
+        class="picker-input mt-3"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder={t(lang, 'city.searchPlaceholder')}
+        data-role="search"
+      />
+      <ul class="picker-list" data-role="results" role="listbox" aria-labelledby="picker-title"></ul>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="clock-messages" set:html={JSON.stringify(messages)} />
+
+<script>
+  import {
+    CITY_TZDB_VERSION,
+    cityByZone,
+    findOverlap,
+    formatSlot,
+    nowInstant,
+    resolveLocal,
+    searchCities,
+    zonedAt,
+    type CityMeta,
+    type Instant,
+    type LocalDateTime,
+    type OverlapSlot,
+    type WorkHours,
+  } from '@world-clock/tz-core';
+
+  type Lang = 'zh' | 'en';
+
+  const root = document.getElementById('clock-app');
+  if (root) init(root);
+
+  function init(root: HTMLElement): void {
+    const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const messages: Record<string, string> = JSON.parse(
+      document.getElementById('clock-messages')?.textContent ?? '{}',
+    );
+    const tr = (key: string, vars: Record<string, string | number> = {}): string =>
+      (messages[key] ?? key).replace(/\{(\w+)\}/g, (whole, name: string) =>
+        name in vars ? String(vars[name]) : whole,
+      );
+
+    const work: WorkHours = {
+      startMinute: Number(root.dataset.workStart ?? 9) * 60,
+      endMinute: Number(root.dataset.workEnd ?? 18) * 60,
+    };
+
+    const zones: string[] = JSON.parse(root.dataset.zones ?? '[]');
+    const cards = [...root.querySelectorAll<HTMLElement>('[data-slot]')];
+    const dayBadge = root.querySelector<HTMLElement>('[data-role="day-badge"]')!;
+    const slotRange = root.querySelector<HTMLElement>('[data-role="slot-range"]')!;
+    const slotDetail = root.querySelector<HTMLElement>('[data-role="slot-detail"]')!;
+    const preview = root.querySelector<HTMLElement>('[data-role="preview"]')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-role="copy"]')!;
+    const copyLabel = root.querySelector<HTMLElement>('[data-role="copy-label"]')!;
+    const emptyHint = root.querySelector<HTMLElement>('[data-role="empty-hint"]')!;
+    const tzdbNote = root.querySelector<HTMLElement>('[data-role="tzdb"]')!;
+
+    tzdbNote.textContent = `${tr('footer.built')} · tzdb ${CITY_TZDB_VERSION}`;
+
+
+    /* ── 时间格式化（展示层，与 tz-core 的粘贴文本格式刻意分开）──────── */
+
+    const pad2 = (n: number): string => (n < 10 ? `0${n}` : String(n));
+
+    const weekday = (d: LocalDateTime): string =>
+      new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {
+        weekday: 'short',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(d.year, d.month - 1, d.day)));
+
+    // 英文用 "Dec 8" 而不是 "12/08"：后者是纯数字，读起来要先判断月日顺序
+    const monthDay = (d: LocalDateTime): string =>
+      lang === 'zh'
+        ? `${d.month}/${d.day}`
+        : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+            new Date(Date.UTC(d.year, d.month - 1, d.day)),
+          );
+
+    const dateLine = (d: LocalDateTime): string =>
+      lang === 'zh' ? `${weekday(d)} ${monthDay(d)}` : `${weekday(d)}, ${monthDay(d)}`;
+
+    const offsetLabel = (minutes: number): string => {
+      const sign = minutes < 0 ? '-' : '+';
+      const abs = Math.abs(minutes);
+      const h = Math.floor(abs / 60);
+      const m = abs % 60;
+      return m === 0 ? `UTC${sign}${h}` : `UTC${sign}${h}:${pad2(m)}`;
+    };
+
+    const hhmm = (d: LocalDateTime): string => `${pad2(d.hour)}:${pad2(d.minute)}`;
+
+    const ymd = (d: LocalDateTime): string => `${d.year}-${pad2(d.month)}-${pad2(d.day)}`;
+
+    const addDays = (d: LocalDateTime, n: number): LocalDateTime => {
+      const shifted = new Date(Date.UTC(d.year, d.month - 1, d.day) + n * 86_400_000);
+      return {
+        year: shifted.getUTCFullYear(),
+        month: shifted.getUTCMonth() + 1,
+        day: shifted.getUTCDate(),
+        hour: 0,
+        minute: 0,
+      };
+    };
+
+    /* ── 状态 ───────────────────────────────────────────── */
+
+    let slot: OverlapSlot | null = null;
+    let pasteText = '';
+
+    /* ── 渲染：两个时钟 ─────────────────────────────────── */
+
+    function renderClocks(now: Instant): void {
+      zones.forEach((zone, index) => {
+        const card = cards[index];
+        if (!card) return;
+        const at = zonedAt(zone, now);
+        const meta = cityByZone(zone, { locale: lang });
+
+        card.querySelector<HTMLElement>('[data-role="time"]')!.textContent = hhmm(at.local);
+        card.querySelector<HTMLElement>('[data-role="city-name"]')!.textContent =
+          meta?.city ?? zone;
+        card.querySelector<HTMLElement>('[data-role="date"]')!.textContent = dateLine(at.local);
+        card.querySelector<HTMLElement>('[data-role="country"]')!.textContent =
+          meta?.country ?? '';
+        card.querySelector<HTMLElement>('[data-role="offset"]')!.textContent =
+          offsetLabel(at.utcOffsetMinutes);
+      });
+    }
+
+    /* ── 渲染：重叠时段 ─────────────────────────────────── */
+
+    /**
+     * 找「下一次」重叠，而不是「今天」的重叠。
+     *
+     * 用户要的是「什么时候能开会」，不是「今天的日程」。今天已经过去就顺延到明天，
+     * 最多看 3 天（跨 12 小时时区 + 极端偏移的情况，两天内必然出现一个窗口或彻底没有）。
+     */
+    function findNextSlot(now: Instant): { date: string; slot: OverlapSlot } | null {
+      const anchor = zones[0];
+      if (!anchor) return null;
+      const base = zonedAt(anchor, now).local;
+
+      for (let offset = 0; offset <= 2; offset += 1) {
+        const date = ymd(addDays(base, offset));
+        const found = findOverlap({ zones, date, anchorZone: anchor, work });
+        for (const candidate of found) {
+          if (candidate.end > now) return { date, slot: candidate };
+        }
+      }
+      return null;
+    }
+
+    function dayBadgeText(date: string, now: Instant): string {
+      const anchor = zones[0]!;
+      const today = ymd(zonedAt(anchor, now).local);
+      const tomorrow = ymd(addDays(zonedAt(anchor, now).local, 1));
+      if (date === today) return tr('overlap.today');
+      if (date === tomorrow) return tr('overlap.tomorrow');
+      return date;
+    }
+
+    function renderOverlap(now: Instant): void {
+      const found = findNextSlot(now);
+
+      if (!found) {
+        slot = null;
+        pasteText = '';
+        dayBadge.textContent = tr('overlap.today');
+        slotRange.textContent = tr('overlap.none');
+        slotDetail.innerHTML = '';
+        preview.textContent = '—';
+        copyBtn.disabled = true;
+        copyLabel.textContent = tr('copy.none');
+        emptyHint.classList.remove('hidden');
+
+        // 说清「为什么不重叠」，比一句 dry 的「无结果」有用得多
+        const anchorZone = zones[0]!;
+        const otherZone = zones[1]!;
+        const anchorNine = resolveLocal(anchorZone, {
+          ...zonedAt(anchorZone, now).local,
+          hour: work.startMinute / 60,
+          minute: 0,
+        });
+        const otherAt = zonedAt(otherZone, anchorNine.instant);
+        const anchorCity = cityByZone(anchorZone, { locale: lang })?.city ?? anchorZone;
+        const otherCity = cityByZone(otherZone, { locale: lang })?.city ?? otherZone;
+        const startHour = pad2(work.startMinute / 60);
+        emptyHint.textContent = tr('overlap.gapWhy', {
+          a: anchorCity,
+          b: otherCity,
+          start: `${startHour}:00`,
+          other: hhmm(otherAt.local),
+        });
+        return;
+      }
+
+      slot = found.slot;
+      pasteText = formatSlot(found.slot, { locale: lang, style: 'paste' });
+
+      dayBadge.textContent = dayBadgeText(found.date, now);
+
+      const anchorLocal = found.slot.locals[0]!.local;
+      const anchorEnd = zonedAt(zones[0]!, found.slot.end).local;
+      slotRange.textContent = `${hhmm(anchorLocal)} – ${hhmm(anchorEnd)}`;
+
+      slotDetail.innerHTML = found.slot.locals
+        .map((item) => {
+          const end = zonedAt(item.zone, found.slot.end).local;
+          const city = cityByZone(item.zone, { locale: lang })?.city ?? item.zone;
+          return `<span>${escapeHtml(city)} ${hhmm(item.local)}–${hhmm(end)}</span>`;
+        })
+        .join('<span class="text-ink-faint">·</span>');
+
+      preview.textContent = pasteText;
+      copyBtn.disabled = false;
+      copyLabel.textContent = tr('copy.action');
+      emptyHint.classList.add('hidden');
+    }
+
+    /* ── 复制 ───────────────────────────────────────────── */
+
+    let copyTimer: number | undefined;
+
+    async function doCopy(): Promise<void> {
+      if (!pasteText) return;
+      try {
+        await navigator.clipboard.writeText(pasteText);
+        copyBtn.dataset.state = 'done';
+        copyLabel.textContent = tr('copy.done');
+      } catch {
+        copyBtn.dataset.state = 'failed';
+        copyLabel.textContent = tr('copy.failed');
+        // 兜底：把预览文本选中，用户直接 ⌘/Ctrl+C 就能拿到
+        const range = document.createRange();
+        range.selectNodeContents(preview);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+      window.clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
+        delete copyBtn.dataset.state;
+        copyLabel.textContent = tr('copy.action');
+      }, 2400);
+    }
+
+    /* ── 城市选择器 ─────────────────────────────────────── */
+
+    let pickSlot: number | null = null;
+    let activeIndex = 0;
+    let results: readonly CityMeta[] = [];
+
+    function escapeHtml(input: string): string {
+      return input.replace(/[&<>"']/g, (ch) => {
+        switch (ch) {
+          case '&':
+            return '&amp;';
+          case '<':
+            return '&lt;';
+          case '>':
+            return '&gt;';
+          case '"':
+            return '&quot;';
+          default:
+            return '&#39;';
+        }
+      });
+    }
+
+    const overlay = root.querySelector<HTMLElement>('[data-role="picker-overlay"]')!;
+    const searchInput = overlay.querySelector<HTMLInputElement>('[data-role="search"]')!;
+    const resultList = overlay.querySelector<HTMLElement>('[data-role="results"]')!;
+
+    function renderResults(keyword: string): void {
+      results = searchCities(keyword, { locale: lang, limit: 8 });
+      activeIndex = 0;
+
+      if (results.length === 0) {
+        resultList.innerHTML = `<li class="picker-empty">${escapeHtml(tr('city.noResult'))}</li>`;
+        return;
+      }
+
+      const currentZone = pickSlot === null ? '' : zones[pickSlot];
+      resultList.innerHTML = results
+        .map((city, i) => {
+          const isCurrent = city.zone === currentZone;
+          return `<li role="option" aria-selected="${i === activeIndex}">
+            <button type="button" class="picker-item" data-index="${i}" data-active="${i === activeIndex}">
+              <span>${escapeHtml(city.city)}${isCurrent ? ` <span class="text-[0.6875rem] text-mint">${escapeHtml(tr('city.current'))}</span>` : ''}</span>
+              <span class="meta">${escapeHtml(city.country)} ${escapeHtml(offsetLabel(zonedAt(city.zone, nowInstant()).utcOffsetMinutes))}</span>
+            </button>
+          </li>`;
+        })
+        .join('');
+    }
+
+    function openPicker(index: number): void {
+      pickSlot = index;
+      overlay.hidden = false;
+      searchInput.value = '';
+      renderResults('');
+      searchInput.focus({ preventScroll: true });
+    }
+
+    function closePicker(): void {
+      if (pickSlot === null) return;
+      overlay.hidden = true;
+      const card = cards[pickSlot];
+      pickSlot = null;
+      card?.querySelector<HTMLElement>('[data-pick]')?.focus({ preventScroll: true });
+    }
+
+    function chooseCurrent(): void {
+      const city = results[activeIndex];
+      if (!city || pickSlot === null) return;
+      zones[pickSlot] = city.zone;
+      closePicker();
+      render();
+    }
+
+    function moveActive(delta: number): void {
+      if (results.length === 0) return;
+      activeIndex = (activeIndex + delta + results.length) % results.length;
+      resultList.querySelectorAll<HTMLElement>('.picker-item').forEach((item, i) => {
+        item.dataset.active = String(i === activeIndex);
+      });
+      resultList.querySelectorAll<HTMLElement>('li').forEach((li, i) => {
+        li.setAttribute('aria-selected', String(i === activeIndex));
+      });
+      resultList
+        .querySelectorAll<HTMLElement>('.picker-item')
+        [activeIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+
+    /* ── 事件绑定 ───────────────────────────────────────── */
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+
+      const pickTrigger = target.closest<HTMLElement>('[data-pick]');
+      if (pickTrigger) {
+        openPicker(Number(pickTrigger.dataset.pick));
+        return;
+      }
+
+      const item = target.closest<HTMLElement>('.picker-item');
+      if (item && item.dataset.index !== undefined) {
+        activeIndex = Number(item.dataset.index);
+        chooseCurrent();
+        return;
+      }
+
+      if (target.closest('[data-role="swap"]')) {
+        [zones[0], zones[1]] = [zones[1]!, zones[0]!];
+        closePicker();
+        render();
+        return;
+      }
+
+      if (target.closest('[data-role="copy"]')) {
+        void doCopy();
+        return;
+      }
+
+      if (target.closest('[data-role="picker-close"]')) {
+        closePicker();
+        return;
+      }
+
+      // 点遮罩（面板之外）关闭
+      if (pickSlot !== null && target === overlay) closePicker();
+    });
+
+    root.addEventListener('input', (event) => {
+      const input = event.target as HTMLElement;
+      if (input.matches('[data-role="search"]')) renderResults((input as HTMLInputElement).value);
+    });
+
+    root.addEventListener('keydown', (event) => {
+      const target = event.target as HTMLElement;
+      if (!target.matches('[data-role="search"]')) return;
+
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        moveActive(1);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        moveActive(-1);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        chooseCurrent();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        closePicker();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && pickSlot !== null) closePicker();
+    });
+
+    /* ── 主循环 ─────────────────────────────────────────── */
+
+    // pad2 定义在下方「时间格式化」段，这里不能提前用（const 有暂时性死区）
+    root.querySelector<HTMLElement>('[data-role="work-note"]')!.textContent = tr('work.note', {
+      start: `${pad2(work.startMinute / 60)}:00`,
+      end: `${pad2(work.endMinute / 60)}:00`,
+    });
+
+    function render(): void {
+      const now = nowInstant();
+      renderClocks(now);
+      renderOverlap(now);
+    }
+
+    render();
+
+    /**
+     * 只在页面可见时走秒。切到后台立即停表 ——
+     * 「开着标签页放一夜」是本产品的典型用法，空转一晚上既费电又没有任何收益。
+     */
+    let timer = window.setInterval(render, 1000);
+    document.addEventListener('visibilitychange', () => {
+      window.clearInterval(timer);
+      if (document.visibilityState === 'visible') {
+        render();
+        timer = window.setInterval(render, 1000);
+      }
+    });
+  }
+</script>

@@ -1,15 +1,15 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import ClockApp from '../../components/ClockApp.astro';
 import { t, altPath } from '../../i18n/ui';
 
 const lang = 'en' as const;
+const altHref = altPath('zh', Astro.url.pathname);
 ---
-<BaseLayout lang={lang} title={t(lang, 'site.title')} description={t(lang, 'site.description')}>
-  <main>
-    <h1>{t(lang, 'site.title')}</h1>
-    <p>{t(lang, 'site.tagline')}</p>
-    <p>
-      <a href={altPath('zh', Astro.url.pathname)}>{t(lang, 'nav.switch')}</a>
-    </p>
-  </main>
+<BaseLayout
+  lang={lang}
+  title={`${t(lang, 'site.title')} — ${t(lang, 'hero.title')}`}
+  description={t(lang, 'site.description')}
+>
+  <ClockApp lang={lang} altHref={altHref} />
 </BaseLayout>

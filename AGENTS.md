@@ -4,7 +4,7 @@
 
 **一句话**：跨时区协作工具——把「查那边几点」升级为「把会定下来」：查时间 → 找重叠工作时段 → 生成可直接粘贴的会议时间。v1.0 = P0（时钟 + 转换器）+ P0.5（3D 地球），中英双语。
 
-**当前状态**：LIFECYCLE 段 0–3 完成——段 0 立项三行**已确认**（D1–D4 拍板）、段 1 调研完成、段 2 验收标准冻结（`docs/ACCEPTANCE.md`，7 M / 6 S / 4 N）、段 3 方案冻结（ADR 0001 托管 / 0002 框架与 i18n 路由 / 0003 `tz-core` 接口契约）。**段 4 第一批已跑通并上线**：workspace + Astro 双语骨架（`/` 与 `/en/`）+ `tz-core` 空壳 + 1 条预期红测试 + Cloudflare Workers 自动部署。业务代码尚未开始。
+**当前状态**：LIFECYCLE 段 0–3 完成（立项三行已确认 / 调研完成 / `ACCEPTANCE.md` 冻结 / ADR 0001–0004）。**M1 核心闭环已跑通**：309 城城市数据（gzip 17.3 KB）→ 首页选两城 → 显示两地时间 + 重叠工作时段 → 一键复制可粘贴文本。桌面与移动 Lighthouse 四类均 100。下一步 M1.5（3D 地球）。
 
 ## 线上环境
 
@@ -25,13 +25,22 @@
 | 安装 | `pnpm install` | `Scope: all 3 workspace projects` / `Done in 10ms` |
 | 开发 | `pnpm dev` | `astro v7.4.14 ready in 132 ms` → `http://localhost:4321/` |
 | 构建 | `pnpm build` | `2 page(s) built in 291ms` → `apps/site/dist/` |
-| 测试 | `pnpm test` | **5 files / 37 passed**，0 failed，229ms（2026-12-08 第二批后） |
+| 测试 | `pnpm test` | **6 files / 58 passed**，0 failed，259ms（2026-12-08 第三批后） |
 | 类型检查 | `pnpm check` | `tsc --noEmit` 通过，无输出 |
 | 部署 | `git push origin main` | Cloudflare 侧实测：`Success: Build completed` → `Deployed world-clock` / `Uploaded 2 files`（2026-12-08 15:00 UTC） |
 
 > 铁律 3a：以上为真实执行输出；换机器或升依赖后须重跑确认再改本表。
-> `tz-core` 的四个核心函数（`zonedAt` / `resolveLocal` / `findOverlap` / `formatSlot`）已实现并有用例覆盖；
-> `listCities` / `searchCities` **仍抛 `not implemented`**，等接入 tzdb 那批再填。
+
+## 城市数据（改动前必读）
+
+| 文件 | 能否手改 | 说明 |
+|---|---|---|
+| `packages/tz-core/src/generated/cities.ts` | **不能** | 脚本产物。手改会在下次生成时被覆盖 |
+| `packages/tz-core/data/zh-city-names.ts` | 能（需 review） | 中文名，304 条。key 必须是真实 IANA zone，写错会让构建失败 |
+| `packages/tz-core/data/en-city-names.ts` | 能（需 review） | 英文重音覆盖（`São Paulo` 而非 `Sao Paulo`） |
+| `packages/tz-core/data/city-extras.ts` | 能（需 review） | 代表城市偏好、补充坐标、别名、排除名单、featured 顺序 |
+
+改完重跑：`pnpm -F @world-clock/tz-core gen:cities`（会校验体积 ≤20 KB gzip 与中文名 key 合法性）。
 
 ## 不可协商规则
 

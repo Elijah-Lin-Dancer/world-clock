@@ -9,6 +9,9 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "astro": "^7.4.14"
+    "@tailwindcss/vite": "^4.3.5",
+    "@world-clock/tz-core": "workspace:*",
+    "astro": "^7.4.14",
+    "tailwindcss": "^4.3.5"
   }
 }
