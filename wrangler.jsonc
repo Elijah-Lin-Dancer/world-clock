@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "world-clock",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./apps/site/dist",
+    "not_found_handling": "404-page"
+  }
+}
