@@ -1,0 +1,89 @@
+---
+/**
+ * 全部时区索引（`/zones`）。
+ *
+ * 317 个时区页如果只靠「别名」与「时差表」互链，会碎成孤岛；
+ * 这一页把整张网收成一个入口，人和爬虫都能从一处走遍全部时区。
+ *
+ * 与城市索引页（`CityIndex.astro`）同一套分组逻辑（按当前偏移从东到西），
+ * 但换了个排序理由：时区页的读者想的是「UTC+8 有哪些时区」，
+ * 而城市页的读者想的是「我认识的人在哪座城市」。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { zoneIndex } from '../lib/zone-page';
+import { collectionGraph } from '../lib/seo';
+import { offsetLabel } from '../lib/time-format';
+import { t, tf, type Lang, altPath } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const base = lang === 'zh' ? '' : '/en';
+const groups = zoneIndex(lang);
+const total = groups.reduce((sum, g) => sum + g.zones.length, 0);
+const title = `${t(lang, 'zonepage.indexTitle')} — ${t(lang, 'site.title')}`;
+const description = tf(lang, 'zonepage.indexDesc', { n: total });
+const ld = collectionGraph({
+  lang,
+  url: Astro.url.pathname,
+  title,
+  description,
+  crumbs: [
+    { name: t(lang, 'site.title'), path: lang === 'zh' ? '/' : '/en/' },
+    { name: t(lang, 'zonepage.crumb'), path: `${base}/zones` },
+  ],
+});
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <div class="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <main class="flex-1">
+      <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+        <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+        <span class="mx-1.5" aria-hidden="true">/</span>
+        <span aria-current="page">{t(lang, 'zonepage.crumb')}</span>
+      </nav>
+
+      <h1 class="mt-4 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+        {t(lang, 'zonepage.indexTitle')}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'zonepage.indexDesc', { n: total })}</p>
+
+      {
+        groups.map((group) => (
+          <section class="mt-7">
+            <h2 class="label text-mint">{offsetLabel(group.offsetMinutes)}</h2>
+            <ul class="mt-2 flex flex-wrap gap-1.5 text-sm">
+              {group.zones.map((z) => (
+                <li>
+                  <a
+                    href={`${base}/zone/${z.slug}`}
+                    class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
+                  >
+                    {z.zone}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </main>
+  </div>
+</BaseLayout>

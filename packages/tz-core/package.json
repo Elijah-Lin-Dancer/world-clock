@@ -11,13 +11,17 @@
   },
   "scripts": {
     "test": "vitest run",
-    "check": "tsc --noEmit",
-    "gen:cities": "node scripts/gen-cities.mjs"
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "gen:cities": "node scripts/gen-cities.mjs",
+    "gen:zones": "node scripts/gen-zones.mjs",
+    "gen": "node scripts/gen-cities.mjs && node scripts/gen-zones.mjs",
+    "check:gen": "node scripts/check-generated.mjs"
   },
   "dependencies": {
     "@vvo/tzdb": "^6.211.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "city-timezones": "^1.3.4"
   }
 }

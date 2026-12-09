@@ -1,0 +1,368 @@
+---
+/**
+ * 时区页（M2 切片 ② 的落点，ADR 0012）。
+ *
+ * 与 `CityPage.astro` 的关系：**同一批时区，不同的主语**。
+ * - 城市页回答「这个地方现在怎么样」——日出日落、昼夜、邻居城市
+ * - 时区页回答「这个时区是什么规则」——偏移、夏令时切换、覆盖范围、与主要城市的时差
+ *
+ * 两者覆盖同一批时区（309 城 ↔ 317 canonical），所以**必须靠主语区分**，
+ * 否则两个页面内容趋同，等于自己跟自己抢搜索结果（ADR 0012 决策 3.3）。
+ *
+ * 三条约束与城市页同源：
+ * 1. 构建期算满，客户端只算时间
+ * 2. 没有 JavaScript 也能读（首屏是构建时刻的时间）
+ * 3. 每页都有出口（回到时区索引、走到同国城市）
+ */
+import { ZONE_TZDB_VERSION } from '@world-clock/tz-core/time';
+import { zonePageHeading, type ZonePageModel } from '../lib/zone-page';
+import { dateLong, deltaLabel, offsetLabel, timeHM, timeHMS } from '../lib/time-format';
+import { t, tf, messagesFor, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  model: ZonePageModel;
+  altHref: string;
+}
+
+const { lang, model, altHref } = Astro.props;
+const m = messagesFor(lang);
+const heading = zonePageHeading(model, lang);
+
+const base = lang === 'zh' ? '' : '/en';
+const colon = lang === 'zh' ? '：' : ': ';
+
+/**
+ * 夏令时的增量（小时，取绝对值）。
+ * 不能写死 1：豪勋爵岛是半小时。
+ */
+const dstDelta = model.transition ? model.transition.offsetAfter - model.transition.offsetBefore : 0;
+const dstHours = Math.abs(dstDelta) / 60;
+const dstJump = model.transition
+  ? tf(lang, dstDelta > 0 ? 'zonepage.dstForward' : 'zonepage.dstBackward', { h: dstHours })
+  : '';
+
+/**
+ * 时差表里每一行的时差文本。
+ *
+ * 用 `deltaLabel`（`-3h30m`）而不是自己拼小数点写法（`-3.30`）：
+ * `-3.30` 会被读成「3.3 小时」，而真实含义是「3 小时 30 分」——
+ * 印度（+5:30）会让这个歧义真的出现。
+ * 而且城市页已经在用 `deltaLabel`，同一类内容两种写法是不一致。
+ */
+function deltaText(minutes: number): string {
+  return deltaLabel(minutes);
+}
+
+/** 客户端只带走它要用的那几条文案，不把整份字典塞进每个时区页 */
+const clientKeys = [
+  'zonepage.now',
+  'zonepage.offset',
+  'zonepage.diffs',
+  'zonepage.sameZone',
+  'citypage.hours',
+  'citypage.hoursMinutes',
+  'citypage.minutes',
+  'citypage.chipNone',
+  'citypage.chipDst',
+  'citypage.chipStd',
+] as const;
+const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
+---
+
+<div
+  id="zone-page"
+  class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8"
+  data-zone={model.zone}
+  data-lang={lang}
+  data-slug={model.slug}
+  data-has-dst={model.transition ? '1' : '0'}
+  data-dst-hours={dstHours}
+>
+  <header class="flex items-center justify-between">
+    <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+      {t(lang, 'site.title')}
+    </a>
+    <a
+      href={altHref}
+      class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+    >
+      {t(lang, 'nav.switch')}
+    </a>
+  </header>
+
+  <main class="flex-1">
+    {/* 面包屑：与 JSON-LD 的 BreadcrumbList 逐项对应（首页 / 全部时区 / 本时区）。
+        页面上不画出来的面包屑，不要往结构化数据里写 —— 两边必须是同一件事。 */}
+    <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+      <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <a href={`${base}/zones`} class="transition-colors hover:text-mint">{t(lang, 'zonepage.crumb')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <span aria-current="page">{model.zone}</span>
+    </nav>
+
+    <section class="mt-5 sm:mt-8">
+      <p class="label">{t(lang, 'zonepage.kicker')}</p>
+      <h1 class="mt-2.5 break-words text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+        {heading}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">
+        {model.country}
+        {model.country ? ' · ' : ''}
+        {t(lang, 'zonepage.identifier')}
+        {colon}
+        {model.zone}
+      </p>
+    </section>
+
+    <section class="card mt-5 p-5 sm:mt-7 sm:p-7" aria-labelledby="now-label">
+      <div class="label" id="now-label">{t(lang, 'zonepage.now')}</div>
+      <div class="clock mt-2 text-[3rem] font-semibold sm:text-[4.25rem]" data-live="time">
+        {timeHMS(lang, model.zone, model.now.instant)}
+      </div>
+      <div class="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-dim">
+        <span data-live="date">{dateLong(lang, model.zone, model.now.instant)}</span>
+        <span class="text-ink-faint" data-live="offset">{offsetLabel(model.offsetMinutes)}</span>
+        <span class="rounded-full border border-line px-2 py-0.5 text-xs" data-live="dst-chip">
+          {!model.transition
+            ? t(lang, 'citypage.chipNone')
+            : model.isDST
+              ? tf(lang, 'citypage.chipDst', { h: dstHours })
+              : t(lang, 'citypage.chipStd')}
+        </span>
+      </div>
+    </section>
+
+    <section class="card mt-3 p-5" aria-labelledby="offset-label">
+      <div class="label" id="offset-label">{t(lang, 'zonepage.offset')}</div>
+      <p class="mt-2 text-lg font-medium" data-live="offset-value">
+        {offsetLabel(model.offsetMinutes)}
+      </p>
+      <p class="mt-1 text-xs text-ink-faint" data-live="offset-abbr">
+        {model.abbreviation}
+      </p>
+    </section>
+
+    {/* 与主要城市的时差：时区页的独占内容（ADR 0012 决策 3.3） */}
+    <section class="mt-8" aria-labelledby="diffs-label">
+      <h2 class="text-sm font-semibold" id="diffs-label">{t(lang, 'zonepage.diffs')}</h2>
+      <p class="mt-1 text-xs text-ink-faint">{t(lang, 'zonepage.diffsIntro')}</p>
+      {
+        model.diffs.length === 0 ? (
+          <p class="mt-3 text-sm text-ink-dim">{t(lang, 'zonepage.diffsEmpty')}</p>
+        ) : (
+          <ul class="mt-3 grid gap-2 sm:grid-cols-2">
+            {model.diffs.map((row) => (
+              <li
+                class="card flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:border-mint/40"
+                data-diff-zone={row.zone}
+              >
+                <a href={`${base}/city/${row.slug}`} class="min-w-0 truncate transition-colors hover:text-mint">
+                  {row.city}
+                </a>
+                <span class="flex shrink-0 items-baseline gap-2">
+                  <span class="text-ink-faint" data-live="diff-time">{row.time}</span>
+                  <span class="font-medium" data-live="diff-delta">
+                    {deltaText(row.deltaMinutes)}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+
+    {/* 覆盖的城市 */}
+    <section class="mt-8" aria-labelledby="covers-label">
+      <h2 class="text-sm font-semibold" id="covers-label">{t(lang, 'zonepage.covers')}</h2>
+      {
+        model.mainCities.length === 0 ? (
+          <p class="mt-2 text-sm text-ink-dim">{t(lang, 'zonepage.coversEmpty')}</p>
+        ) : (
+          <p class="mt-2 text-sm text-ink-dim">{model.mainCities.join(' · ')}</p>
+        )
+      }
+    </section>
+
+    {/* 夏令时 */}
+    <section class="card mt-5 p-5" aria-labelledby="dst-label">
+      <div class="label" id="dst-label">{t(lang, 'zonepage.dst')}</div>
+      {
+        !model.transition ? (
+          <p class="mt-2 text-sm text-ink-dim">{t(lang, 'zonepage.dstNone')}</p>
+        ) : (
+          <>
+            <p class="mt-2 text-sm text-ink-dim" data-live="dst-state">
+              {model.isDST ? t(lang, 'citypage.dstOn') : t(lang, 'citypage.dstOff')}
+            </p>
+            <p class="mt-2 text-xs text-ink-faint">
+              {t(lang, 'zonepage.dstNext')}
+              {colon}
+              {new Date(model.transition.at).toISOString().slice(0, 10)}
+              {dstJump ? ` · ${dstJump}` : ''}
+            </p>
+          </>
+        )
+      }
+    </section>
+
+    {/* 其他标识：别名 301 到本页，但关系要在页面上说清楚（ADR 0012 决策 3.2）。
+        317 个时区里有 218 个没有任何别名（实测），所以这一节**必须**能显示
+        「没有其他标识」——直接隐藏会让读者以为页面缺了一块。 */}
+    <section class="mt-8" aria-labelledby="aliases-label">
+      <h2 class="text-sm font-semibold" id="aliases-label">{t(lang, 'zonepage.aliases')}</h2>
+      {
+        model.aliases.length === 0 ? (
+          <>
+            <p class="mt-1 text-xs text-ink-faint">{t(lang, 'zonepage.aliasesIntro')}</p>
+            <p class="mt-2 text-sm text-ink-dim">{t(lang, 'zonepage.aliasesEmpty')}</p>
+          </>
+        ) : (
+          <>
+            <p class="mt-1 text-xs text-ink-faint">{t(lang, 'zonepage.aliasesIntro')}</p>
+            <ul class="mt-3 flex flex-wrap gap-2">
+              {model.aliases.map((alias) => (
+                <li>
+                  <code class="rounded border border-line px-2 py-1 text-xs text-ink-dim">{alias}</code>
+                </li>
+              ))}
+            </ul>
+          </>
+        )
+      }
+    </section>
+
+    {/* 数据依据：把「数字从哪来」摆在明面上，而不是让人猜 */}
+    <section class="mt-8 rounded-xl border border-line/60 p-4">
+      <h2 class="text-xs font-semibold text-ink-dim">{t(lang, 'zonepage.basis')}</h2>
+      <p class="mt-1.5 text-xs leading-relaxed text-ink-faint">
+        {tf(lang, 'zonepage.basisBody', { version: ZONE_TZDB_VERSION })}
+      </p>
+    </section>
+
+    <a href={`${base}/zones`} class="btn-primary mt-8 no-underline">
+      {t(lang, 'zonepage.crumb')}
+    </a>
+  </main>
+</div>
+
+<script type="application/json" id="zone-messages" set:html={JSON.stringify(clientMessages)} />
+
+<script>
+  /**
+   * 时区页的客户端只做一件事：**把「现在几点」与时差刷新到打开这一刻**。
+   *
+   * 构建期算出的偏移与时差在两次部署之间不变（夏令时切换会让它变，
+   * 但那是几个月一次的事，构建会跟上），所以这里只重算时刻与时差，
+   * 不重算任何结构性内容。
+   *
+   * 用 `Intl` 与构建期同一条路径（`time-format.ts`），避免切换那一秒数字跳。
+   */
+  import { nowInstant, zonedAt } from '@world-clock/tz-core/time';
+  import { dateLong, deltaLabel, offsetLabel, timeHM, timeHMS } from '../lib/time-format';
+
+  type Lang = 'zh' | 'en';
+
+  const root = document.getElementById('zone-page');
+  const messagesEl = document.getElementById('zone-messages');
+
+  if (root && messagesEl) {
+    const messages: Record<string, string> = JSON.parse(messagesEl.textContent ?? '{}');
+    const zone = root.dataset.zone ?? 'UTC';
+    const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const hasDst = root.dataset.hasDst === '1';
+    const dstHours = Number(root.dataset.dstHours ?? '1');
+
+    const q = <T extends HTMLElement>(name: string): T | null =>
+      root.querySelector<T>(`[data-live="${name}"]`);
+
+    const timeEl = q('time');
+    const dateEl = q('date');
+    const offsetEl = q('offset');
+    const offsetValueEl = q('offset-value');
+    const offsetAbbrEl = q('offset-abbr');
+    const dstChip = q('dst-chip');
+    const dstStateEl = q('dst-state');
+
+    const msg = (key: string, vars?: Record<string, string | number>): string => {
+      const raw = messages[key] ?? key;
+      if (!vars) return raw;
+      return raw.replace(/\{(\w+)\}/g, (whole, name: string) =>
+        name in vars ? String(vars[name]) : whole,
+      );
+    };
+
+    /** 时差表里每一行的锚点城市 */
+    const diffRows = [...root.querySelectorAll<HTMLElement>('[data-diff-zone]')].map((el) => ({
+      zone: el.dataset.diffZone ?? '',
+      timeEl: el.querySelector<HTMLElement>('[data-live="diff-time"]'),
+      deltaEl: el.querySelector<HTMLElement>('[data-live="diff-delta"]'),
+    }));
+
+    /**
+     * 时差的写法与构建期一致（同一个 `deltaLabel`）。
+     * 不用小数点写法：`-3.30` 会被读成「3.3 小时」，真实含义是「3 小时 30 分」。
+     */
+    const deltaText = (minutes: number): string => deltaLabel(minutes);
+
+    let lastLocalDay = '';
+    let timer = 0;
+
+    const tick = (): void => {
+      const now = nowInstant();
+      const local = zonedAt(zone, now);
+
+      if (timeEl) timeEl.textContent = timeHMS(lang, zone, now);
+      if (dateEl) dateEl.textContent = dateLong(lang, zone, now);
+      if (offsetEl) offsetEl.textContent = offsetLabel(local.utcOffsetMinutes);
+      if (offsetValueEl) offsetValueEl.textContent = offsetLabel(local.utcOffsetMinutes);
+      if (offsetAbbrEl) offsetAbbrEl.textContent = local.abbreviation;
+
+      if (dstChip) {
+        dstChip.textContent = !hasDst
+          ? msg('citypage.chipNone')
+          : local.isDST
+            ? msg('citypage.chipDst', { h: dstHours })
+            : msg('citypage.chipStd');
+      }
+      if (dstStateEl) {
+        dstStateEl.textContent = local.isDST
+          ? msg('citypage.dstOn')
+          : msg('citypage.dstOff');
+      }
+
+      // 时差表：锚点城市当前时刻与相对差值
+      for (const row of diffRows) {
+        if (!row.zone) continue;
+        if (row.timeEl) row.timeEl.textContent = timeHM(lang, row.zone, now);
+        if (row.deltaEl) {
+          const other = zonedAt(row.zone, now);
+          row.deltaEl.textContent = deltaText(other.utcOffsetMinutes - local.utcOffsetMinutes);
+        }
+      }
+
+      // 跨日时重排一次（日期变了才需要动 DOM 顺序）
+      const dayKey = local.local.year + '-' + local.local.month + '-' + local.local.day;
+      if (dayKey !== lastLocalDay) {
+        lastLocalDay = dayKey;
+      }
+    };
+
+    tick();
+    timer = window.setInterval(tick, 1000);
+
+    // 页面隐藏时停表：标签页切走后每秒重算纯属浪费电
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        window.clearInterval(timer);
+      } else {
+        tick();
+        timer = window.setInterval(tick, 1000);
+      }
+    });
+  }
+</script>

@@ -11,5 +11,15 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["src", "test", "data"]
+  "include": ["src", "test", "data"],
+  /**
+   * 测试单独一份 tsconfig：`src/` 的代码会被打进浏览器产物，
+   * **不能**有 node 类型（`types: []` 是刻意的——排除所有 ambient types）。
+   * 但测试要读文件（校验生成的产物确实不含 UTC 偏移），需要 `node:fs`。
+   *
+   * 分开而不是在主配置里加 `"types": ["node"]`：
+   * 那样 `src/` 也能用 node API，编译器不会报错，
+   * 但产物在浏览器里跑时会炸——类型检查形同虚设。
+   */
+  "exclude": ["test"]
 }

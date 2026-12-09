@@ -1,0 +1,20 @@
+{
+  /**
+   * 测试专用的 tsconfig。
+   *
+   * 与主配置的差别只有一处：`types: ["node"]`。
+   *
+   * 为什么测试要 node 类型：测试要读生成产物文件（校验「元数据里确实不含
+   * UTC 偏移」这类铁律），需要 `node:fs`。
+   *
+   * 为什么不让 `src/` 也有 node 类型：那是会被打进浏览器产物的代码，
+   * 给了 node 类型它就能引用 `process`、`Buffer` 之类浏览器里不存在的东西，
+   * 编译通过但运行时炸——类型检查形同虚设。
+   */
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["test"],
+  "exclude": []
+}

@@ -1,0 +1,99 @@
+/**
+ * 别名时区页的 301 重定向（ADR 0012 决策 3.1）。
+ *
+ * ## 为什么需要它
+ *
+ * IANA 有 101 个标识是**另一个时区的别名**（`Asia/Calcutta` ≡ `Asia/Kolkata`、
+ * `Europe/Kiev` ≡ `Europe/Kyiv`……）。它们的偏移与夏令时规则在数学上完全相同，
+ * 给它们各建一个页面只会产出 99% 相同的内容——教科书式的重复内容。
+ *
+ * 但别名的搜索价值是真的（「Calcutta time」「Kiev time」有人搜），
+ * 所以用 **301 永久重定向**把流量引到 canonical 页，而不是丢掉。
+ *
+ * ## 为什么用 `_redirects` 文件而不是写 Worker 代码
+ *
+ * Cloudflare Workers Static Assets **原生支持** `public/_redirects`
+ * （官方文档：每行 `[source] [destination] [code]`，默认 302、必须显式写 301；
+ * 上限 2000 条静态规则 + 100 条动态规则）。
+ *
+ * 而本项目的部署纪律是「push main 即部署，不本地 `wrangler deploy`」——
+ * 加 Worker 就等于引入一条新的部署路径与新的失败模式。
+ *
+ * ## 为什么在 integration 里生成，而不是提交一个 `_redirects` 文件
+ *
+ * 1. **不提交生成物**：`_redirects` 的内容完全由 tzdb 决定。提交它就意味着
+ *    每次 tzdb 升级都要改一个 400 行的文件，而它没有任何人工内容——
+ *    纯噪声的 diff。
+ * 2. **不放在 `public/`**：`public/` 会被原样复制进 `dist/`，源目录因此会脏
+ *    （每次构建都改一个入库文件）。这里直接在 `astro:build:done` 写进 `dist/`。
+ * 3. **slug 规则单一真源**：本文件不自己实现 slug 推导，而是 import
+ *    tz-core 的 `zoneAliasTable()`——那里用的就是时区页 `getStaticPaths`
+ *    用的同一份映射。规则要是写两遍，迟早漂移（上一轮 `firstInstantOf`
+ *    的教训：同一策略写两份，两个调用方各错一半）。
+ *
+ * ## 规则数
+ *
+ * 236 个别名 × 2 语 = 472 条，远在 2000 条上限内。脚本里会断言。
+ */
+import { writeFileSync } from 'node:fs';
+import type { AstroIntegration } from 'astro';
+import { zoneAliasTable } from '@world-clock/tz-core';
+
+/** Cloudflare 官方上限：每个 `_redirects` 文件 2000 条静态规则。 */
+const MAX_STATIC_RULES = 2000;
+
+/** 每条重定向声明有 1000 字符上限。 */
+const MAX_LINE_LENGTH = 1000;
+
+export default function redirects(): AstroIntegration {
+  return {
+    name: 'world-clock:zone-redirects',
+    hooks: {
+      'astro:build:done': ({ dir, logger }) => {
+        const pairs = zoneAliasTable();
+
+        const rules: string[] = [];
+        for (const [aliasSlug, canonicalSlug] of pairs) {
+          // 两语各一条：中文站 `/zone/…`、英文站 `/en/zone/…`
+          rules.push(`/zone/${aliasSlug}/ /zone/${canonicalSlug}/ 301`);
+          rules.push(`/en/zone/${aliasSlug}/ /en/zone/${canonicalSlug}/ 301`);
+        }
+
+        if (rules.length > MAX_STATIC_RULES) {
+          logger.error(
+            `重定向规则 ${rules.length} 条，超过 Cloudflare 的 ${MAX_STATIC_RULES} 条上限`,
+          );
+          throw new Error('重定向规则超出上限');
+        }
+
+        const tooLong = rules.filter((r) => r.length > MAX_LINE_LENGTH);
+        if (tooLong.length > 0) {
+          logger.error(`重定向规则里有 ${tooLong.length} 条超过 ${MAX_LINE_LENGTH} 字符`);
+          throw new Error('重定向规则过长');
+        }
+
+        const header = [
+          '# 自动生成，勿手改。改动请编辑 apps/site/src/integrations/redirects.ts。',
+          '#',
+          '# 别名时区标识 → canonical 时区页，301 永久重定向（ADR 0012 决策 3.1）。',
+          '# 映射来源：tzdb 每个 zone 的 `group` 字段，不是手写的。',
+          '#',
+          '# 为什么要重定向而不是各建一页：别名与 canonical 的偏移与夏令时规则',
+          '# 在数学上完全相同，各建一页就是产出 99% 相同的内容——纯重复内容。',
+          '',
+        ].join('\n');
+
+        const body = `${header}${rules.join('\n')}\n`;
+
+        // `dir` 是本次构建的输出目录（静态站即 `apps/site/dist`）。
+        // `_redirects` 必须在**资产目录**里才会被 Workers 解析。
+        const outFile = new URL('_redirects', dir);
+        // Node 的 fs API 只认路径，不认 file: URL
+        const filePath = decodeURIComponent(outFile.pathname);
+        writeFileSync(filePath, body, 'utf8');
+
+        logger.info(`已生成 _redirects：${pairs.length} 个别名 → ${rules.length} 条 301 规则`);
+      },
+    },
+  };
+}

@@ -7,7 +7,7 @@
  * 换来完全可控的输出，比装一个插件再跟它的默认行为搏斗便宜。
  */
 import type { APIRoute } from 'astro';
-import { allCitySlugs } from '@world-clock/tz-core';
+import { allCitySlugs, allZoneSlugs } from '@world-clock/tz-core';
 import { guideSlugs } from '../lib/guides';
 import { SITE_URL } from '../config';
 
@@ -39,8 +39,24 @@ export const GET: APIRoute = async () => {
   pair('/', '/en/', '1.0', 'hourly');
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
   pair('/guides/', '/en/guides/', '0.8', 'weekly');
+  pair('/zones/', '/en/zones/', '0.8', 'weekly');
   for (const { slug } of allCitySlugs()) {
     pair(`/city/${slug}/`, `/en/city/${slug}/`, '0.6', 'daily');
+  }
+
+  /**
+   * 时区页（ADR 0012）。
+   *
+   * `changefreq` 给 `weekly` 而不是 `daily`：时区页的**结构**是稳的
+   * （偏移规则、夏令时切换日期、覆盖的城市），变的只有「现在几点」——
+   * 那是页面上的一行数字，不是页面本身的变化。
+   * 城市页也是 `daily`，但那是因为它的日出日落与昼夜状态确实逐日变化。
+   *
+   * 优先级比城市页略低（0.6 → 0.55）：城市页的搜索意图更主流
+   * （「东京几点」比「Asia/Tokyo 时区」量大）。
+   */
+  for (const { slug } of allZoneSlugs()) {
+    pair(`/zone/${slug}/`, `/en/zone/${slug}/`, '0.55', 'weekly');
   }
 
   /**

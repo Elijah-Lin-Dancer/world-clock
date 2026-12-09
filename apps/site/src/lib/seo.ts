@@ -16,6 +16,7 @@ import { listCities } from '@world-clock/tz-core';
 import { SITE_URL } from '../config';
 import { htmlLang, t, tf, type Lang } from '../i18n/ui';
 import type { CityPageModel } from './city-page';
+import type { ZonePageModel } from './zone-page';
 
 export type LdNode = Record<string, unknown>;
 
@@ -188,8 +189,59 @@ export function cityGraph(args: {
   ]);
 }
 
-/** 索引页 / 其他内容页：WebSite + CollectionPage（+ 可选 Breadcrumb）。 */
-export function collectionGraph(args: {
+/**
+ * 时区页：WebSite + WebPage(about→DefinedTerm) + DefinedTerm + Breadcrumb。
+ *
+ * 为什么用 `DefinedTerm` 而不是 `TimeZone`：**schema.org 没有 `TimeZone` 类型**
+ * （实测确认——网上叫 TimeZone 的都是各家 API 的类型，不是 schema.org 词汇表里的）。
+ * 时区的语义是「一个有正式定义与标识的术语」，`DefinedTerm` 正好对得上：
+ * - `name` = IANA 标识（时区的正式名称）
+ * - `termCode` = IANA 标识（同一个东西，两处都写以便不同消费方都能取到）
+ * - `alternateName` = 其他指向它的标识（别名），这些别名 301 到本页
+ * - `inDefinedTermSet` = 全部时区（`/zones/`），即「时区这个词表」
+ *
+ * 与城市页用 `City` 的区别：时区不是地点，没有 `geo`、没有 `addressCountry`，
+ * 硬塞 `Place` 会让搜索引擎以为它在讲一个城市——那是错的事实。
+ */
+export function zoneGraph(args: {
+  lang: Lang;
+  url: string;
+  title: string;
+  description: string;
+  model: ZonePageModel;
+}): string {
+  const termId = `${abs(args.url)}#term`;
+  const crumbId = `${abs(args.url)}#breadcrumb`;
+  const setId = `${abs(args.lang === 'zh' ? '/zones/' : '/en/zones/')}#termset`;
+  return graph([
+    webSite(args.lang),
+    webPage({ ...args, type: 'WebPage', aboutId: termId, breadcrumbId: crumbId }),
+    {
+      '@type': 'DefinedTerm',
+      '@id': termId,
+      name: args.model.zone,
+      termCode: args.model.zone,
+      alternateName: args.model.aliases.length > 0 ? args.model.aliases : undefined,
+      description: args.description,
+      url: abs(args.url),
+      inDefinedTermSet: { '@id': setId },
+    },
+    {
+      '@type': 'DefinedTermSet',
+      '@id': setId,
+      name: t(args.lang, 'zonepage.indexTitle'),
+      url: abs(args.lang === 'zh' ? '/zones/' : '/en/zones/'),
+      inLanguage: htmlLang(args.lang),
+    },
+    breadcrumb(args.url, [
+      { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
+      { name: t(args.lang, 'zonepage.crumb'), path: args.lang === 'zh' ? '/zones/' : '/en/zones/' },
+      { name: args.model.zone, path: args.url },
+    ]),
+  ]);
+}
+
+/** 索引页 / 其他内容页：WebSite + CollectionPage（+ 可选 Breadcrumb）。 */export function collectionGraph(args: {
   lang: Lang;
   url: string;
   title: string;

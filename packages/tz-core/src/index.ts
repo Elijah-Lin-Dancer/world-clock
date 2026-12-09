@@ -37,6 +37,37 @@ export {
 export { CITY_TZDB_VERSION, FEATURED_ZONE_ORDER } from './generated/cities';
 export { listCities, searchCities, cityByZone } from './cities';
 export { citySlug, citySlugOf, zoneBySlug, allCitySlugs, type CitySlugEntry } from './slug';
+
+/**
+ * 时区元数据（ADR 0012 决策 3.5）。
+ *
+ * 与城市表**平行而非重复**：`cities` 回答「这个地方是哪个时区」，
+ * `zones` 回答「这个时区是什么规则」。两者覆盖同一批时区，
+ * 但页面主语不同（城市页讲地方，时区页讲规则）。
+ *
+ * 轻量入口 `./time` 也导出它——时区页的客户端脚本要显示当前偏移与时差，
+ * 而时区元数据**不带城市表**，所以不会把 17 KB 的城市数据拖进内容页。
+ */
+export { listZones, zoneById, zoneCountryName, type ZoneMeta } from './zones';
+/**
+ * 时区页的 slug 推导。
+ *
+ * **注意 `zoneIdBySlug` 与既有 `zoneBySlug` 的区别**：
+ * - `zoneBySlug`（来自 `./slug`，城市页）：城市 slug → IANA 时区，如 `tokyo` → `Asia/Tokyo`
+ * - `zoneIdBySlug`（来自 `./zone-slug`，时区页）：时区 slug → IANA 时区，如 `asia-tokyo` → `Asia/Tokyo`
+ *
+ * 两个 slug 空间不同（一个按城市名，一个按 IANA 标识），映射到的都是 IANA 标识。
+ * `zoneBySlug` 在 ADR 0003 决策 5 的冻结面里，不能改名，所以这里另起一个名字。
+ */
+export {
+  zoneSlug,
+  zoneSlugOf,
+  zoneIdBySlug,
+  allZoneSlugs,
+  zoneAliasTable,
+  type ZoneSlugEntry,
+} from './zone-slug';
+export { ZONE_TZDB_VERSION } from './generated/zones';
 export { subsolarPoint, subsolarVector, type SubsolarPoint } from './solar';
 export {
   sunAltitude,

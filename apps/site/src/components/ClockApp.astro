@@ -201,6 +201,17 @@ const workEnd = 18;
         {t(lang, 'citypage.indexTitle')}
       </a>
       <span aria-hidden="true">·</span>
+      {/* 时区页的入口：317 个时区页的唯一入口（ADR 0012）。
+          少了它，634 个时区页就只能靠互相引用到达——那等于孤岛。 */}
+      <a href={`${lang === 'zh' ? '' : '/en'}/zones`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'zonepage.indexTitle')}
+      </a>
+      <span aria-hidden="true">·</span>
+      {/* 场景指南的入口：3 篇指南的索引（ADR 0011） */}
+      <a href={`${lang === 'zh' ? '' : '/en'}/guides`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'guide.indexTitle')}
+      </a>
+      <span aria-hidden="true">·</span>
       <a href={`${lang === 'zh' ? '' : '/en'}/play`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
         {t(lang, 'nav.play')}
       </a>

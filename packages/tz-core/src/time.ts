@@ -52,3 +52,26 @@ export {
   weekdayText,
 } from './range-text';
 export { formatGapCore, formatSlotCore, type SlotTextOptions, type ZoneNamer } from './slot-text';
+
+/**
+ * **ADR 0012 决策 3.5 追加**：时区页的客户端脚本要显示「当前偏移」与
+ * 「与主要城市的时差」，这两个都要时区元数据。
+ *
+ * 时区元数据（`./zones`）**不依赖城市表**——它说的是「这个时区是什么」，
+ * 不是「这个地方叫什么」。所以放在轻量入口里，
+ * 时区页因此不必把 309 条城市数据（gzip 17.3 KB）拖进客户端脚本。
+ *
+ * 注意与重入口的 `zoneBySlug` 区分：
+ * - `zoneBySlug`（重入口）：城市 slug → IANA 时区
+ * - `zoneIdBySlug`（这里）：时区 slug → IANA 时区
+ */
+export { listZones, zoneById, zoneCountryName, type ZoneMeta } from './zones';
+export {
+  zoneSlug,
+  zoneSlugOf,
+  zoneIdBySlug,
+  allZoneSlugs,
+  zoneAliasTable,
+  type ZoneSlugEntry,
+} from './zone-slug';
+export { ZONE_TZDB_VERSION } from './generated/zones';

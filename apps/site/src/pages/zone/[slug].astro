@@ -1,0 +1,37 @@
+---
+/**
+ * 时区页（中文）。317 个 canonical 时区全部静态生成。
+ *
+ * 为什么静态生成：时区页的价值在「能直接分享、能被搜到」，
+ * 动态渲染会让每一个时区在分享出去时都多一次冷启动。
+ *
+ * 双语各自的页面在 `altPath` 下成对存在（`/zone/asia-tokyo` ↔ `/en/zone/asia-tokyo`），
+ * canonical 与 hreflang 由 BaseLayout 统一处理。
+ */
+import { allZoneSlugs } from '@world-clock/tz-core';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ZonePage from '../../components/ZonePage.astro';
+import { zonePageModel, zonePageTitle } from '../../lib/zone-page';
+import { zoneGraph } from '../../lib/seo';
+import { altPath, tf } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return allZoneSlugs().map(({ slug }) => ({ params: { slug } }));
+}
+
+const lang = 'zh' as const;
+const slug = Astro.params.slug ?? '';
+const model = zonePageModel(slug, lang);
+if (!model) throw new Error(`时区页数据缺失：${slug}`);
+
+const altHref = altPath('en', Astro.url.pathname);
+const title = zonePageTitle(model, lang);
+const description = tf(lang, 'zonepage.desc', {
+  zone: model.zone,
+  n: model.diffs.length,
+});
+const ld = zoneGraph({ lang, url: Astro.url.pathname, title, description, model });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <ZonePage lang={lang} model={model} altHref={altHref} />
+</BaseLayout>
