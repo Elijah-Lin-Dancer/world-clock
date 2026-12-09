@@ -2,12 +2,11 @@
 /**
  * 3D 地球面板。
  *
- * 服务端只输出**容器和空标签层**——城市标签由客户端脚本按当前两城重建，
- * 因为标签要用 cobe 的 `--cobe-<id>` / `--cobe-visible-<id>` 变量定位，
- * 这两个变量只有 createGlobe 跑起来之后才存在。
+ * 服务端只输出**容器和 canvas**——城市标签由客户端脚本在锚点元素里重建，
+ * 锚点由 `lib/globe.ts` 每帧更新 `transform` 与 `--globe-vis-<id>`。
  *
- * 地球本体是懒加载的（`lib/globe.ts` 里 `import('cobe')`），
- * 首屏 HTML 不含任何 3D 代码。
+ * 地球本体是懒加载的（`lib/globe.ts` 整个模块 + `earth-mask.png`），
+ * 首屏 HTML 不含任何 3D 代码，也不含mask的请求。
  */
 import { t, type Lang } from '../i18n/ui';
 

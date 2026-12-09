@@ -296,8 +296,7 @@ body::before {
 .btn-primary:disabled:hover { background: var(--color-line); }
 
 /* ── 3D 地球 ────────────────────────────────────────────
- * cobe 会在 canvas 外面再包一层 position:relative 的 stage，
- * 所以这里的定位都以 .globe-stage 为参照，不要假设 canvas 是直接子元素。
+ * canvas 直接铺满 stage；城市标签挂在 globe.ts 每帧定位的 1×1 锚点里。
  */
 .globe-stage {
   position: relative;
@@ -316,11 +315,20 @@ body::before {
 }
 
 /*
- * 城市标签：**塞进 cobe 生成的锚点元素内部**（见 lib/globe.ts 的 anchorFor）。
- * 锚点本身是 1×1 的绝对定位 div，cobe 每帧改它的 left/top 百分比；
- * 标签用 bottom:100% 挂到它上方，位置就自动跟随，不需要 anchor() 函数。
- * 这样绕开了 CSS Anchor 的包含块限制，兼容性覆盖到所有支持 absolute 的浏览器。
+ * 城市标签：挂在 `lib/globe.ts` 维护的 1×1 锚点元素内部。
+ * 锚点用 transform 定位（只触发合成，不触发 layout），标签相对它向上偏移。
+ * 显隐走 `--globe-vis-<id>`：城市转到球背面时由 JS 置 0。
  */
+.globe-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  will-change: transform;
+}
+
 .globe-label {
   position: absolute;
   bottom: calc(100% + 7px);

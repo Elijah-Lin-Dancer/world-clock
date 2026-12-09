@@ -633,9 +633,9 @@ const workEnd = 18;
     });
 
     /* ── 3D 地球 ────────────────────────────────────────
-     * 懒加载：`import('../lib/globe')` 会把 cobe（约 6.5 KB gzip）切进独立 chunk，
+     * 懒加载：`import('../lib/globe')` 把自绘 WebGL 渲染器切进独立 chunk，
      * 首屏关键路径完全不碰 WebGL。加载失败（无 WebGL / 老浏览器）时静默降级成静态球，
-     * 时钟与复制功能一律不受影响。
+     * 时钟与复制功能一律不受影响（ACCEPTANCE M4 判据 2）。
      */
 
     type GlobeCity = import('../lib/globe').GlobeCity;
@@ -667,11 +667,11 @@ const workEnd = 18;
     }
 
     /**
-     * 把城市标签塞进 cobe 维护的锚点元素里。
+     * 把城市标签塞进地球模块维护的锚点元素里。
      *
-     * cobe 每帧更新锚点的 `left/top` 百分比，标签作为子元素自动跟随；
-     * 这比 CSS `anchor()` 稳——后者跨包含块会静默失效（见 lib/globe.ts 注释）。
-     * 锚点要等 cobe 首次渲染才存在，找不到就下一帧重试，最多 3 次。
+     * 锚点是个 1×1 的绝对定位 div，`lib/globe.ts` 每帧更新它的 `transform`，
+     * 并设置 `--globe-vis-<id>` 控制显隐（城市转到球背面时淡出）。
+     * 标签作为子元素自动跟随，不需要 CSS `anchor()`——后者跨包含块会静默失效。
      */
     function renderGlobeLabels(list: readonly (GlobeCity | null)[], attempt = 0): void {
       if (!globe) return;
@@ -687,7 +687,7 @@ const workEnd = 18;
         const local = hhmm(zonedAt(city.zone, nowInstant()).local);
         holder.innerHTML = `<button class="globe-label" type="button" data-globe-slot="${index}"
           aria-label="${escapeHtml(city.city)} · ${escapeHtml(tr('city.pick'))}"
-          style="opacity:var(--cobe-visible-${city.id},0)">
+          style="opacity:var(--globe-vis-${city.id},0)">
           <span class="t" data-globe-time="${index}">${local}</span>
           <span>${escapeHtml(city.city)}</span>
         </button>`;
@@ -723,14 +723,29 @@ const workEnd = 18;
         return;
       }
 
+      // `?sunLat=&sunLng=` 覆盖太阳直射点。只服务两件事：M5-3 的三时刻取证，
+      // 以及以后「看看冬至那天太阳在哪」的演示。缺参时按真实时钟走。
+      const query = new URLSearchParams(window.location.search);
+      const sunLat = query.get('sunLat');
+      const sunLng = query.get('sunLng');
+      const sunOverride =
+        sunLat !== null && sunLng !== null && Number.isFinite(Number(sunLat)) && Number.isFinite(Number(sunLng))
+          ? { lat: Number(sunLat), lng: Number(sunLng) }
+          : null;
+
       void import('../lib/globe')
         .then((mod) => {
-          globe = mod.mountGlobe(canvas, {
+          const handle = mod.mountGlobe(canvas, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             onPick: (slot) => openPicker(slot),
+            sunOverride,
           });
-          stage.dataset.globeState = 'ready';
-          syncGlobe();
+          globe = handle;
+          // 等首帧真的画完再摘占位球，否则会闪一下白块
+          return handle.ready.then(() => {
+            stage.dataset.globeState = 'ready';
+            syncGlobe();
+          });
         })
         .catch((err: unknown) => {
           console.error('[globe] 初始化失败', err);

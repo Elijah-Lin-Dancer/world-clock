@@ -1,20 +1,59 @@
 /**
- * 3D 地球：cobe 的封装层。
+ * 自绘 WebGL 地球。
  *
- * 为什么单独一个文件而不是塞进 ClockApp：
- * 1. 它必须能被**动态 import** 打成独立 chunk（M4 要求地球不进首屏关键路径）；
- * 2. 它不依赖任何 UI 文案、不碰 DOM 结构，只吃「城市 + 回调」，所以能在别的页面复用；
- * 3. cobe 的指针数学容易写错，集中在一处比散落在模板里好测。
+ * ## 为什么推翻 cobe（ADR 0006 记录了完整论证）
  *
- * 坐标系（cobe 内部约定，别自己发明）：
- *   - location = [纬度, 经度]，单位度。纬度北正，经度东正。注意与 GeoJSON 的 [lng, lat] 相反。
- *   - phi    = 绕 y 轴（地轴）的旋转角，越大地球向左转（视线看到更靠东的经度）
- *   - theta  = 俯仰角，正数把北极转向观察者
+ * cobe 的片元着色里，亮度等于「该点法线朝向相机的程度」，整份 shader 里
+ * **没有任何表示光源方向的量**——不是没暴露成 option，是压根不存在。
+ * 所以它渲染出来的永远是「正对镜头的半球全亮」，晨昏线固定在球缘，
+ * 冬至和夏至长得一模一样。ACCEPTANCE M5-3 把「晨昏线真实」写成
+ * 「唯一不能妥协的一条」，这条在 cobe 的架构里无解。
+ *
+ * ## 本实现的关键决策
+ *
+ * 1. **太阳方向是真算的**（`tz-core/solar.ts`），不是画上去的。所以赤道上
+ *    永远昼夜各半、极圈内会出现极昼极夜、晨昏线倾角随季节摆动。
+ * 2. **解析球体求交**：全屏一个三角形，片元里做 ray-sphere。没有顶点缓冲、
+ *    没有 LOD、球缘由数学保证，任意尺寸都不糊。
+ * 3. **地理坐标 = 世界坐标，相机绕着转**。于是 `uSun` 是世界空间常量，
+ *    光照不需要跟着视角做变换——这是这类代码最容易写错的地方，直接消灭。
+ * 4. **陆地是 1024×512 的 1-bit 掩码**（8.5 KB PNG，从 Natural Earth 50m
+ *    栅格化）。比 cobe 内嵌的 256×128 细 16 倍；线性过滤把 1-bit 变成平滑海岸线。
+ *
+ * ## 坐标约定（改这里之前先读 solar.ts 的 `subsolarVector`）
+ *
+ *   P(lat, lng) = (cos lat · sin lng,  sin lat,  cos lat · cos lng)
+ *   反解：lat = asin(y)，lng = atan2(x, z)
+ *
+ *   视图空间：相机在 (0, 0, camZ) 看向 −Z，+Y 向上。
+ *   地理 → 视图：先 rotY(−spin) 把中心经度转到 +Z，再 rotX(pitch) 让北极朝向观察者。
  */
-import createGlobe, { type Globe } from 'cobe';
+
+import { subsolarPoint, subsolarVector, type SubsolarPoint } from '@world-clock/tz-core';
+
+const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
+
+/** 视场角。42° 在「够立体」与「边缘畸变小」之间，是 60 与 30 的折中。 */
+const FOV = 42 * DEG;
+const FOCAL = 1 / Math.tan(FOV / 2);
+/** 相机到球心距离（球半径为 1）。球在屏幕上的半径 = FOCAL / √(CAM_Z²−1) ≈ 0.904 半高 */
+const CAM_Z = 3.05;
+const SPHERE_RADIUS_NDC = FOCAL / Math.sqrt(CAM_Z * CAM_Z - 1);
+
+/** 真实自转：每小时 15° */
+const SPIN_DEG_PER_MS = 15 / 3_600_000;
+
+/** 拖拽灵敏度：球越小，同样的像素位移要转更多角度 */
+const DRAG_GAIN = 3.2;
+/** 惯性衰减（每 16.7ms 乘以该系数） */
+const INERTIA = 0.92;
+const PITCH_LIMIT = 1.15;
+
+const MAX_CITY_POINTS = 8;
 
 export interface GlobeCity {
-  /** 稳定 id，用于 CSS Anchor 变量名（只能含 [a-z0-9-]） */
+  /** 稳定 id，用于 CSS 变量名（只能含 [a-z0-9-]） */
   readonly id: string;
   readonly zone: string;
   readonly city: string;
@@ -24,20 +63,27 @@ export interface GlobeCity {
   readonly color: readonly [number, number, number];
 }
 
+export type SpinMode = 'follow' | 'spin';
+
 export interface GlobeHandle {
+  /** 首帧画完（纹理已就绪）。ClockApp 等它再摘掉占位球，避免白块跳变。 */
+  readonly ready: Promise<void>;
   /** 更新城市；传 null 表示该槽位暂无城市 */
   setCities(cities: readonly (GlobeCity | null)[]): void;
   /** 视角对准这些城市的中点 */
   focus(cities: readonly GlobeCity[]): void;
   /**
-   * 取某个城市的「锚点元素」——cobe 每帧更新它的 `left/top` 百分比，
-   * 把标签作为子元素塞进去，位置就自动跟随，不需要 CSS `anchor()`。
+   * 取某个城市的「锚点元素」。本模块每帧更新它的 `transform` 与
+   * `--globe-vis-<id>`，把标签作为子元素塞进去即可自动跟随。
    *
-   * 为什么做成方法而不是单独 export：Rollup 会把动态 import 模块里
-   * 「只通过属性访问」的具名导出摇掉（实测 `anchorFor` 直接消失，运行时报
-   * undefined）。挂在 handle 上就不会有这个问题。
+   * 为什么是方法而不是具名导出：Rollup 会把动态 import 模块里
+   * 「只通过属性访问」的导出摇掉（实测 `anchorFor` 运行时 undefined）。
    */
   anchor(id: string): HTMLElement | null;
+  /** 'follow' = 视角锁定选中城市（默认）；'spin' = 真实自转（M5-4 取证用） */
+  setSpinMode(mode: SpinMode): void;
+  /** 当前直射点，供 UI 显示「太阳在 xx」 */
+  sun(): SubsolarPoint;
   destroy(): void;
 }
 
@@ -45,147 +91,569 @@ interface Options {
   /** 用户点了球上的城市标签 */
   onPick?: (slot: number) => void;
   reducedMotion?: boolean;
+  /** 陆地掩码地址，默认 `${BASE_URL}earth-mask.png` */
+  maskUrl?: string;
+  /**
+   * 覆盖太阳直射点（度）。只为两件事存在：
+   * 1. ACCEPTANCE M5-3 的取证——必须在春分/夏至/秋分三个时刻各截一张图，
+   *    而「等到夏至」不是一个可执行的测试方案；
+   * 2. 以后的「看看那天太阳在哪」演示。
+   *
+   * 传 null/undefined 时按真实时钟走 `solar.ts`。
+   */
+  sunOverride?: { lat: number; lng: number } | null;
 }
 
-/*
- * 不做持续自转：用户刚选完城市，球就把那座城市转走，是很差的手感
- *（标签会跟着转到背面消失）。改成 ±1.2° 的缓慢摆动——球是「活的」，
- * 但城市永远停在原处。真正的旋转交给用户拖动。
- */
-const WOBBLE_AMPLITUDE = 0.021; // ≈1.2°
-const WOBBLE_PERIOD_MS = 11_000;
-const DRAG_DECAY = 0.93;
+/** 经纬度 → 单位向量。与 solar.ts 的 `subsolarVector` 同源同约定。 */
+function latLngToVector(lat: number, lng: number): readonly [number, number, number] {
+  const la = lat * DEG;
+  const lo = lng * DEG;
+  return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+}
 
-const toRad = (deg: number): number => (deg * Math.PI) / 180;
+/* ── 着色器 ───────────────────────────────────────────── */
+
+const VERT = `
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
 
 /**
- * 经度的环形平均。
- * 北京 116° 与洛杉矶 -118° 的算术平均是 -1°（大西洋），
- * 但两城实际只隔 126°（跨太平洋），环形平均给出 179°（日界线附近）——那才是短弧。
+ * 全屏一个三角形（-1,-1 / 3,-1 / -1,3），比两个三角形少一次顶点着色。
+ * 片元里做的事：屏幕坐标 → 视线 → 转回地理空间 → 与单位球求交 → 光照。
  */
+const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2  uRes;      // drawingBuffer 尺寸（物理像素）
+uniform vec4  uCam;      // x=spin(rad) y=pitch(rad) z=camZ w=focal
+uniform vec3  uSun;      // 太阳方向（地理空间单位向量）
+uniform sampler2D uMap;  // 陆地掩码：1=陆地 0=海洋
+uniform vec4  uCities[${MAX_CITY_POINTS}]; // xyz=单位向量 w=颜色索引(<0 空槽)
+uniform int   uCityCount;
+uniform vec3  uColA;     // 槽 0 颜色
+uniform vec3  uColB;     // 槽 1 颜色
+
+const float PI  = 3.141592653589793;
+const float TAU = 6.283185307179586;
+
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+
+void main() {
+  // 以画布半高为单位的屏幕坐标，原点在中心，y 向上
+  vec2 p = (gl_FragCoord.xy * 2.0 - uRes) / uRes.y;
+
+  // 视线：视图空间 → 地理空间（旋转是正交的，所以向量直接转，球不动）
+  vec3 rd = normalize(vec3(p, -uCam.w));
+  rd = rotY(rotX(rd, -uCam.y), uCam.x);
+  vec3 ro = rotY(rotX(vec3(0.0, 0.0, uCam.z), -uCam.y), uCam.x);
+
+  // 单位球求交
+  float b = dot(ro, rd);
+  float c = dot(ro, ro) - 1.0;
+  float disc = b * b - c;
+
+  // 球的屏幕半径（以半高为 1）与 1.5 物理像素对应的角度
+  float Rs = uCam.w / sqrt(uCam.z * uCam.z - 1.0);
+  float aa = 3.0 / uRes.y;
+
+  /*
+   * 大气辉光只在**向阳侧**可见：真实的地球边缘光是阳光在大气里散射出来的，
+   * 背光侧那条轮廓是暗的。不做这个方向性判断，球会被一圈均匀青光描边，
+   * 夜面尤其假——这是最容易露馅的一处。
+   *
+   * 太阳在视图空间的 xy 方向 = 球缘上「最亮的那一点」的方向。
+   * 地理→视图 = rotX(rotY(v, −spin), pitch)，注意顺序不能反。
+   */
+  vec3 sunView = rotX(rotY(normalize(uSun), -uCam.x), uCam.y);
+  vec2 sunDir = sunView.xy / max(length(sunView.xy), 1e-4);
+  float side = smoothstep(-0.55, 0.70, dot(p / max(length(p), 1e-4), sunDir));
+
+  if (disc <= 0.0) {
+    /*
+     * 球外：一圈大气辉光。
+     * 峰值不在球缘（d=1）而在 1.06 处：辉光贴着轮廓线时会被读成「描边」，
+     * 稍微推出去一点才像是在大气里散射。强度也压得很低——一强就成发光气泡。
+     */
+    float d = length(p) / Rs;
+    float halo = exp(-pow((d - 1.06) / 0.105, 2.0)) * side;
+    gl_FragColor = vec4(vec3(0.12, 0.40, 0.50) * halo, halo * 0.30);
+    return;
+  }
+
+  vec3 N = normalize(ro + rd * (-b - sqrt(disc)));
+  vec3 sun = normalize(uSun);
+
+  float lat = asin(clamp(N.y, -1.0, 1.0));
+  float lng = atan(N.x, N.z);
+  float land = texture2D(uMap, vec2(0.5 + lng / TAU, 0.5 - lat / PI)).r;
+
+  // 太阳天顶角余弦：+1 直射，0 晨昏线上，−1 午夜。
+  // 分两层：day 负责颜色切换（±5°，保证边界看得清），
+  //        dusk 负责宽而弱的暮光（±11°，让它不像一刀切）
+  float lam = dot(N, sun);
+  float day = smoothstep(-0.09, 0.09, lam);
+
+  // 四象限底色。夜面不能压到纯黑：页面背景 #0d131f 本身就很深，
+  // 球比背景还暗就会「凹」下去，看起来像一块洞而不是一颗行星
+  vec3 daySea    = vec3(0.034, 0.102, 0.152);
+  vec3 dayLand   = vec3(0.230, 0.560, 0.505);
+  vec3 nightSea  = vec3(0.026, 0.046, 0.070);
+  vec3 nightLand = vec3(0.074, 0.100, 0.122);
+
+  vec3 col = mix(mix(nightSea, daySea, day), mix(nightLand, dayLand, day), land);
+
+  /*
+   * 海岸线：1-bit 掩码经线性过滤后，边缘是 0→1 的一小段渐变（约 1.4 屏幕像素）。
+   * 取 |land−0.5| 的窄带就是一条天然的等值线，不需要额外的边缘检测通道。
+   * 这一笔让「大陆」从色块变成有轮廓的地图，是廉价但最有效的一处细节。
+   */
+  float shore = 1.0 - smoothstep(0.02, 0.34, abs(land - 0.5) * 2.0);
+  col += vec3(0.22, 0.62, 0.68) * shore * (0.10 + 0.34 * day);
+
+  // 陆地微纹理：纯色块看起来像贴纸。用 1° 量级的哈希噪点给一点「地表」的感觉。
+  // 幅度必须很小（±5%），否则会变成磨砂玻璃
+  vec2 cell = floor(vec2(lng, lat) * 57.2958);
+  float grain = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+  col *= 1.0 + (grain - 0.5) * 0.10 * land;
+
+  // 极地冰盖：掩码把南极洲当陆地（绿色），但那里应该是白的。
+  // |sin(lat)| > 0.86 即 |lat| > 59°，只作用在陆地上，海洋不结冰
+  float ice = smoothstep(0.86, 0.94, abs(N.y)) * land;
+  col = mix(col, vec3(0.46, 0.60, 0.68) * (0.22 + 0.78 * day), ice * 0.85);
+
+  // 昼面的方向性明暗：直射点最亮，往晨昏线方向明显变暗（真实地球的 limb darkening）。
+  // 只作用在昼面：夜面本来就只有 nightLand 那点亮度，再乘 0.3 会彻底黑掉，
+  // 大陆轮廓直接消失——「能看出哪里是陆地」比「夜面够黑」重要。
+  col *= mix(1.0, mix(0.30, 1.0, pow(max(lam, 0.0), 0.62)), day);
+
+  /*
+   * 海面镜面反射：太阳在海洋上会打出一块高光，这是「球」而不是「贴图」
+   * 最直接的证据。只作用在海上（land = 0），陆地的粗糙表面不该有这么锐的高光。
+   * 视线半角 H = normalize(sun + V)，指数 64 决定高光斑的大小。
+   */
+  vec3 V = -rd;
+  vec3 Hv = normalize(sun + V);
+  float spec = pow(max(dot(N, Hv), 0.0), 64.0) * (1.0 - land) * 0.9;
+  col += vec3(0.42, 0.78, 0.86) * spec;
+
+  // 晨昏线：一条沿大圆的发光带，宽度约 ±2.4°。这是 M5-3 的可视化本体
+  float term = exp(-pow(lam / 0.042, 2.0));
+  col += vec3(0.16, 0.47, 0.60) * term * 0.20;
+
+  // 宽而弱的暮光：只加一点点，让明暗交界不是一刀切
+  float dusk = exp(-pow(lam / 0.19, 2.0));
+  col += vec3(0.055, 0.105, 0.135) * dusk;
+
+  // 球缘大气：法线越背离视线越亮。指数 6 让亮圈收得很紧，只在最外 ~1.5% 可见。
+  // 夜面几乎不给（0.04）：否则整颗球会被一圈青光描边，比背景还亮，很假
+  float rim = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 6.0);
+  col += vec3(0.10, 0.36, 0.46) * rim * (0.04 + 0.80 * day);
+
+  // 太阳直射点：小核 + 一圈环。1−cosθ ≈ θ²/2，用它省掉 acos。
+  // 尺寸刻意做小（核 1.5°、环 4°）：它是个「刻度」，不是装饰
+  float sd = 1.0 - dot(N, sun);
+  float core = smoothstep(0.00035, 0.00008, sd);
+  float ring = smoothstep(0.0026, 0.00195, sd) * smoothstep(0.00090, 0.00145, sd);
+  col += vec3(1.0, 0.86, 0.58) * (core * 1.0 + ring * 0.5);
+
+  // 城市点：实心 + 柔光。数量由 uCityCount 控制，空槽不进入循环
+  for (int i = 0; i < ${MAX_CITY_POINTS}; i++) {
+    if (i >= uCityCount) break;
+    vec4 cc = uCities[i];
+    float dc = 1.0 - dot(N, cc.xyz);
+    vec3 tint = cc.w > 0.5 ? uColB : uColA;
+    col += tint * smoothstep(0.0018, 0.0006, dc);
+    col += tint * smoothstep(0.0120, 0.0, dc) * 0.20;
+  }
+
+  // 球缘 1.5px 软化：ray-sphere 的边界是硬切（disc 的符号突变），
+  // 不做这一步在低 DPR 屏幕上会看到一圈台阶。
+  //
+  // 这里必须和球外分支**代数连续**：rr→1 时球内输出要等于球外输出，
+  // 否则球缘会出现一圈比夜面还亮的青色描边（踩过：用固定 halo 色混合，
+  // 夜面边缘直接被提亮成 #1a2634，整颗球看起来像被打了光）。
+  float rr = length(p) / Rs;
+  float cover = 1.0 - smoothstep(1.0 - aa / Rs, 1.0, rr);
+  float haloEdge = exp(-pow((rr - 1.06) / 0.105, 2.0)) * side;
+  vec3 outCol = mix(vec3(0.12, 0.40, 0.50) * haloEdge, col, cover);
+  float outAlpha = mix(haloEdge * 0.30, 1.0, cover);
+  gl_FragColor = vec4(outCol, outAlpha);
+}`;
+
+/* ── GL 辅助 ──────────────────────────────────────────── */
+
+function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader {
+  const sh = gl.createShader(type);
+  if (!sh) throw new Error('createShader failed');
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(sh) ?? '(no log)';
+    gl.deleteShader(sh);
+    throw new Error(`shader compile failed: ${log}`);
+  }
+  return sh;
+}
+
+function linkProgram(
+  gl: WebGLRenderingContext,
+  vertSrc: string,
+  fragSrc: string,
+): WebGLProgram {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
+  const prog = gl.createProgram();
+  if (!prog) throw new Error('createProgram failed');
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(prog) ?? '(no log)';
+    gl.deleteProgram(prog);
+    throw new Error(`program link failed: ${log}`);
+  }
+  return prog;
+}
+
+/** 把陆地掩码 PNG 变成纹理。失败时抛错，由调用方降级。 */
+async function loadMaskTexture(gl: WebGLRenderingContext, url: string): Promise<WebGLTexture> {
+  const img = new Image();
+  img.decoding = 'async';
+  const loaded = new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error(`mask load failed: ${url}`));
+  });
+  img.src = url;
+  await loaded;
+
+  const tex = gl.createTexture();
+  if (!tex) throw new Error('createTexture failed');
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  // S 方向环绕（经度跨日界线），T 方向夹紧（纬度不循环）
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  return tex;
+}
+
+/* ── 投影（JS 侧，必须与 shader 完全一致） ─────────────── */
+
+interface Projection {
+  /** 相对 canvas 的 0–1 坐标 */
+  readonly x: number;
+  readonly y: number;
+  readonly visible: boolean;
+}
+
+function project(
+  lat: number,
+  lng: number,
+  spin: number,
+  pitch: number,
+): Projection {
+  const la = lat * DEG;
+  const lo = lng * DEG;
+
+  // 地理 → 3D
+  const px = Math.cos(la) * Math.sin(lo);
+  const py = Math.sin(la);
+  const pz = Math.cos(la) * Math.cos(lo);
+
+  // rotY(−spin)
+  const cs = Math.cos(-spin);
+  const ss = Math.sin(-spin);
+  const x1 = cs * px + ss * pz;
+  const y1 = py;
+  const z1 = -ss * px + cs * pz;
+
+  // rotX(pitch)
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const x2 = x1;
+  const y2 = cp * y1 - sp * z1;
+  const z2 = sp * y1 + cp * z1;
+
+  const depth = CAM_Z - z2;
+  if (depth < 0.05) return { x: 0, y: 0, visible: false };
+
+  const f = FOCAL / depth;
+  const ndcX = x2 * f;
+  const ndcY = y2 * f;
+
+  // 法线（旋转不改变长度，仍是单位向量）与「点到相机」的夹角
+  const vx = x2;
+  const vy = y2;
+  const vz = z2 - CAM_Z;
+  const vlen = Math.hypot(vx, vy, vz) || 1;
+  const facing = -((x2 * vx + y2 * vy + z2 * vz) / vlen);
+
+  return {
+    x: ndcX * 0.5 + 0.5,
+    y: 0.5 - ndcY * 0.5,
+    // 留 0.06 的余量：标签有宽度，法线刚过地平线时整块露出来会像贴边浮着
+    visible: facing > 0.06,
+  };
+}
+
+/** 经度的环形平均，处理跨日界线（北京 116° 与洛杉矶 −118° 的短弧在太平洋上） */
 function circularMeanLng(lngs: readonly number[]): number {
   let x = 0;
   let y = 0;
   for (const lng of lngs) {
-    x += Math.cos(toRad(lng));
-    y += Math.sin(toRad(lng));
+    x += Math.cos(lng * DEG);
+    y += Math.sin(lng * DEG);
   }
   return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
-/**
- * 经度 → phi（让该经度正对镜头）。
- *
- * 这是**实测**出来的，不是推导的：在赤道放 9 个标记（间隔 40°），
- * 按候选公式扫 phi，然后读每个标记的屏幕位置 `left` 和 `--cobe-visible-*`——
- * 只有「left≈50% 且可见」才算真的正对镜头，否则只是背面的投影重合。
- *
- * 结论：`centerLng = 270° − phi`，即 `phi = 3π/2 − lng`，**1:1 负相关**。
- * 中间踩过两次坑：
- *   1. 只看 left≈50% 会被 180° 周期骗到，把「背面重合」当成正面，推出错误的 2:1；
- *   2. 用 `-lng + π` 会让球稳定偏掉一个半球——正对着太平洋给用户看。
- * 用 6 个经度（0/40/80/116.4/160/−120）复验，6/6 落在 50%。
- */
-function phiForLng(lng: number): number {
-  return (3 * Math.PI) / 2 - toRad(lng);
+/** 最短角差，结果落在 (−180, 180] */
+function shortestAngle(from: number, to: number): number {
+  return ((((to - from) % 360) + 540) % 360) - 180;
 }
+
+/* ── 主体 ─────────────────────────────────────────────── */
 
 export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): GlobeHandle {
   const host = canvas.parentElement;
   if (!host) throw new Error('globe: canvas 必须有父容器');
 
-  let cities: readonly (GlobeCity | null)[] = [null, null];
-  let basePhi = phiForLng(105);
-  let theta = 0.24;
-  let velocity = 0;
+  const gl = (canvas.getContext('webgl', {
+    alpha: true,
+    premultipliedAlpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'low-power',
+  }) ?? canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+
+  if (!gl) throw new Error('globe: WebGL 不可用');
+
+  // uniform 数量在极老设备上可能不够（本 shader 用到 8+1+1+1+1+1 = 13 个 vec4 槽位）
+  const maxVec = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
+  if (maxVec < 16) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
+
+  const program = linkProgram(gl, VERT, FRAG);
+
+  const loc = {
+    res: gl.getUniformLocation(program, 'uRes'),
+    cam: gl.getUniformLocation(program, 'uCam'),
+    sun: gl.getUniformLocation(program, 'uSun'),
+    map: gl.getUniformLocation(program, 'uMap'),
+    cities: gl.getUniformLocation(program, 'uCities'),
+    cityCount: gl.getUniformLocation(program, 'uCityCount'),
+    colA: gl.getUniformLocation(program, 'uColA'),
+    colB: gl.getUniformLocation(program, 'uColB'),
+  };
+  const aPos = gl.getAttribLocation(program, 'aPos');
+
+  // 覆盖全屏的单个大三角形
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+
+  gl.useProgram(program);
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const animate = !options.reducedMotion;
+
+  let cities: readonly (GlobeCity | null)[] = [];
+  let spin = 58 * DEG; // 北京 116.4 与伦敦 −0.1 的环形中点
+  let pitch = 0.20;
+  let spinVel = 0;
+  let pitchVel = 0;
+  let targetSpin: number | null = null;
+  let mode: SpinMode = 'follow';
+
+  let cw = 0;
+  let ch = 0;
+  let destroyed = false;
+  let running = false;
+  let raf = 0;
+  let lastFrame = 0;
+  let sunVec: readonly [number, number, number] = [0, 0, 1];
+  let sunPoint: SubsolarPoint = { lat: 0, lng: 0 };
+  let nextSunAt = 0;
+
+  // 拖拽状态。必须在 `frame` 之前声明：`frame` 每帧都会读它，
+  // 放到后面虽然运行时不炸（闭包），但 TS 的 use-before-declare 检查会拦。
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
-  const animate = !options.reducedMotion;
-  const startedAt = typeof performance !== 'undefined' ? performance.now() : 0;
-  let width = 0;
-  let height = 0;
-  let destroyed = false;
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const anchors = new Map<string, HTMLDivElement>();
+  const lastTransform = new Map<string, string>();
 
-  const markersOf = (list: readonly (GlobeCity | null)[]) =>
-    list
-      .filter((c): c is GlobeCity => c !== null)
-      .map((c) => ({
-        location: [c.lat, c.lng] as [number, number],
-        size: 0.032,
-        color: [c.color[0], c.color[1], c.color[2]] as [number, number, number],
-        id: c.id,
-      }));
+  /* 尺寸 */
 
-  const arcsOf = (list: readonly (GlobeCity | null)[]) => {
-    const [a, b] = list;
-    if (!a || !b) return [];
-    return [
-      {
-        from: [a.lat, a.lng] as [number, number],
-        to: [b.lat, b.lng] as [number, number],
-        color: [0.18, 0.9, 0.77] as [number, number, number],
-        id: 'link',
-      },
-    ];
-  };
-
-  // 尺寸取父容器：canvas 自己 width/height 属性由 cobe 管，这里只管 CSS 尺寸
   const measure = (): void => {
     const rect = host.getBoundingClientRect();
-    width = Math.max(1, Math.round(rect.width));
-    height = Math.max(1, Math.round(rect.height));
+    cw = Math.max(1, Math.round(rect.width));
+    ch = Math.max(1, Math.round(rect.height));
   };
-  measure();
 
-  const globe: Globe = createGlobe(canvas, {
-    devicePixelRatio: dpr,
-    width,
-    height,
-    phi: basePhi,
-    theta,
-    dark: 1,
-    diffuse: 1.45,
-    mapSamples: 40000,
-    mapBrightness: 27,
-    mapBaseBrightness: 0,
-    baseColor: [0.025, 0.036, 0.048],
-    markerColor: [0.18, 0.9, 0.77],
-    glowColor: [0.05, 0.075, 0.095],
-    markers: markersOf(cities),
-    arcs: arcsOf(cities),
-    arcWidth: 0.42,
-    arcHeight: 0.26,
-    markerElevation: 0.01,
-  } as Parameters<typeof createGlobe>[1]);
-
-  /*
-   * cobe 的 vanilla 版**没有 onRender**（那是 React 封装的 API），
-   * 它只在 `update()` 被调用时重绘一帧。所以自转必须自己驱动 rAF：
-   * 每帧算出新的 phi/theta，再 update 回去。漏了这一步，球就是个静止的贴图。
-   */
-  let raf = 0;
-  let running = false;
-
-  const frame = (): void => {
-    if (destroyed || !running) return;
-    if (!dragging) {
-      basePhi += velocity;
-      velocity *= DRAG_DECAY;
+  const syncCanvasSize = (): void => {
+    const w = Math.round(cw * dpr);
+    const h = Math.round(ch * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
     }
-    const wobble = animate
-      ? Math.sin(((performance.now() - startedAt) / WOBBLE_PERIOD_MS) * Math.PI * 2) *
-        WOBBLE_AMPLITUDE
-      : 0;
-    globe.update({ phi: basePhi + wobble, theta });
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+
+  /* 锚点 */
+
+  const ensureAnchor = (id: string): HTMLDivElement => {
+    let el = anchors.get(id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'globe-anchor';
+      el.dataset.globeAnchor = id;
+      el.setAttribute('aria-hidden', 'true');
+      el.style.cssText =
+        'position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;will-change:transform';
+      host.appendChild(el);
+      anchors.set(id, el);
+    }
+    return el;
+  };
+
+  const dropAnchor = (id: string): void => {
+    const el = anchors.get(id);
+    if (!el) return;
+    el.remove();
+    anchors.delete(id);
+    lastTransform.delete(id);
+  };
+
+  /* 渲染 */
+
+  const updateSun = (now: number): void => {
+    if (options.sunOverride) {
+      sunPoint = { lat: options.sunOverride.lat, lng: options.sunOverride.lng };
+      sunVec = latLngToVector(sunPoint.lat, sunPoint.lng);
+      return;
+    }
+    if (now < nextSunAt) return;
+    nextSunAt = now + 10_000;
+    const at = Date.now();
+    sunVec = subsolarVector(at);
+    sunPoint = subsolarPoint(at);
+  };
+
+  const cityBuffer = new Float32Array(MAX_CITY_POINTS * 4);
+
+  const uploadCities = (): void => {
+    const present = cities.filter((c): c is GlobeCity => c !== null);
+    const n = Math.min(present.length, MAX_CITY_POINTS);
+    for (let i = 0; i < n; i += 1) {
+      const c = present[i]!;
+      const la = c.lat * DEG;
+      const lo = c.lng * DEG;
+      cityBuffer[i * 4 + 0] = Math.cos(la) * Math.sin(lo);
+      cityBuffer[i * 4 + 1] = Math.sin(la);
+      cityBuffer[i * 4 + 2] = Math.cos(la) * Math.cos(lo);
+      cityBuffer[i * 4 + 3] = i % 2; // 颜色索引：槽 0 薄荷 / 槽 1 琥珀
+    }
+    gl.uniform4fv(loc.cities, cityBuffer);
+    gl.uniform1i(loc.cityCount, n);
+    gl.uniform3f(loc.colA, 0.18, 0.9, 0.77);
+    gl.uniform3f(loc.colB, 1.0, 0.72, 0.3);
+  };
+
+  const syncAnchors = (): void => {
+    for (const city of cities) {
+      if (!city) continue;
+      const el = anchors.get(city.id);
+      if (!el) continue;
+      const p = project(city.lat, city.lng, spin, pitch);
+      const tx = `${(p.x * cw).toFixed(2)}px, ${(p.y * ch).toFixed(2)}px`;
+      const prev = lastTransform.get(city.id);
+      if (prev !== tx) {
+        el.style.transform = `translate3d(${tx}, 0)`;
+        lastTransform.set(city.id, tx);
+      }
+      el.style.setProperty(`--globe-vis-${city.id}`, p.visible ? '1' : '0');
+    }
+  };
+
+  const draw = (): void => {
+    if (cw < 2 || ch < 2) return;
+    gl.uniform2f(loc.res, canvas.width, canvas.height);
+    gl.uniform4f(loc.cam, spin, pitch, CAM_Z, FOCAL);
+    gl.uniform3f(loc.sun, sunVec[0], sunVec[1], sunVec[2]);
+    gl.uniform1i(loc.map, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
+  const frame = (now: number): void => {
+    if (destroyed || !running) return;
+
+    const dt = lastFrame === 0 ? 16.7 : Math.min(now - lastFrame, 100);
+    lastFrame = now;
+
+    updateSun(now);
+
+    if (!dragging) {
+      if (mode === 'spin' && animate) {
+        spin -= dt * SPIN_DEG_PER_MS * DEG;
+      }
+      spin += spinVel;
+      pitch += pitchVel;
+      spinVel *= INERTIA;
+      pitchVel *= INERTIA;
+      if (Math.abs(spinVel) < 1e-5) spinVel = 0;
+      if (Math.abs(pitchVel) < 1e-5) pitchVel = 0;
+    }
+
+    if (targetSpin !== null && !dragging) {
+      const diff = shortestAngle(spin / DEG, targetSpin);
+      // 缓动：差值足够小就吸附，避免无限趋近
+      if (Math.abs(diff) < 0.08) {
+        spin = targetSpin * DEG;
+        targetSpin = null;
+      } else {
+        spin += diff * Math.min(0.12, dt / 140) * DEG;
+      }
+    }
+
+    pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch));
+
+    gl.useProgram(program);
+    draw();
+    syncAnchors();
+
     raf = requestAnimationFrame(frame);
   };
 
   const start = (): void => {
-    if (running) return;
+    if (running || destroyed) return;
     running = true;
+    lastFrame = 0;
     raf = requestAnimationFrame(frame);
   };
   const stop = (): void => {
@@ -194,25 +662,19 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     raf = 0;
   };
 
-  const resize = (): void => {
-    const prevW = width;
-    const prevH = height;
-    measure();
-    if (width !== prevW || height !== prevH) {
-      globe.update({ width, height });
-    }
-  };
-  const ro = new ResizeObserver(resize);
-  ro.observe(host);
-
+  /* 交互 */
 
   const onPointerDown = (event: PointerEvent): void => {
     dragging = true;
-    velocity = 0;
+    spinVel = 0;
+    pitchVel = 0;
+    targetSpin = null;
     lastX = event.clientX;
     lastY = event.clientY;
     canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = 'grabbing';
+    // 用户一旦拖动，就退出「跟随」，否则松手后会被拉回原位
+    mode = 'spin';
   };
 
   const onPointerMove = (event: PointerEvent): void => {
@@ -221,11 +683,19 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     const dy = event.clientY - lastY;
     lastX = event.clientX;
     lastY = event.clientY;
-    // 灵敏度跟球体实际大小挂钩：小球拖同样的像素应该转更多角度
-    const k = 2.6 / Math.max(width, 260);
-    basePhi += dx * k;
-    velocity = dx * k;
-    theta = Math.max(-1.15, Math.min(1.15, theta + dy * k * 0.62));
+
+    const k = DRAG_GAIN / Math.max(cw, 280);
+    // 向右拖 = 让大陆向右走 = 中心经度向西 = spin 减小
+    spin -= dx * k;
+    pitch += dy * k * 0.72;
+    spinVel = -dx * k;
+    pitchVel = dy * k * 0.72;
+
+    // 立刻重绘一帧，拖动时不等 rAF（低帧率设备上手感差别很大）
+    if (!running) {
+      draw();
+      syncAnchors();
+    }
   };
 
   const onPointerUp = (event: PointerEvent): void => {
@@ -242,51 +712,113 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
 
-  // 标签用 CSS Anchor 绑到 marker 上；点到标签时回调，由外部打开选择器
-  const onLabelClick = (event: Event): void => {
+  const onHostClick = (event: Event): void => {
     const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-globe-slot]');
     if (!target) return;
     const slot = Number(target.dataset.globeSlot);
     if (Number.isInteger(slot)) options.onPick?.(slot);
   };
-  host.addEventListener('click', onLabelClick);
+  host.addEventListener('click', onHostClick);
+
+  /* 可见性：滚出视口 / 切到后台就停渲染 */
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      const visible = entries.some((e) => e.isIntersecting);
+      if (visible && !document.hidden) start();
+      else stop();
+    },
+    { rootMargin: '120px' },
+  );
+  io.observe(host);
 
   const onVisibility = (): void => {
-    if (document.hidden) {
-      stop();
-    } else {
-      start();
-    }
+    if (document.hidden) stop();
+    else start();
   };
   document.addEventListener('visibilitychange', onVisibility);
 
+  const ro = new ResizeObserver(() => {
+    const prevW = cw;
+    const prevH = ch;
+    measure();
+    if (cw !== prevW || ch !== prevH) {
+      syncCanvasSize();
+      draw();
+      syncAnchors();
+    }
+  });
+  ro.observe(host);
+
+  measure();
+  syncCanvasSize();
+
+  /* 启动 */
+
+  const maskUrl = options.maskUrl ?? `${import.meta.env.BASE_URL}earth-mask.png`;
+
+  const ready = (async (): Promise<void> => {
+    const tex = await loadMaskTexture(gl, maskUrl);
+    if (destroyed) {
+      gl.deleteTexture(tex);
+      return;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    updateSun(performance.now());
+    // 首帧同步画一次，保证 ready resolve 时像素已经在 canvas 上
+    draw();
+    syncAnchors();
+    start();
+  })();
+
+  // 纹理没到时也不要静默失败：把错误抛给调用方，由它降级成静态球
+  ready.catch(() => {});
+
   return {
-    anchor(id) {
-      const scope = canvas.parentElement;
-      if (!scope) return null;
-      const key = `--cobe-${id}`;
-      for (const el of scope.querySelectorAll<HTMLElement>('div')) {
-        if (getComputedStyle(el).anchorName === key) return el;
-      }
-      return null;
-    },
+    ready,
     setCities(next) {
       cities = next;
-      globe.update({ markers: markersOf(next), arcs: arcsOf(next) });
-      // 有新城市时把镜头带过去，否则用户看到的可能是个背面地球
+      const kept = new Set(next.filter((c): c is GlobeCity => c !== null).map((c) => c.id));
+      for (const id of [...anchors.keys()]) {
+        if (!kept.has(id)) dropAnchor(id);
+      }
+      for (const c of next) {
+        if (c) ensureAnchor(c.id);
+      }
+      uploadCities();
+      if (running) {
+        draw();
+        syncAnchors();
+      }
+      // 换城市是明确的意图，镜头必须跟过去（缓动，不瞬移）。
+      // 这里不顺带把 mode 设回 'follow'：用户刚拖过球就换城市的话，
+      // 视角该听用户的还是听新城市的？答案是后者——他要看的是新城市。
       const present = next.filter((c): c is GlobeCity => c !== null);
       if (present.length > 0) {
-        // 两城经度差超过 180° 时取「跨日界线」的中点，否则球会转到两城之间的背面
-        const lngs = present.map((c) => c.lng);
-        const midLng = circularMeanLng(lngs);
-        basePhi = phiForLng(midLng);
-        velocity = 0;
+        mode = 'follow';
+        targetSpin = circularMeanLng(present.map((c) => c.lng));
       }
     },
     focus(list) {
       if (list.length === 0) return;
-      basePhi = phiForLng(circularMeanLng(list.map((c) => c.lng)));
-      velocity = 0;
+      mode = 'follow';
+      targetSpin = circularMeanLng(list.map((c) => c.lng));
+    },
+    anchor(id) {
+      return anchors.get(id) ?? null;
+    },
+    setSpinMode(next) {
+      mode = next;
+      if (next === 'follow') {
+        const present = cities.filter((c): c is GlobeCity => c !== null);
+        if (present.length > 0) targetSpin = circularMeanLng(present.map((c) => c.lng));
+      } else {
+        targetSpin = null;
+      }
+    },
+    sun() {
+      return sunPoint;
     },
     destroy() {
       destroyed = true;
@@ -297,9 +829,11 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
-      host.removeEventListener('click', onLabelClick);
+      host.removeEventListener('click', onHostClick);
       document.removeEventListener('visibilitychange', onVisibility);
-      globe.destroy();
+      for (const id of [...anchors.keys()]) dropAnchor(id);
+      gl.deleteBuffer(quad);
+      gl.deleteProgram(program);
     },
   };
 }
