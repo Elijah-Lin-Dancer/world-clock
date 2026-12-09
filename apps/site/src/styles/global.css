@@ -383,3 +383,18 @@ body::before {
 @media (max-width: 63.99rem) {
   .globe-stage { max-width: 26rem; margin-inline: auto; }
 }
+
+/* 地球加载失败 / 无 WebGL：留一个静态球，不要留一块空白让用户以为页面坏了 */
+.globe-stage[data-globe-state="unsupported"] canvas { display: none; }
+.globe-stage[data-globe-state="unsupported"]::before {
+  content: "";
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgb(46 230 197 / 0.10), transparent 46%),
+    radial-gradient(circle at 68% 74%, rgb(255 255 255 / 0.045), transparent 52%),
+    var(--color-panel);
+  border: 1px solid var(--color-line);
+}
+.globe-stage[data-globe-state="unsupported"] .globe-hint { display: none; }
