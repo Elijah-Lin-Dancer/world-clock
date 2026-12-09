@@ -1,5 +1,6 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
+import mdx from '@astrojs/mdx';
 import tailwindcss from '@tailwindcss/vite';
 import { SITE_URL } from './src/config';
 
@@ -19,6 +20,11 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
   },
+  // MDX：内容集合的指南正文用它（ADR 0011 决策 2.2）。
+  // 需要 MDX 而不是纯 Markdown 的唯一理由：正文里要内嵌「当场算重叠窗口」的组件，
+  // 纯 Markdown 只能写字，写不出「今天的重叠是 17:00–18:00」。
+  // 不引 React/Vue —— 整个项目零框架，为三篇文章加一个 UI 运行时不值当。
+  integrations: [mdx()],
   // 开发工具条会盖住页面底部的复制预览（移动端尤其明显），本项目不需要它
   devToolbar: { enabled: false },
 });

@@ -8,11 +8,12 @@
  */
 import type { APIRoute } from 'astro';
 import { allCitySlugs } from '@world-clock/tz-core';
+import { guideSlugs } from '../lib/guides';
 import { SITE_URL } from '../config';
 
 const abs = (path: string): string => new URL(path, SITE_URL).href;
 
-export const GET: APIRoute = () => {
+export const GET: APIRoute = async () => {
   const rows: string[] = [];
 
   const pair = (zhPath: string, enPath: string, priority: string, changefreq: string): void => {
@@ -37,8 +38,22 @@ export const GET: APIRoute = () => {
   // 而 Search Console 会把它报成「已提交的网址有重定向」。这一处最容易被忽略。
   pair('/', '/en/', '1.0', 'hourly');
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
+  pair('/guides/', '/en/guides/', '0.8', 'weekly');
   for (const { slug } of allCitySlugs()) {
     pair(`/city/${slug}/`, `/en/city/${slug}/`, '0.6', 'daily');
+  }
+
+  /**
+   * 指南页。
+   *
+   * `changefreq` 给的是 `daily` 而不是 `weekly`：正文里的场景表**每天都在变**
+   * （「今天」的重叠窗口随日期推移，夏令时切换前后还会平移）。
+   * 但**不写 `lastmod`**——构建时间每次都变，写上去等于告诉搜索引擎
+   * 「这页昨天刚改过」，那是假的（ADR 0011 后果 2）。
+   */
+  const zhGuides = await guideSlugs('zh');
+  for (const slug of zhGuides) {
+    pair(`/guides/${slug}/`, `/en/guides/${slug}/`, '0.7', 'daily');
   }
 
   const xml = [

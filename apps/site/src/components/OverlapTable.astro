@@ -1,0 +1,292 @@
+---
+/**
+ * 场景表 —— 指南正文中「当场算出重叠窗口」的组件（ADR 0011 决策 2.3）。
+ *
+ * **一个通用组件，靠参数区分**，不为每篇指南写一个专用组件：
+ * 三篇指南的重叠表结构完全相同，专用组件 = 三份几乎一样的代码，改一次要改三处。
+ *
+ * 三条硬约束：
+ *
+ * 1. **渲染结果必须由 `tz-core` 生成**（ADR 0003 决策 5 规则 4）。
+ *    组件只负责把 `tz-core` 算好的字符串放进 HTML，不许自己拼时间字符串。
+ * 2. **服务端先算一遍写进 HTML**（搜索引擎能读到答案），客户端再按读者打开页面那一刻重算
+ *    ——「今天」会变，构建时的答案会过期。两边走**同一个** `overlapTableModel`，
+ *    所以爬虫看到的和用户看到的不可能不一致。
+ * 3. **只从 `@world-clock/tz-core/time` 拿时间能力**（轻量入口）。
+ *    走重入口会把 309 城城市表（gzip 17.3 KB）拖进内容页的客户端脚本。
+ *    城市名由服务端从城市表取好，通过 `data-names` 传给客户端。
+ */
+import { cityByZone } from '@world-clock/tz-core';
+import { overlapTableModel, type OverlapTableModel } from '../lib/overlap-table';
+import { BUILD_INSTANT } from '../lib/city-page';
+import { t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  /** 锚点时区（IANA 名）。它的当日决定「讨论哪一天」。 */
+  a: string;
+  /** 对方时区（IANA 名） */
+  b: string;
+  /** 工作时段起点（小时），默认 9 */
+  workStart?: number;
+  /** 工作时段终点（小时），默认 18 */
+  workEnd?: number;
+}
+
+const { lang, a, b, workStart = 9, workEnd = 18 } = Astro.props;
+
+const names = [a, b].map((zone) => cityByZone(zone, { locale: lang })?.city ?? zone) as [
+  string,
+  string,
+];
+
+const model: OverlapTableModel = overlapTableModel({
+  zones: [a, b],
+  names,
+  work: { startMinute: workStart * 60, endMinute: workEnd * 60 },
+  locale: lang,
+  now: BUILD_INSTANT,
+});
+
+/** 时差的绝对值，单位小时。半小时时区（印度、尼泊尔）会出现 5.5。 */
+const diffHours = Math.abs(model.diffMinutes) / 60;
+const diffText =
+  diffHours % 1 === 0
+    ? t(lang, 'guide.diffHours').replace('{h}', String(diffHours))
+    : t(lang, 'guide.diffHoursMinutes')
+        .replace('{h}', String(Math.floor(diffHours)))
+        .replace('{m}', String(Math.round((diffHours % 1) * 60)));
+---
+
+<div
+  class="guide-table"
+  data-guide-table
+  data-zones={JSON.stringify([a, b])}
+  data-names={JSON.stringify(names)}
+  data-work-start={workStart}
+  data-work-end={workEnd}
+  data-lang={lang}
+>
+  <div class="guide-clocks">
+    {
+      model.clocks.map((clock, index) => (
+        <div class="guide-clock">
+          <span class="guide-clock-name">{clock.name}</span>
+          <span class="guide-clock-time clock" data-role="time" data-index={index}>
+            {clock.time}
+          </span>
+          <span class="guide-clock-offset" data-role="offset" data-index={index}>
+            {clock.offset}
+          </span>
+        </div>
+      ))
+    }
+  </div>
+
+  <p class="guide-diff" data-role="diff">
+    {
+      model.diffMinutes === 0
+        ? t(lang, 'guide.diffSame')
+        : model.diffMinutes > 0
+          ? t(lang, 'guide.diffAhead').replace('{h}', diffText)
+          : t(lang, 'guide.diffBehind').replace('{h}', diffText)
+    }
+  </p>
+
+  {
+    model.windows.length > 0 ? (
+      <div class="guide-windows" data-role="windows">
+        <p class="label">{t(lang, 'guide.windowTitle')}</p>
+        <ul>
+          {model.windows.map((line) => (
+            <li class="guide-window">{line}</li>
+          ))}
+        </ul>
+      </div>
+    ) : (
+      <div class="guide-gap" data-role="gap">
+        <p class="label">{t(lang, 'guide.gapTitle')}</p>
+        {model.gap.map((line) => (
+          <p class="guide-gap-line">{line}</p>
+        ))}
+      </div>
+    )
+  }
+
+  <p class="guide-note">{t(lang, 'guide.note')}</p>
+</div>
+
+<style>
+  .guide-table {
+    margin: 1.5rem 0;
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.012));
+  }
+
+  .guide-clocks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .guide-clock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .guide-clock-name {
+    font-size: 0.8125rem;
+    color: var(--color-ink-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .guide-clock-time {
+    font-size: 1.75rem;
+    font-weight: 650;
+  }
+
+  .guide-clock-offset {
+    font-size: 0.75rem;
+    color: var(--color-ink-faint);
+  }
+
+  .guide-diff {
+    margin: 0.875rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--color-line);
+    font-size: 0.875rem;
+    color: var(--color-ink-dim);
+  }
+
+  .guide-windows,
+  .guide-gap {
+    margin-top: 0.875rem;
+  }
+
+  .guide-windows ul {
+    margin: 0.375rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .guide-window {
+    padding: 0.4375rem 0.625rem;
+    border: 1px solid color-mix(in srgb, var(--color-mint) 26%, var(--color-line));
+    border-radius: 9px;
+    background: rgb(46 230 197 / 0.07);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .guide-window + .guide-window {
+    margin-top: 0.375rem;
+  }
+
+  .guide-gap-line {
+    margin: 0.375rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.65;
+    color: var(--color-ink-dim);
+  }
+
+  .guide-note {
+    margin: 0.875rem 0 0;
+    font-size: 0.75rem;
+    color: var(--color-ink-faint);
+  }
+</style>
+
+<script>
+  /**
+   * 客户端刷新：按读者打开页面那一刻重算「今天」。
+   *
+   * 为什么必须在客户端算：站点是静态的，构建那一刻算出的答案会随日期过期
+   * （尤其是夏令时切换前后）。但服务端那一份**也要留着** —— 搜索引擎读到的是它。
+   *
+   * 计算逻辑与服务端**完全同一份**（`lib/overlap-table.ts`），
+   * 所以「爬虫看到的」和「用户看到的」不可能不一致。
+   *
+   * 文案一律走 `t()`（i18n 硬约束）：不在这里写死中英两套字符串，
+   * 否则两份字典会漂移，而 `check-i18n` 的死键检测也查不出来。
+   */
+  import { overlapTableModel } from '../lib/overlap-table';
+  import { nowInstant } from '@world-clock/tz-core/time';
+  import { t, type Lang } from '../i18n/ui';
+
+  function escapeHtml(s: string): string {
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-guide-table]')) {
+    const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const zones = JSON.parse(root.dataset.zones ?? '[]') as [string, string];
+    const names = JSON.parse(root.dataset.names ?? '[]') as [string, string];
+    const work = {
+      startMinute: Number(root.dataset.workStart ?? 9) * 60,
+      endMinute: Number(root.dataset.workEnd ?? 18) * 60,
+    };
+
+    const model = overlapTableModel({ zones, names, work, locale: lang, now: nowInstant() });
+
+    // 两地当前时间与偏移
+    model.clocks.forEach((clock, index) => {
+      const time = root.querySelector<HTMLElement>(`[data-role="time"][data-index="${index}"]`);
+      const offset = root.querySelector<HTMLElement>(`[data-role="offset"][data-index="${index}"]`);
+      if (time) time.textContent = clock.time;
+      if (offset) offset.textContent = clock.offset;
+    });
+
+    // 时差
+    const diffHours = Math.abs(model.diffMinutes) / 60;
+    const diffText =
+      diffHours % 1 === 0
+        ? t(lang, 'guide.diffHours').replace('{h}', String(diffHours))
+        : t(lang, 'guide.diffHoursMinutes')
+            .replace('{h}', String(Math.floor(diffHours)))
+            .replace('{m}', String(Math.round((diffHours % 1) * 60)));
+    const diff = root.querySelector<HTMLElement>('[data-role="diff"]');
+    if (diff) {
+      diff.textContent =
+        model.diffMinutes === 0
+          ? t(lang, 'guide.diffSame')
+          : model.diffMinutes > 0
+            ? t(lang, 'guide.diffAhead').replace('{h}', diffText)
+            : t(lang, 'guide.diffBehind').replace('{h}', diffText);
+    }
+
+    // 窗口 / 退路：服务端就把两套结构都渲染出来，客户端只切显隐并换内容
+    const windowsBox = root.querySelector<HTMLElement>('[data-role="windows"]');
+    const gapBox = root.querySelector<HTMLElement>('[data-role="gap"]');
+    if (windowsBox && gapBox) {
+      if (model.windows.length > 0) {
+        windowsBox.classList.remove('hidden');
+        gapBox.classList.add('hidden');
+        const list = windowsBox.querySelector('ul');
+        if (list) {
+          list.innerHTML = model.windows
+            .map((line) => `<li class="guide-window">${escapeHtml(line)}</li>`)
+            .join('');
+        }
+      } else {
+        windowsBox.classList.add('hidden');
+        gapBox.classList.remove('hidden');
+        gapBox.innerHTML =
+          `<p class="label">${escapeHtml(t(lang, 'guide.gapTitle'))}</p>` +
+          model.gap.map((line) => `<p class="guide-gap-line">${escapeHtml(line)}</p>`).join('');
+      }
+    }
+  }
+</script>

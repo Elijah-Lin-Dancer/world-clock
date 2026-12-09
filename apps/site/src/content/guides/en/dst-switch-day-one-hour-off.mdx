@@ -1,0 +1,68 @@
+---
+title: DST switch days go wrong by an hour
+description: Europe and North America change their clocks on different dates, so for a few weeks each year their time difference is off by an hour.
+lang: en
+slug: dst-switch-day-one-hour-off
+published: '2026-12-09'
+category: Daylight saving
+relatedCities:
+  - london
+  - new-york
+faq:
+  - q: Why is there a stretch where Europe and the US are an hour further apart
+    a: Because the US and the EU switch on different dates. The US changes on the second Sunday in March and the first Sunday in November; the EU and UK change on the last Sunday in March and the last Sunday in October. In between, only one side has moved, so the gap differs by an hour.
+  - q: Does the switch day itself really skip an hour
+    a: In the switching city's local time, yes. In spring the hour never happens — London's clocks jump from 01:00 to 02:00 on 29 March 2026 — and in autumn it happens twice. But a working-hours meeting rarely falls inside that hour. What actually bites is the change in the *difference* during the weeks around the switch.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+
+## The question
+
+A colleague says "let's do 2 pm London time" and I write it down in my own clock. During the daylight-saving switch weeks, can that be an hour out?
+
+## The answer
+
+**Yes.** Here is how London and New York line up in 2026:
+
+| Period | London | New York | Difference | Overlapping work hours |
+|---|---|---|---|---|
+| 8 Mar – 28 Mar | UTC+0 | UTC-4 | **4 hours** | 13:00–18:00 London ↔ 09:00–14:00 New York (5h) |
+| 29 Mar – 24 Oct | UTC+1 | UTC-4 | 5 hours | 14:00–18:00 London ↔ 09:00–13:00 New York (4h) |
+| 25 Oct – 31 Oct | UTC+0 | UTC-4 | **4 hours** | 13:00–18:00 London ↔ 09:00–14:00 New York (5h) |
+| From 1 Nov | UTC+0 | UTC-5 | 5 hours | 14:00–18:00 London ↔ 09:00–13:00 New York (4h) |
+
+The misaligned windows exist because **the switch dates differ**:
+
+- United States: the **second** Sunday in March, the **first** Sunday in November
+- EU and UK: the **last** Sunday in March, the **last** Sunday in October
+
+The US moves first and the EU moves later, so for three weeks in between only one side has shifted and the gap is an hour shorter. That also **slides the overlap window** — normally 14:00 in London lines up with 09:00 in New York; during the misaligned weeks it is 13:00 that lines up with 09:00.
+
+The table below computes the situation as it stands right now:
+
+<OverlapTable lang="en" a="Europe/London" b="America/New_York" />
+
+## Why
+
+Summer time does not happen everywhere at once. Each jurisdiction sets its own rule: the EU moves on the last Sunday in March and the last Sunday in October, while the US moves on the second Sunday in March and the first Sunday in November.
+
+That produces two misaligned stretches every year — mid-to-late March, and the last week of October. In both, the two cities are an hour closer than usual and **the shared window moves with it**.
+
+Cities that never observe summer time — Beijing, Tokyo, Dubai — have no such problem. The risk is specific to pairs that straddle the Atlantic, or Europe and North America more generally.
+
+## What to do
+
+1. **Write the date and both local times** in the invite, not just "2 pm". "20 Mar, 14:00 London / 09:00 New York" stays correct even in a misaligned week.
+2. **Avoid the March and October switch windows for anything important.** Everyone's calendar is unsettled for a few days; move the meeting if you can.
+3. **For recurring meetings across a year-end, always include the date.** "2 pm next Wednesday" can point at two different absolute moments on either side of a switch.
+4. **When someone says "we're an hour out", check the switch dates first** rather than assuming someone miscalculated.
+
+## Where this breaks
+
+- **This table covers London and New York only.** Other pairs have differently sized misaligned stretches — it depends on how many days apart the two switch rules fall.
+- **On the switch day itself the local hour genuinely misbehaves**: London's clocks jump from 01:00 to 02:00 on 29 March 2026, and fall back from 02:00 to 01:00 on 25 October. A 9:00–18:00 workday never lands inside that window, so the work-hours overlap is unaffected.
+- **Rules change.** Governments rewrite these rules whenever they like. The numbers here come from the IANA time zone database inside your browser, so they follow it rather than a hand-maintained table.
+- **The southern-hemisphere inverse is not covered.** Sydney against London is a different calculation.
+

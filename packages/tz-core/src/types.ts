@@ -76,6 +76,18 @@ export interface OverlapSlot {
 }
 
 /**
+ * 某地某天的工作时段（墙钟）。
+ *
+ * 用于解释「为什么这两座城市碰不上」——它只描述**墙钟**，
+ * 不代表绝对时刻；换算到别的时区的时间轴上要靠 `resolveLocal` + `zonedAt`。
+ */
+export interface WorkSpan {
+  readonly zone: ZoneId | string;
+  readonly start: LocalDateTime;
+  readonly end: LocalDateTime;
+}
+
+/**
  * 城市元数据。地理与展示用，**不含偏移**——偏移一律在运行时由 `Intl` 计算。
  *
  * 字段口径（M1 实测后定稿，ADR 0003 留白项）：

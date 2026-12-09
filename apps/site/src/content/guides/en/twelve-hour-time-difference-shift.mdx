@@ -1,0 +1,59 @@
+---
+title: Staffing a shift across 12 hours
+description: Beijing and Caracas sit exactly 12 hours apart, so their 9:00–18:00 workdays never touch. But every day has two four-hour windows where both sides are awake.
+lang: en
+slug: twelve-hour-time-difference-shift
+published: '2026-12-09'
+category: Staffing
+relatedCities:
+  - beijing
+  - caracas
+faq:
+  - q: What does a 12-hour time difference actually mean
+    a: The two clocks are half a day apart. When one side starts work at 9:00 in the morning, it is 21:00 on the previous day for the other — the end of one working day meets the start of the next, with no overlap in between.
+  - q: Is a meeting really impossible across 12 hours
+    a: Impossible inside working hours, yes — but there are two four-hour windows every day when both sides are awake. Used as handover points rather than meeting slots, they work far better than forcing a time when both are nominally at their desks.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+
+## The question
+
+Beijing and a city in South America, 12 hours apart, both working 9:00–18:00. Can a meeting be scheduled at all?
+
+## The answer
+
+**Not inside working hours — but there are two four-hour windows each day when both sides are awake.**
+
+Take Beijing and Caracas, which are exactly 12 hours apart. Caracas has never observed summer time, so the gap holds all year:
+
+- **07:00–11:00 in Beijing** ↔ **19:00–23:00 the previous day in Caracas**
+- **19:00–23:00 in Beijing** ↔ **07:00–11:00 in Caracas**
+
+The table below works out today's actual windows:
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="America/Caracas" />
+
+## Why
+
+A 12-hour gap means one side's morning lines up with the other side's evening. At 9:00 in Beijing it is 21:00 in Caracas — three hours past the end of their working day. The same runs in reverse: at 9:00 in Caracas it is 21:00 in Beijing.
+
+So the two 9:00–18:00 blocks never intersect on the timeline. The intersection is genuinely empty.
+
+Widen the band to **7:00–23:00** — awake, if not necessarily working — and the intersection appears, and it appears as **two** segments: Beijing's morning against Caracas's evening, and Beijing's evening against Caracas's morning. Reporting only one of them would be making the decision on the user's behalf.
+
+## What to do
+
+1. **Treat it as a handover, not a meeting.** The morning window suits handing work over; the afternoon window suits picking it up. If you must talk, accept that one person is talking outside their working hours.
+2. **Agree on one fixed handover time** — say 20:00 Beijing, every day. The hard part of a 12-hour gap is not the arithmetic, it is re-deciding every single time.
+3. **Put anything important in writing.** Someone who is off the clock cannot reply instantly, so do not plan on an immediate answer.
+4. **Never say "today" or "tomorrow".** When your counterpart hears "this afternoon", they mean the *previous* afternoon. Always include the date.
+
+## Where this breaks
+
+- **Not every 12-hour pair behaves like this one.** Caracas sits on UTC-4 year-round and is one of the few South American cities without summer time, so its gap never moves. São Paulo (UTC-3, and it observed summer time historically) will not hold still.
+- **The two windows are not identical every day.** The table is anchored on "today" in the first city; past midnight one of them lands on the following day.
+- **"Awake" is not "available".** 7:00–23:00 means conscious, not willing.
+- **Wall-clock time only.** Shift patterns, public holidays and family schedules are outside what this computes.
+

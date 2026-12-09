@@ -1,0 +1,78 @@
+---
+/**
+ * 指南索引（`/en/guides`）。
+ *
+ * 与中文版 `/guides` 是**同一份内容层的两个地址**：
+ * 索引数据来自 `lib/guides.ts` 的同一个函数，两语不可能不一致。
+ */
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { guideEntries, guidesIndexTitle, guidesIndexDescription } from '../../../lib/guides';
+import { collectionGraph } from '../../../lib/seo';
+import { t, altPath } from '../../../i18n/ui';
+
+/**
+ * 语言由**路由**决定，不由 props 决定。
+ *
+ * `/en/guides/` 这个地址本身就意味着英文——像 `en/cities.astro` 那样硬编码，
+ * 不接受外部传入（传进来的 `lang` 与路径不一致时，会生成一个「英文路径 + 中文内容」
+ * 的页面，M6-a 才会发现，而那时已经晚了）。
+ */
+const lang = 'en' as const;
+const base = '/en';
+const entries = await guideEntries(lang);
+const title = guidesIndexTitle(lang);
+const description = guidesIndexDescription(lang, entries.length);
+const ld = collectionGraph({
+  lang,
+  url: Astro.url.pathname,
+  title,
+  description,
+  crumbs: [
+    { name: t(lang, 'site.title'), path: '/en/' },
+    { name: t(lang, 'guide.crumb'), path: `${base}/guides/` },
+  ],
+});
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <div class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altPath('zh', Astro.url.pathname)}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang="zh-CN"
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <main class="flex-1">
+      <h1 class="mt-8 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+        {t(lang, 'guide.indexTitle')}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">{description}</p>
+
+      <ul class="mt-7 grid gap-3">
+        {
+          entries.map((entry) => (
+            <li class="card px-4 py-3.5">
+              <a href={`${base}/guides/${entry.slug}/`} class="no-underline">
+                <span class="label text-mint">{entry.category}</span>
+                <h2 class="mt-1 text-[1.0625rem] font-semibold leading-snug tracking-tight">
+                  {entry.title}
+                </h2>
+                <p class="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-dim">
+                  {entry.description}
+                </p>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </main>
+  </div>
+</BaseLayout>

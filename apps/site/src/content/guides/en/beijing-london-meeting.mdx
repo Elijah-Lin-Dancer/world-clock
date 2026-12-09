@@ -1,0 +1,55 @@
+---
+title: When can Beijing and London actually meet
+description: With both on 9:00–18:00, Beijing and London share a 1-hour overlap for most of the year and 2 hours while London is on summer time. The table recalculates for the day you open it.
+lang: en
+slug: beijing-london-meeting
+published: '2026-12-09'
+category: Cross-timezone meetings
+relatedCities:
+  - beijing
+  - london
+faq:
+  - q: How many hours apart are Beijing and London
+    a: Eight. London runs at UTC+0 in winter while Beijing is UTC+8. While London is on summer time — from the last Sunday in March to the last Sunday in October — London becomes UTC+1 and the gap narrows to seven hours.
+  - q: Why is the overlap sometimes one hour and sometimes two
+    a: Because London observes summer time and Beijing does not. London moves forward an hour for part of the year while Beijing never does, so the shared window gains an hour during that period and loses it again afterwards.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+
+## The question
+
+Beijing and London, both working 9:00–18:00. Which hours are actually free for a meeting?
+
+## The answer
+
+**One hour a day for most of the year, two hours while London is on summer time.**
+
+- While London is on standard time (UTC+0): **17:00–18:00 in Beijing** is **09:00–10:00 in London**
+- While London is on summer time (UTC+1): **16:00–18:00 in Beijing** is **09:00–11:00 in London**
+
+The table below is **computed when you open this page**, not a fixed piece of text. London moves forward on the last Sunday in March and back on the last Sunday in October, so the window shifts with the season.
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="Europe/London" />
+
+## Why
+
+Beijing stays on UTC+8 all year and never observes summer time. London switches on the **last Sunday in March** and the **last Sunday in October** (29 March and 25 October in 2026).
+
+Put both 9:00–18:00 blocks on one timeline and take the intersection — that is the window above. When London moves forward by an hour, its working day shifts an hour towards Beijing's, and the overlap grows by exactly that hour.
+
+## What to do
+
+1. **Aim for the middle of the window, not the edge.** 17:30 in Beijing is 09:30 in London, and both sides have margin on either side.
+2. **Always say which day.** This particular pair has no cross-day problem, but most pairs do.
+3. **Put both times in the invite.** "17:00 Beijing / 09:00 London" saves the recipient a mental subtraction.
+4. **Watch the last week of October.** After London falls back, the overlap briefly widens back to two hours — re-check any meetings you scheduled against the old window.
+
+## Where this breaks
+
+- **One to two hours is not a meeting slot.** Anything longer than two hours pushes one side outside working hours. For a three-hour call you either shorten one side's day or go async.
+- **This assumes both sides work 9:00–18:00.** Real teams have flexible hours and shift patterns like 10:00–19:00, which moves the window.
+- **Two places only.** Add a third — usually in the Americas — and the overlap disappears entirely.
+- **Public holidays are not modelled.** "9:00–18:00" here is a pure time interval; the tool does not know whether a given day is a holiday.
+

@@ -246,6 +246,7 @@ const workEnd = 18;
     cityByZone,
     citySlugOf,
     findOverlap,
+    firstInstantOf,
     formatGap,
     formatSlot,
     nextTransition,
@@ -556,7 +557,10 @@ const workEnd = 18;
           hour: Math.floor(work.startMinute / 60),
           minute: work.startMinute % 60,
         });
-        const otherAt = zonedAt(otherZone, anchorNine.instant);
+        // resolveLocal 有三态（exact / gap / ambiguous），必须收口成一个时刻。
+        // 之前这里直接取 `.instant`——在 ambiguous 分支上那个字段根本不存在，
+        // 拿到的是 undefined，于是 zonedAt 收到非法输入、显示出一段乱码时间。
+        const otherAt = zonedAt(otherZone, firstInstantOf(anchorNine));
         const anchorCity = cityByZone(anchorZone, { locale: lang })?.city ?? anchorZone;
         const otherCity = cityByZone(otherZone, { locale: lang })?.city ?? otherZone;
         emptyHint.textContent = tr('overlap.gapWhy', {
@@ -759,10 +763,11 @@ const workEnd = 18;
         // 点在展开的标签盒子上 → 就是这个标签的城市；
         // 点在点上的小命中区 → 归给离坐标最近的那个城市（见 globe.cityAt）
         const onBox = target.closest('.globe-label .box') !== null;
-        const id =
-          (onBox ? (globeCity.dataset.globeCity ?? null) : (globe?.cityAt(event.clientX, event.clientY) ?? null)) ??
-          globeCity.dataset.globeCity ??
-          '';
+        // fallback 提到中间变量：原来两个分支各以 `?? null` 收尾，
+        // TS 的语法层空值分析会把整个三元判成「恒为空」而报错（TS2871）。
+        // 语义没变（三元结果为 null → 用 fallback → 再兜一个空串）。
+        const fallback = globeCity.dataset.globeCity ?? '';
+        const id = onBox ? fallback : (globe?.cityAt(event.clientX, event.clientY) ?? fallback);
         const slot = globeSlots.get(id);
         if (slot !== undefined) {
           openPicker(slot);
@@ -1132,7 +1137,9 @@ const workEnd = 18;
     }
 
     // 等首屏稳定后再加载地球：LCP 是标题与时间，不该被 3D 抢带宽
-    if ('requestIdleCallback' in window) {
+    // 用 typeof 判存在性而不是 `in`：现代 DOM 库把 requestIdleCallback 写成了
+    // Window 的固有成员，`'x' in window` 的 else 分支会被类型收窄成 never。
+    if (typeof window.requestIdleCallback === 'function') {
       window.requestIdleCallback(initGlobe, { timeout: 1500 });
     } else {
       window.setTimeout(initGlobe, 600);

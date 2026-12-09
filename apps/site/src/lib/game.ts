@@ -13,7 +13,15 @@
  * 一个查时间的工具没有任何理由要求你每天回来，那条曲线只能靠愧疚感维持，
  * 而 R8 已经写明「游戏化做过头，工具站变手游」是明令要防的风险。
  */
-import { listCities, resolveLocal, zonedAt, type CityMeta, type Instant } from '@world-clock/tz-core';
+import {
+  asInstant,
+  firstInstantOf,
+  listCities,
+  resolveLocal,
+  zonedAt,
+  type CityMeta,
+  type Instant,
+} from '@world-clock/tz-core';
 
 // 进度存储单独一个模块（不依赖城市表），这里转出保持 `./game` 单一入口
 export {
@@ -61,17 +69,10 @@ export interface ChallengeQuestion {
   readonly answerZone: string;
   readonly answerCity: string;
   /** 出题时刻（绝对时刻，等于当天 09:00 在 askZone） */
-  readonly at: number;
+  readonly at: Instant;
   /** `HH:mm` 候选，含正确答案 */
   readonly options: readonly string[];
   readonly answerIndex: number;
-}
-
-/** 本地化后的城市名 + 时区，供出题与选项使用 */
-interface PoolCity {
-  zone: string;
-  city: string;
-  offset: number;
 }
 
 const poolCache = new Map<string, readonly CityMeta[]>();
@@ -96,10 +97,10 @@ function poolFor(lang: 'zh' | 'en'): readonly CityMeta[] {
 function morningIn(zone: string, dayKey: string): Instant {
   const [year, month, day] = dayKey.split('-').map(Number);
   const resolution = resolveLocal(zone, { year: year!, month: month!, day: day!, hour: 9, minute: 0 });
-  return resolution.kind === 'ambiguous' ? resolution.instants[0] : resolution.instant;
+  return firstInstantOf(resolution);
 }
 
-function hmOf(zone: string, at: number): string {
+function hmOf(zone: string, at: Instant): string {
   const { hour, minute } = zonedAt(zone, at).local;
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
@@ -146,12 +147,12 @@ export function dailyChallenges(dayKey: string, lang: 'zh' | 'en', count = 5): r
     const options = [correct];
     for (const delta of shifted) {
       if (options.length >= 4) break;
-      const candidate = hmOf(answer.zone, at + delta * 60_000);
+      const candidate = hmOf(answer.zone, asInstant(at + delta * 60_000));
       if (!options.includes(candidate)) options.push(candidate);
     }
     // 极端情况（如 ±12h 与某个 ±1h 撞车）兜底：补足到 4 个
     for (let extra = 30; options.length < 4 && extra < 24 * 60; extra += 30) {
-      const candidate = hmOf(answer.zone, at + extra * 60_000);
+      const candidate = hmOf(answer.zone, asInstant(at + extra * 60_000));
       if (!options.includes(candidate)) options.push(candidate);
     }
 

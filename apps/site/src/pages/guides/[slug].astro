@@ -1,0 +1,208 @@
+---
+/**
+ * 指南详情页（中文，`/guides/<slug>/`）。
+ *
+ * 三条设计约束：
+ *
+ * 1. **一个文件一种语言**（ADR 0011 决策 2.1）。中文与英文是各写各的两篇文章，
+ *    不是翻译关系 —— 英文版按英文语序重写，所以英文文件里不可能出现中文。
+ * 2. **slug 两语一致**：`/guides/x` ↔ `/en/guides/x`。hreflang 与「切换语言停在等价页」
+ *    因此天然成立，不靠代码去猜配对关系。
+ * 3. **正文里嵌组件**（MDX）。场景表在服务端算好写进 HTML（搜索引擎能读到答案），
+ *    客户端再按打开页面那一刻重算（「今天」会变）。
+ */
+import { cityByZone, zoneBySlug } from '@world-clock/tz-core';
+import { guideBySlug, guideSlugs, guideTitle, renderGuide } from '../../lib/guides';
+import { articleGraph } from '../../lib/seo';
+import { t, altPath } from '../../i18n/ui';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import FaqSection from '../../components/FaqSection.astro';
+
+export async function getStaticPaths() {
+  const slugs = await guideSlugs('zh');
+  return slugs.map((slug) => ({ params: { slug } }));
+}
+
+const lang = 'zh' as const;
+const slug = Astro.params.slug ?? '';
+const doc = await guideBySlug(lang, slug);
+if (!doc) throw new Error(`指南数据缺失：${slug}`);
+
+const { Content } = await renderGuide(doc);
+
+const base = '';
+const altHref = altPath('en', Astro.url.pathname);
+const title = guideTitle(doc.data, lang);
+const description = doc.data.description;
+
+/**
+ * 相关城市的显示名。
+ *
+ * 从**城市表**取，不从字典取：字典是为 UI 文案准备的，
+ * 而城市名已经有唯一事实来源（`cities.ts`，与搜索、地球同一份）。
+ * 两处各维护一份名字必然漂移（ADR 0003 决策 5 的理由）。
+ */
+const relatedCities = doc.data.relatedCities
+  .map((citySlug) => {
+    const zone = zoneBySlug(citySlug);
+    if (!zone) return null;
+    return { slug: citySlug, city: cityByZone(zone, { locale: lang })?.city ?? citySlug };
+  })
+  .filter((x): x is { slug: string; city: string } => x !== null);
+
+const ld = articleGraph({
+  lang,
+  url: Astro.url.pathname,
+  title,
+  description,
+  published: doc.data.published,
+  category: doc.data.category,
+  faq: doc.data.faq,
+});
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld} ogType="article">
+  <article class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altHref}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang="en"
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+      <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <a href={`${base}/guides/`} class="transition-colors hover:text-mint">{t(lang, 'guide.crumb')}</a>
+    </nav>
+
+    <div class="flex-1 pt-7">
+      <p class="label text-mint">{doc.data.category}</p>
+      {/* h1 就是标题即问题的那个问题本身，与 frontmatter 的 title 是同一个字符串。
+          check-seo 判据 6 要求每页恰好一个 h1 */}
+      <h1 class="mt-2 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+        {doc.data.title}
+      </h1>
+      <p class="mt-2.5 text-sm leading-relaxed text-ink-dim">{doc.data.description}</p>
+
+      <div class="guide-body mt-7">
+        <Content />
+      </div>
+
+      {/*
+        FAQ 放在**页面骨架**里渲染，不写在 MDX 正文里。
+        理由：结构化数据的 `FAQPage` 节点与可见问答必须同源（ADR 0009 的自我约束）。
+        写在正文里就得在两处各写一遍 frontmatter 与 MDX 引用，
+        迟早有一处漏改 —— 而 Google 对「结构化数据里有、页面上没有」的内容按垃圾数据处理。
+      */}
+      {doc.data.faq.length > 0 && <FaqSection lang={lang} items={doc.data.faq} />}
+
+      {
+        relatedCities.length > 0 && (
+          <nav class="mt-10 border-t border-line pt-5" aria-label={t(lang, 'guide.related')}>
+            <p class="label">{t(lang, 'guide.related')}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              {relatedCities.map((city) => (
+                <a
+                  href={`${base}/city/${city.slug}/`}
+                  class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
+                >
+                  {city.city}
+                </a>
+              ))}
+            </div>
+          </nav>
+        )
+      }
+
+      <nav class="mt-8 text-sm">
+        <a href={`${base}/guides/`} class="text-ink-dim no-underline transition-colors hover:text-mint">
+          ← {t(lang, 'guide.back')}
+        </a>
+      </nav>
+    </div>
+  </article>
+</BaseLayout>
+
+<style>
+  /* 正文排版。MDX 渲染出的 h2/p/ul/table 都需要在这里定样式，
+     否则文章看起来像没排版过的纯文本。 */
+  .guide-body :global(h2) {
+    margin-top: 2rem;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+  }
+
+  .guide-body :global(p) {
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.75;
+    color: var(--color-ink-dim);
+  }
+
+  .guide-body :global(strong) {
+    color: var(--color-ink);
+    font-weight: 650;
+  }
+
+  .guide-body :global(ul),
+  .guide-body :global(ol) {
+    margin-top: 0.75rem;
+    padding-left: 1.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.75;
+    color: var(--color-ink-dim);
+  }
+
+  .guide-body :global(li) {
+    margin-top: 0.3125rem;
+  }
+
+  .guide-body :global(li::marker) {
+    color: var(--color-mint);
+  }
+
+  .guide-body :global(table) {
+    width: 100%;
+    margin-top: 1rem;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+  }
+
+  .guide-body :global(th),
+  .guide-body :global(td) {
+    padding: 0.4375rem 0.625rem;
+    border: 1px solid var(--color-line);
+    text-align: left;
+    line-height: 1.55;
+    vertical-align: top;
+  }
+
+  .guide-body :global(th) {
+    color: var(--color-ink);
+    font-weight: 600;
+    background: rgb(255 255 255 / 0.03);
+  }
+
+  .guide-body :global(td) {
+    color: var(--color-ink-dim);
+  }
+
+  .guide-body :global(code) {
+    padding: 0.0625rem 0.3125rem;
+    border-radius: 5px;
+    background: rgb(255 255 255 / 0.06);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--color-ink);
+  }
+</style>

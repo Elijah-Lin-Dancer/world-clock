@@ -16,10 +16,18 @@ import { faqItems } from '../lib/seo';
 
 interface Props {
   lang: Lang;
+  /**
+   * 指定问答条目。
+   *
+   * 不传时用首页那份（`lib/seo.ts` 的 `faqItems`）——首页的工具说明。
+   * 指南页传 frontmatter 里自己写的 `faq`，因为它要跟该页的 `FAQPage`
+   * 结构化数据**逐条同源**（ADR 0009 的自我约束：页面上没有的内容不许进结构化数据）。
+   */
+  items?: readonly { readonly q: string; readonly a: string }[];
 }
 
-const { lang } = Astro.props;
-const items = faqItems(lang);
+const { lang, items } = Astro.props;
+const entries = items ?? faqItems(lang);
 ---
 <section class="mt-10 lg:col-span-2" aria-labelledby="faq-title">
   <h2 id="faq-title" class="text-sm font-semibold">{t(lang, 'faq.title')}</h2>
@@ -27,7 +35,7 @@ const items = faqItems(lang);
       展开一条会让旁边那条空出一大片（看着像缺内容） */}
   <div class="mt-3 grid items-start gap-2 sm:grid-cols-2">
     {
-      items.map((item, i) => (
+      entries.map((item, i) => (
         <details class="faq card px-4 py-3" open={i === 0}>
           <summary class="cursor-pointer text-sm font-medium">{item.q}</summary>
           <p class="mt-2 text-[0.8125rem] leading-relaxed text-ink-dim">{item.a}</p>

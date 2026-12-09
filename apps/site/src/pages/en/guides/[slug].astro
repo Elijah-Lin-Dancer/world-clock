@@ -1,0 +1,187 @@
+---
+/**
+ * 指南详情页（英文，`/en/guides/<slug>/`）。
+ *
+ * 与中文版是**同一个内容集合的两个地址**：
+ * 数据来自 `lib/guides.ts` 的同一组函数，只有 `lang` 不同。
+ */
+import { cityByZone, zoneBySlug } from '@world-clock/tz-core';
+import { guideBySlug, guideSlugs, guideTitle, renderGuide } from '../../../lib/guides';
+import { articleGraph } from '../../../lib/seo';
+import { t, altPath } from '../../../i18n/ui';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import FaqSection from '../../../components/FaqSection.astro';
+
+export async function getStaticPaths() {
+  const slugs = await guideSlugs('en');
+  return slugs.map((slug) => ({ params: { slug } }));
+}
+
+const lang = 'en' as const;
+const slug = Astro.params.slug ?? '';
+const doc = await guideBySlug(lang, slug);
+if (!doc) throw new Error(`guide data missing: ${slug}`);
+
+const { Content } = await renderGuide(doc);
+
+const base = '/en';
+const altHref = altPath('zh', Astro.url.pathname);
+const title = guideTitle(doc.data, lang);
+const description = doc.data.description;
+
+/** 相关城市名从城市表取，与中文版同一份数据（见中文页的说明）。 */
+const relatedCities = doc.data.relatedCities
+  .map((citySlug) => {
+    const zone = zoneBySlug(citySlug);
+    if (!zone) return null;
+    return { slug: citySlug, city: cityByZone(zone, { locale: lang })?.city ?? citySlug };
+  })
+  .filter((x): x is { slug: string; city: string } => x !== null);
+
+const ld = articleGraph({
+  lang,
+  url: Astro.url.pathname,
+  title,
+  description,
+  published: doc.data.published,
+  category: doc.data.category,
+  faq: doc.data.faq,
+});
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld} ogType="article">
+  <article class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altHref}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang="zh-CN"
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+      <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <a href={`${base}/guides/`} class="transition-colors hover:text-mint">{t(lang, 'guide.crumb')}</a>
+    </nav>
+
+    <div class="flex-1 pt-7">
+      <p class="label text-mint">{doc.data.category}</p>
+      <h1 class="mt-2 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+        {doc.data.title}
+      </h1>
+      <p class="mt-2.5 text-sm leading-relaxed text-ink-dim">{doc.data.description}</p>
+
+      <div class="guide-body mt-7">
+        <Content />
+      </div>
+
+      {/* FAQ 同中文页：渲染在骨架里，与 `FAQPage` 结构化数据同源（ADR 0009）。 */}
+      {doc.data.faq.length > 0 && <FaqSection lang={lang} items={doc.data.faq} />}
+
+      {
+        relatedCities.length > 0 && (
+          <nav class="mt-10 border-t border-line pt-5" aria-label={t(lang, 'guide.related')}>
+            <p class="label">{t(lang, 'guide.related')}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              {relatedCities.map((city) => (
+                <a
+                  href={`${base}/city/${city.slug}/`}
+                  class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
+                >
+                  {city.city}
+                </a>
+              ))}
+            </div>
+          </nav>
+        )
+      }
+
+      <nav class="mt-8 text-sm">
+        <a href={`${base}/guides/`} class="text-ink-dim no-underline transition-colors hover:text-mint">
+          ← {t(lang, 'guide.back')}
+        </a>
+      </nav>
+    </div>
+  </article>
+</BaseLayout>
+
+<style>
+  .guide-body :global(h2) {
+    margin-top: 2rem;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+  }
+
+  .guide-body :global(p) {
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.75;
+    color: var(--color-ink-dim);
+  }
+
+  .guide-body :global(strong) {
+    color: var(--color-ink);
+    font-weight: 650;
+  }
+
+  .guide-body :global(ul),
+  .guide-body :global(ol) {
+    margin-top: 0.75rem;
+    padding-left: 1.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.75;
+    color: var(--color-ink-dim);
+  }
+
+  .guide-body :global(li) {
+    margin-top: 0.3125rem;
+  }
+
+  .guide-body :global(li::marker) {
+    color: var(--color-mint);
+  }
+
+  .guide-body :global(table) {
+    width: 100%;
+    margin-top: 1rem;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+  }
+
+  .guide-body :global(th),
+  .guide-body :global(td) {
+    padding: 0.4375rem 0.625rem;
+    border: 1px solid var(--color-line);
+    text-align: left;
+    line-height: 1.55;
+    vertical-align: top;
+  }
+
+  .guide-body :global(th) {
+    color: var(--color-ink);
+    font-weight: 600;
+    background: rgb(255 255 255 / 0.03);
+  }
+
+  .guide-body :global(td) {
+    color: var(--color-ink-dim);
+  }
+
+  .guide-body :global(code) {
+    padding: 0.0625rem 0.3125rem;
+    border-radius: 5px;
+    background: rgb(255 255 255 / 0.06);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--color-ink);
+  }
+</style>

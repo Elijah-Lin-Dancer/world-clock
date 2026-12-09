@@ -205,6 +205,63 @@ export function collectionGraph(args: {
   return graph(nodes);
 }
 
+/**
+ * 指南页：WebSite + Article + Breadcrumb（+ 可选 FAQPage）。
+ *
+ * 为什么用 `Article` 而不是 `WebPage`：它是内容页，Google 对文章类页面认这个类型。
+ *
+ * 三条自我约束（ADR 0009）：
+ * 1. **只写页面上真实存在的信息**。`author` 指向站点本身（`Organization`），
+ *    不编造作者姓名——虚构作者会被判为低质量。
+ * 2. **`datePublished` 用 frontmatter 里的手写日期**，不写构建时间。
+ *    构建时间每次都变，会让页面在搜索引擎眼里「每天更新一次」。
+ * 3. **FAQ 若出现，必须在页面上看得见**。这里的条目来自 frontmatter 的 `faq`，
+ *    与页面上渲染的 `<FaqSection>` 同一份数据，不是两处各写一遍。
+ */
+export function articleGraph(args: {
+  lang: Lang;
+  url: string;
+  title: string;
+  description: string;
+  /** 'YYYY-MM-DD'，来自 frontmatter */
+  published: string;
+  /** 页面顶部的分类标签 */
+  category: string;
+  faq: readonly { readonly q: string; readonly a: string }[];
+}): string {
+  const crumbId = `${abs(args.url)}#breadcrumb`;
+  const nodes: LdNode[] = [
+    webSite(args.lang),
+    {
+      '@type': 'Article',
+      '@id': `${abs(args.url)}#article`,
+      url: abs(args.url),
+      headline: args.title,
+      description: args.description,
+      inLanguage: htmlLang(args.lang),
+      datePublished: args.published,
+      articleSection: args.category,
+      isPartOf: { '@id': WEBSITE_ID },
+      breadcrumb: { '@id': crumbId },
+      author: { '@id': `${ORIGIN}/#organization` },
+      publisher: { '@id': `${ORIGIN}/#organization` },
+    },
+    {
+      '@type': 'Organization',
+      '@id': `${ORIGIN}/#organization`,
+      name: t(args.lang, 'site.title'),
+      url: abs(homePath(args.lang)),
+    },
+    breadcrumb(args.url, [
+      { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
+      { name: t(args.lang, 'guide.crumb'), path: args.lang === 'zh' ? '/guides/' : '/en/guides/' },
+      { name: args.title, path: args.url },
+    ]),
+  ];
+  if (args.faq.length > 0) nodes.push(faqPage(args.url, args.faq));
+  return graph(nodes);
+}
+
 /** 双语同时声明的 og:locale。 */
 export function ogLocale(lang: Lang): { self: string; other: string } {
   return lang === 'zh' ? { self: 'zh_CN', other: 'en_US' } : { self: 'en_US', other: 'zh_CN' };

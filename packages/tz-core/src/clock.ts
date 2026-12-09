@@ -60,6 +60,19 @@ export function zonedAt(zone: ZoneId | string, at: Instant): LocalTime {
 }
 
 /**
+ * 取「墙钟时间」对应的代表时刻。
+ *
+ * 二义时取**较早**的那一个：工作时段起点落在回拨区间说明这一天刚开始上班，
+ * 取晚会把整个区间整体后移一小时。该选择会被 `dstAmbiguous` 标出来，供上层提示用户。
+ *
+ * 为什么放在 `clock.ts`：它只依赖 `LocalResolution`，所以 `overlap.ts`（重叠求交）
+ * 与 `index.ts`（可复制文本）都能用，不产生循环依赖，也不把城市表拖进轻量入口。
+ */
+export function firstInstantOf(resolution: LocalResolution): Instant {
+  return resolution.kind === 'ambiguous' ? resolution.instants[0] : resolution.instant;
+}
+
+/**
  * 把「某地某墙上时间」反解为绝对时刻。
  *
  * 三种结果都显式返回（ADR 0003 决策 2），因为静默处理任何一种都会导致会议约错一小时：
