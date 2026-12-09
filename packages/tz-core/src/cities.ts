@@ -7,8 +7,10 @@
  * 三条设计取舍：
  *
  * 1. **国家名不在数据里**，改用 `Intl.DisplayNames` 现算。309 条国家名如果进产物约 +9 KB，
- *    而浏览器内置全部语言的国家名，体积为 0。zh 用 `short`（「美国」而非「美利坚合众国」），
- *    en 用 `long`（「United States」而非「US」）——各自语言下最自然的粒度，不是笔误。
+ *    而浏览器内置全部语言的国家名，体积为 0。
+ *    **两种语言都用 `short`**：中文出「美国」而不是「美利坚合众国」，英文出「UK」而不是
+ *    「United Kingdom」。原先英文用 long，结果「United Kingdom」在 1440 宽的卡片里换行，
+ *    把整行撑高、城市名被挤成「Lon…」——短名是布局要求，不是口味问题。
  *
  * 2. **不返回裸数据**：`listCities` 返回的 `CityMeta` 里 `city`/`country` 已按 locale 解析好，
  *    页面拿到即可上屏，不需要再判断语言。`cityEn` 是稳定键，排序与埋点用。
@@ -35,7 +37,7 @@ function countryName(code: string, locale: Locale): string {
     try {
       dn = new Intl.DisplayNames([locale === 'zh' ? 'zh-CN' : 'en'], {
         type: 'region',
-        style: locale === 'zh' ? 'short' : 'long',
+        style: 'short',
       });
     } catch {
       dn = null;
