@@ -7,9 +7,11 @@ interface Props {
   lang: Lang;
   title: string;
   description: string;
+  /** 不进搜索索引（游戏页这类「对搜索没价值、还会稀释权重」的页面） */
+  noindex?: boolean;
 }
 
-const { lang, title, description } = Astro.props;
+const { lang, title, description, noindex = false } = Astro.props;
 const pathname = Astro.url.pathname;
 
 const absolute = (p: string) => new URL(p, SITE_URL).href;
@@ -32,6 +34,7 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {noindex && <meta name="robots" content="noindex, follow" />}
     <link rel="canonical" href={canonical} />
     {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={a.href} />)}
     <link rel="alternate" hreflang="x-default" href={xDefault} />

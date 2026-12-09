@@ -1,0 +1,375 @@
+---
+/**
+ * 时差挑战（S4 的第一件）。
+ *
+ * 玩法只有一个：给你一座城市的上班时间，说出另一座城市此刻几点。
+ * 它服务的是**产品的主业**——跨时区换算。练熟这件事的人，才会在真排会时少错一次。
+ *
+ * 为什么不是积分/排行榜/皮肤：R8 写明「游戏化做过头，工具站变手游」。
+ * 这一页没有任何让你明天必须回来的机制，只有「今天的五道题」——
+ * 想练就练，不想练也不损失什么。
+ *
+ * 题目在构建期**不生成**：它依赖读者的「今天」，所以由浏览器用 `todayKey()` 现算。
+ * 页面标记 noindex，别让 309 个城市页的 SEO 预算被一页游戏稀释。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { allCitySlugs } from '@world-clock/tz-core';
+import { t, tf, messagesFor, type Lang, altPath } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = messagesFor(lang);
+const base = lang === 'zh' ? '' : '/en';
+
+const clientKeys = [
+  'play.question',
+  'play.progress',
+  'play.correct',
+  'play.wrong',
+  'play.explain',
+  'play.dayNext',
+  'play.dayPrev',
+  'play.next',
+  'play.seeResult',
+  'play.result',
+  'play.best',
+  'play.tomorrow',
+  'play.unlocked',
+  'play.again',
+  'play.noscript',
+  'play.empty',
+] as const;
+const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
+---
+
+<BaseLayout
+  lang={lang}
+  title={`${t(lang, 'nav.play')} — ${t(lang, 'site.title')}`}
+  description={t(lang, 'play.intro')}
+  noindex
+>
+  <div
+    id="challenge"
+    class="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-5 pb-12 pt-6 sm:px-8"
+    data-lang={lang}
+    data-base={base}
+    data-city-count={allCitySlugs().length}
+  >
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <main class="flex-1">
+      <section class="mt-8 sm:mt-12">
+        <p class="label">{t(lang, 'play.kicker')}</p>
+        <h1 class="mt-2.5 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-4xl">
+          {t(lang, 'play.h1')}
+        </h1>
+        <p class="mt-2 text-sm leading-relaxed text-ink-dim">{t(lang, 'play.intro')}</p>
+      </section>
+
+      <!-- 进度点：5 个，答过的填色。放在题目卡上方，滚动时不占地方 -->
+      <div class="mt-6 flex items-center gap-1.5" data-role="dots" aria-hidden="true"></div>
+
+      <section class="card mt-3 p-5 sm:p-7" aria-labelledby="q-label">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="label" id="q-label" data-role="progress">{tf(lang, 'play.progress', { n: 1, total: 5 })}</span>
+        </div>
+
+        <h2 class="mt-2 text-lg font-medium leading-snug sm:text-xl" data-role="question">
+          {t(lang, 'play.question')}
+        </h2>
+
+        <div class="mt-4 grid gap-2 sm:grid-cols-2" data-role="options"></div>
+
+        <p class="mt-3 min-h-5 text-sm" data-role="feedback" aria-live="polite"></p>
+
+        <div class="mt-4 flex items-center justify-between gap-3">
+          <a href={`${base}/cities`} class="text-xs text-ink-faint no-underline hover:text-mint" data-role="unlocked-link"></a>
+          <button type="button" class="hidden rounded-xl border border-line px-4 py-2 text-sm text-ink-dim transition-colors hover:border-mint/50 hover:text-mint" data-role="next">
+            {t(lang, 'play.next')}
+          </button>
+        </div>
+      </section>
+
+      <!-- 结果卡：5 题答完后替换掉题目卡 -->
+      <section class="card mt-3 hidden p-5 sm:p-7" data-role="result" aria-live="polite">
+        <p class="text-2xl font-semibold" data-role="result-score"></p>
+        <p class="mt-1 text-sm text-ink-dim" data-role="result-best"></p>
+        <p class="mt-1 text-sm text-ink-faint" data-role="result-tomorrow"></p>
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          {/* 挑战做完了，把用户送去做正事——这一页的终点不是游戏，是排会 */}
+          <a href={`${base}/`} class="btn-primary !w-auto !px-4 !py-2 text-sm no-underline">{t(lang, 'play.backHome')}</a>
+          <button type="button" class="rounded-xl border border-line px-4 py-2 text-sm text-ink-dim transition-colors hover:border-mint/50 hover:text-mint" data-role="again">
+            {t(lang, 'play.again')}
+          </button>
+        </div>
+        <a href={`${base}/cities`} class="mt-3 inline-block text-xs text-mint no-underline hover:underline" data-role="result-unlocked"></a>
+      </section>
+
+      <p class="mt-4 text-xs text-ink-faint" data-role="noscript-note">{t(lang, 'play.noscript')}</p>
+    </main>
+  </div>
+</BaseLayout>
+
+<script type="application/json" id="play-messages" set:html={JSON.stringify(clientMessages)} />
+
+<script>
+  import { zonedAt } from '@world-clock/tz-core';
+  import { dailyChallenges, explain, msUntilTomorrow, parseState, recordDaily, serializeState, STORAGE_KEY, todayKey } from '../lib/game';
+
+  type Lang = 'zh' | 'en';
+
+  const root = document.getElementById('challenge');
+  const messagesEl = document.getElementById('play-messages');
+
+  if (root && messagesEl) {
+    const messages: Record<string, string> = JSON.parse(messagesEl.textContent ?? '{}');
+    const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const base = root.dataset.base ?? '';
+
+    const msg = (key: string, vars: Record<string, string | number> = {}): string =>
+      (messages[key] ?? key).replace(/\{(\w+)\}/g, (whole, name: string) =>
+        name in vars ? String(vars[name]) : whole,
+      );
+
+    const role = <T extends HTMLElement>(name: string): T | null => root!.querySelector<T>(`[data-role="${name}"]`);
+
+    const progressEl = role('progress');
+    const questionEl = role('question');
+    const optionsEl = role('options');
+    const feedbackEl = role('feedback');
+    const nextBtn = role<HTMLButtonElement>('next');
+    const dotsEl = role('dots');
+    const resultEl = role('result');
+    const cardEl = questionEl?.closest('section') ?? null;
+    const unlockedEl = role('unlocked');
+    const unlockedLink = role<HTMLAnchorElement>('unlocked-link');
+    const againBtn = role<HTMLButtonElement>('again');
+    const cityCount = Number(root.dataset.cityCount ?? '309');
+
+    const dayKey = todayKey();
+    const questions = dailyChallenges(dayKey, lang);
+    const total = questions.length;
+
+    let index = 0;
+    let correctCount = 0;
+    let streak = 0;
+    let answered = false;
+
+    /**
+     * 当前进度。每次写盘都基于**它**，不是基于「打开页面那一刻的存档」——
+     * 否则最后一次答错会把之前攒的 bestStreak 冲回 0（实测踩过）。
+     */
+    let state = parseState(localStorage.getItem(STORAGE_KEY));
+
+    const save = (correct: number, run: number): void => {
+      state = recordDaily(state, dayKey, correct, run);
+      try {
+        localStorage.setItem(STORAGE_KEY, serializeState(state));
+      } catch {
+        // 隐私模式 / 存储被禁用：玩得下去就行，进度丢了不算错误
+      }
+    };
+
+    const renderUnlocked = (): void => {
+      const fresh = parseState(localStorage.getItem(STORAGE_KEY));
+      const text = msg('play.unlocked', { n: fresh.unlocked.length, total: cityCount });
+      if (unlockedEl) unlockedEl.textContent = text;
+      if (unlockedLink) unlockedLink.textContent = `→ ${text}`;
+    };
+
+    const renderDots = (): void => {
+      if (!dotsEl) return;
+      dotsEl.innerHTML = questions
+        .map((_, i) => `<span class="h-1 w-6 rounded-full ${i < index ? 'bg-mint' : i === index ? 'bg-mint/40' : 'bg-line'}"></span>`)
+        .join('');
+    };
+
+    /** 两地在同一日历日吗？跨日时反馈里必须说明，否则「20:00」会被读成同一天 */
+    const dayShift = (askZone: string, answerZone: string, at: number): string => {
+      const a = zonedAt(askZone, at as never).local;
+      const b = zonedAt(answerZone, at as never).local;
+      const dayA = Date.UTC(a.year, a.month - 1, a.day);
+      const dayB = Date.UTC(b.year, b.month - 1, b.day);
+      if (dayB > dayA) return msg('play.dayNext');
+      if (dayB < dayA) return msg('play.dayPrev');
+      return '';
+    };
+
+    const showQuestion = (): void => {
+      const q = questions[index];
+      if (!q || !questionEl || !optionsEl || !progressEl || !nextBtn) return;
+      answered = false;
+      const { askTime } = explain(q);
+      progressEl.textContent = msg('play.progress', { n: index + 1, total });
+      questionEl.textContent = msg('play.question', { ask: q.askCity, time: askTime, answer: q.answerCity });
+      feedbackEl!.textContent = '';
+      nextBtn.classList.add('hidden');
+
+      optionsEl.innerHTML = q.options
+        .map(
+          (option, i) =>
+            `<button type="button" class="option" data-index="${i}"><span class="clock text-lg">${option}</span></button>`,
+        )
+        .join('');
+      renderDots();
+      root!.querySelector<HTMLButtonElement>('.option')?.focus({ preventScroll: true });
+    };
+
+    const answer = (chosen: number): void => {
+      if (answered) return;
+      const q = questions[index];
+      if (!q) return;
+      answered = true;
+      const right = chosen === q.answerIndex;
+      if (right) {
+        correctCount += 1;
+        streak += 1;
+      } else {
+        streak = 0;
+      }
+      save(correctCount, streak);
+
+      const buttons = [...root!.querySelectorAll<HTMLButtonElement>('.option')];
+      for (const [i, button] of buttons.entries()) {
+        button.disabled = true;
+        if (i === q.answerIndex) button.dataset.state = 'right';
+        else if (i === chosen) button.dataset.state = 'wrong';
+      }
+
+      const { askTime, answerTime } = explain(q);
+      const shift = dayShift(q.askZone, q.answerZone, q.at);
+      const head = right ? msg('play.correct') : msg('play.wrong', { answer: q.options[q.answerIndex]! });
+      if (feedbackEl) {
+        feedbackEl.className = `mt-3 min-h-5 text-sm ${right ? 'text-mint' : 'text-amber'}`;
+        feedbackEl.textContent = `${head} · ${msg('play.explain', {
+          ask: q.askCity,
+          askTime,
+          answer: q.answerCity,
+          answerTime,
+        })}${shift ? `（${shift}）` : ''}`;
+      }
+
+      if (nextBtn) {
+        nextBtn.textContent = index + 1 >= total ? msg('play.seeResult') : msg('play.next');
+        nextBtn.classList.remove('hidden');
+        nextBtn.focus({ preventScroll: true });
+      }
+    };
+
+    const showResult = (): void => {
+      if (!resultEl || !cardEl) return;
+      cardEl.classList.add('hidden');
+      resultEl.classList.remove('hidden');
+      const score = role('result-score');
+      const best = role('result-best');
+      const tomorrow = role('result-tomorrow');
+      const fresh = parseState(localStorage.getItem(STORAGE_KEY));
+      if (score) score.textContent = msg('play.result', { n: correctCount, total });
+      if (best) best.textContent = msg('play.best', { n: fresh.bestStreak });
+      const resultUnlocked = role('result-unlocked');
+      if (resultUnlocked) {
+        resultUnlocked.textContent = `${msg('play.unlocked', { n: fresh.unlocked.length, total: cityCount })} →`;
+      }
+      if (tomorrow) {
+        const ms = msUntilTomorrow();
+        const h = Math.floor(ms / 3_600_000);
+        const mm = Math.floor((ms % 3_600_000) / 60_000);
+        tomorrow.textContent = msg('play.tomorrow', { time: h > 0 ? `${h}h ${mm}m` : `${mm}m` });
+      }
+      renderUnlocked();
+    };
+
+    optionsEl?.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLElement>('.option');
+      if (button) answer(Number(button.dataset.index));
+    });
+
+    nextBtn?.addEventListener('click', () => {
+      index += 1;
+      if (index >= total) showResult();
+      else showQuestion();
+    });
+
+    againBtn?.addEventListener('click', () => {
+      index = 0;
+      correctCount = 0;
+      streak = 0;
+      resultEl?.classList.add('hidden');
+      cardEl?.classList.remove('hidden');
+      showQuestion();
+    });
+
+    // 数字键 1–4 选答案：键盘用户不用 Tab 四下来回跳
+    document.addEventListener('keydown', (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (resultEl && !resultEl.classList.contains('hidden')) return;
+      const n = Number(event.key);
+      if (n >= 1 && n <= 4 && !answered) {
+        event.preventDefault();
+        answer(n - 1);
+      }
+    });
+
+    // 脚本跑起来了，「这一页需要 JavaScript」就不该再出现在屏幕上了
+    role('noscript-note')?.remove();
+
+    renderUnlocked();
+    if (questions.length === 0) {
+      if (questionEl) questionEl.textContent = msg('play.empty');
+    } else {
+      showQuestion();
+    }
+  }
+</script>
+
+<style is:global>
+  /* 选项按钮由脚本用 innerHTML 生成，Astro 的作用域属性加不到它们身上——
+     写成 scoped 样式会**静默失效**（实测：四个选项渲染成四行纯文字，没有边框）。
+     所以这一段必须是全局的。
+     用 CSS 而不是拼 Tailwind 类名，是因为三态是运行期按需切换的，
+     类名拼错同样不会报错、只会静默失效。 */
+  .option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.02);
+    color: var(--color-ink);
+    cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+  .option:hover:not(:disabled) {
+    border-color: rgb(46 230 197 / 0.45);
+    color: var(--color-mint);
+  }
+  .option[data-state='right'] {
+    border-color: var(--color-mint);
+    background: rgb(46 230 197 / 0.12);
+    color: var(--color-mint);
+  }
+  .option[data-state='wrong'] {
+    border-color: rgb(255 180 84 / 0.7);
+    background: rgb(255 180 84 / 0.1);
+    color: var(--color-amber);
+  }
+  .option:disabled {
+    cursor: default;
+  }
+</style>

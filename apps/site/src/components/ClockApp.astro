@@ -196,6 +196,10 @@ const workEnd = 18;
       <a href={`${lang === 'zh' ? '' : '/en'}/cities`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
         {t(lang, 'citypage.indexTitle')}
       </a>
+      <span aria-hidden="true">·</span>
+      <a href={`${lang === 'zh' ? '' : '/en'}/play`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'nav.play')}
+      </a>
     </p>
   </footer>
 
@@ -252,6 +256,8 @@ const workEnd = 18;
     type WorkHours,
   } from '@world-clock/tz-core';
 
+  import { unlockInStorage } from '../lib/game-storage';
+
   type Lang = 'zh' | 'en';
 
   const root = document.getElementById('clock-app');
@@ -287,6 +293,10 @@ const workEnd = 18;
         root.dataset.zones = JSON.stringify(zones);
       }
     }
+
+    // 首屏这两个城市也算「用过」——它们已经在对比里了。
+    // 这里单独调一次，不依赖地球初始化：没有 WebGL 的用户同样在比较城市。
+    markUnlocked();
     const cards = [...root.querySelectorAll<HTMLElement>('[data-slot]')];
     const dayBadge = root.querySelector<HTMLElement>('[data-role="day-badge"]')!;
     const slotRange = root.querySelector<HTMLElement>('[data-role="slot-range"]')!;
@@ -910,7 +920,22 @@ const workEnd = 18;
       createLabelsInBatches(pending, 0);
     }
 
+    /**
+     * 把当前两个槽位的城市记为「已解锁」。
+     *
+     * 解锁条件刻意定为「真的把它放进对比看过结果」，而不是「打开过页面」：
+     * 后者只是访问量，前者才是用上了这个产品。
+     * 写在 syncGlobe 里是因为它正好在「初始化 + 每次换城」之后被调用一次。
+     */
+    function markUnlocked(): void {
+      for (const zone of zones) {
+        const slug = citySlugOf(zone);
+        if (slug) unlockInStorage(slug);
+      }
+    }
+
     function syncGlobe(): void {
+      markUnlocked();
       const list = globeList();
       if (!globe) return;
       globe.setCities(list);

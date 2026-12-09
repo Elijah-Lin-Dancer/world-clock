@@ -46,6 +46,8 @@ const title = `${t(lang, 'citypage.indexTitle')} — ${t(lang, 'site.title')}`;
         {t(lang, 'citypage.indexTitle')}
       </h1>
       <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'citypage.indexDesc', { n: total })}</p>
+      {/* 已解锁数量：由 localStorage 读，没玩过的用户这里始终是空的（不显示 0 / 309 打击人） */}
+      <p class="mt-1.5 hidden text-xs text-mint" data-role="unlocked"></p>
 
       {/*
         这里**不用** `content-visibility: auto`。它能把 TBT 从 121ms 降到 5ms，
@@ -62,6 +64,7 @@ const title = `${t(lang, 'citypage.indexTitle')} — ${t(lang, 'site.title')}`;
                 <li>
                   <a
                     href={`${base}/city/${c.slug}`}
+                    data-slug={c.slug}
                     class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
                   >
                     {c.city}
@@ -75,3 +78,44 @@ const title = `${t(lang, 'citypage.indexTitle')} — ${t(lang, 'site.title')}`;
     </main>
   </div>
 </BaseLayout>
+
+<script>
+  import { STORAGE_KEY, parseState } from '../lib/game-storage';
+
+  // 解锁状态只影响「哪些 chip 亮着」，读不到就什么都不做——
+  // 这一页的第一职责仍然是「能走到每一个城市」。
+  const state = parseState(localStorage.getItem(STORAGE_KEY));
+  if (state.unlocked.length > 0) {
+    const unlocked = new Set(state.unlocked);
+    for (const link of document.querySelectorAll<HTMLElement>('[data-slug]')) {
+      if (unlocked.has(link.dataset.slug ?? '')) link.dataset.unlocked = '1';
+    }
+    const counter = document.querySelector<HTMLElement>('[data-role="unlocked"]');
+    const total = document.querySelectorAll('[data-slug]').length;
+    if (counter) {
+      counter.textContent = (document.documentElement.lang === 'en'
+        ? `${state.unlocked.length} of ${total} cities unlocked`
+        : `已解锁 ${state.unlocked.length} / ${total} 座城市`);
+      counter.classList.remove('hidden');
+    }
+  }
+</script>
+
+<style>
+  /* 解锁过的城市：边框与文字转成薄荷色，左上角一颗小点。
+     用属性选择器而不是在脚本里拼类名 —— 拼错了不会报错，只会静默不生效。 */
+  [data-slug][data-unlocked='1'] {
+    border-color: rgb(46 230 197 / 0.45);
+    color: var(--color-mint);
+  }
+  [data-slug][data-unlocked='1']::before {
+    content: '';
+    display: inline-block;
+    width: 0.375rem;
+    height: 0.375rem;
+    margin-right: 0.375rem;
+    border-radius: 9999px;
+    background: var(--color-mint);
+    vertical-align: 0.0625rem;
+  }
+</style>
