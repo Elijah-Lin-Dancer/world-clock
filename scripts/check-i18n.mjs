@@ -154,6 +154,54 @@ const zhPages = pages.size - enPages;
 const coverage = zhPages === 0 ? 0 : pairs / zhPages;
 failures.c = coverage === 1 ? [] : [{ why: `成对 ${pairs} / 默认语言页 ${zhPages}` }];
 
+/* ── d：死键检测 ───────────────────────────────────
+ *
+ * 为什么加这条：字典里的键如果没人用，翻译就是白做的——英文侧会多出一堆
+ * 永远不会显示的文案，而两份字典还必须保持一致。本轮就删过两个这样的键
+ * （`copy.none` / `overlap.noneHint`）。不自动查出来，它们只会慢慢攒。
+ */
+const SRC_ROOT = new URL('../apps/site/src/', import.meta.url);
+const dictZh = JSON.parse(
+  await readFile(new URL('../apps/site/src/i18n/zh.json', import.meta.url), 'utf8'),
+);
+const dictEn = JSON.parse(
+  await readFile(new URL('../apps/site/src/i18n/en.json', import.meta.url), 'utf8'),
+);
+
+async function collectSource(dir, out = []) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir);
+    if (entry.isDirectory()) await collectSource(full, out);
+    else if (/\.(ts|astro|tsx|js|mjs)$/.test(entry.name)) out.push(await readFile(full, 'utf8'));
+  }
+  return out;
+}
+
+const sourceText = (await collectSource(SRC_ROOT)).join('\n');
+
+const used = new Set();
+for (const m of sourceText.matchAll(/['"`]([a-z][a-zA-Z0-9]*\.[a-zA-Z0-9_.]+)['"`]/g)) {
+  used.add(m[1]);
+}
+// 动态键：`faq.q${i}` 这类拼出来的，前缀以下的都算用过
+for (const m of sourceText.matchAll(/`([a-z][a-zA-Z0-9]*\.[a-zA-Z0-9_]*)\$\{/g)) {
+  const prefix = `${m[1]}.`;
+  for (const key of Object.keys(dictZh)) {
+    if (key.startsWith(prefix)) used.add(key);
+  }
+}
+
+const deadZh = Object.keys(dictZh).filter((k) => !used.has(k));
+const deadEn = Object.keys(dictEn).filter((k) => !used.has(k));
+const missingEn = Object.keys(dictZh).filter((k) => !(k in dictEn));
+const missingZh = Object.keys(dictEn).filter((k) => !(k in dictZh));
+
+failures.d = [];
+for (const k of deadZh) failures.d.push({ key: k, why: 'zh 字典里没有代码引用（死键）' });
+for (const k of deadEn) failures.d.push({ key: k, why: 'en 字典里没有代码引用（死键）' });
+for (const k of missingEn) failures.d.push({ key: k, why: 'zh 有这个键，en 缺' });
+for (const k of missingZh) failures.d.push({ key: k, why: 'en 有这个键，zh 缺' });
+
 /* ── 报告 ─────────────────────────────────────────── */
 const ok = (n) => failures[n].length === 0;
 const report = {
@@ -163,6 +211,7 @@ const report = {
   a: { pass: ok('a'), failures: failures.a.slice(0, 40), count: failures.a.length },
   b: { pass: ok('b'), failures: failures.b.slice(0, 40), count: failures.b.length },
   c: { pass: ok('c'), pairs, coverage: Number(coverage.toFixed(4)), failures: failures.c },
+  d: { pass: ok('d'), failures: failures.d.slice(0, 40), count: failures.d.length },
 };
 
 if (AS_JSON) {
@@ -178,7 +227,10 @@ if (AS_JSON) {
     failures.b.length ? `${failures.b.length} 处` : `${pairs} 对`);
   for (const f of report.b.failures) console.log(`     ${f.url}  ${f.why}`);
   line('M6-c', '内容覆盖', ok('c'), `${(coverage * 100).toFixed(1)}%（${pairs}/${zhPages}）`);
+  line('M6-d', '字典无死键、两语齐平', ok('d'),
+    failures.d.length ? `${failures.d.length} 处` : `${Object.keys(dictZh).length} 键全部在用`);
+  for (const f of report.d.failures) console.log(`     ${f.key}  ${f.why}`);
   console.log();
 }
 
-process.exit(ok('a') && ok('b') && ok('c') ? 0 : 1);
+process.exit(ok('a') && ok('b') && ok('c') && ok('d') ? 0 : 1);
