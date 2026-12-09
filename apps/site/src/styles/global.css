@@ -551,3 +551,97 @@ body::before {
   border: 1px solid var(--color-line);
 }
 .globe-stage:not([data-globe-state="ready"]) .globe-hint { display: none; }
+
+/* ═══════════════════════════════════════════════════════════════════
+ * 旧内核兜底（S6：微信内置浏览器 / iOS 15）
+ *
+ * 为什么需要这一整段：本站在开发机上用 Chromium 验证，而国内流量大半在微信里，
+ * 微信 iOS 用的是系统 WKWebView —— iPhone 6s/7 那批机器最高只能到 iOS 15，
+ * 于是三种「现代 CSS」直接不存在：
+ *   - color-mix()      Safari 16.4 / Chrome 111 才有
+ *   - :focus-visible   Safari 15.4 才有
+ *   - dvh 单位         Safari 15.4 才有
+ * 它们失效时的表现都不是报错，而是**悄悄不生效**：地球标签变成没有底色的裸字、
+ * 焦点环消失、页面底部少一截。这种问题在真机上才看得见，所以用 @supports 提前修。
+ *
+ * 颜色写死是有意的：兜底代码只服务不更新的浏览器，
+ * 它不该跟着设计令牌每天变——真变了，老设备上也不会有人发现。
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/* 1. 半透明青绿：color-mix(mint N%, transparent) 的静态等价物 */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  ::placeholder {
+    color: rgb(134 149 171 / 0.5);
+  }
+  .bg-mint\/10 {
+    background-color: rgb(46 230 197 / 0.1);
+  }
+  .bg-mint\/40 {
+    background-color: rgb(46 230 197 / 0.4);
+  }
+  .border-mint\/30 {
+    border-color: rgb(46 230 197 / 0.3);
+  }
+  .hover\:border-mint\/40:hover {
+    border-color: rgb(46 230 197 / 0.4);
+  }
+  .hover\:border-mint\/50:hover {
+    border-color: rgb(46 230 197 / 0.5);
+  }
+  .preview-text {
+    color: rgb(232 238 247 / 0.78);
+  }
+  .city-trigger:hover .hint {
+    border-color: rgb(46 230 197 / 0.45);
+  }
+  .picker-panel {
+    border-color: rgb(31 79 83);
+  }
+  .picker-input:focus {
+    border-color: rgb(46 230 197 / 0.34);
+  }
+  /* 地球标签：这一处最要紧，没有底色就等于文字压在球面上 */
+  .globe-label .box {
+    border-color: rgb(33 94 95);
+    background: rgb(13 19 31 / 0.9);
+  }
+  .globe-label:hover .box,
+  .globe-label:focus-visible .box {
+    border-color: rgb(46 230 197 / 0.62);
+    background: rgb(13 19 31 / 0.98);
+  }
+  .globe-label:focus-visible {
+    outline: 2px solid rgb(46 230 197 / 0.7);
+  }
+  .globe-label[data-tier="0"] .box {
+    border-color: rgb(107 122 146 / 0.35);
+    background: rgb(13 19 31 / 0.84);
+  }
+}
+
+/* 2. 视口高度：dvh 不认时退回 vh（iOS 15 上地址栏收起会多出一截，但总比塌了好） */
+@supports not (height: 100dvh) {
+  body {
+    min-height: 100vh;
+  }
+  .min-h-dvh {
+    min-height: 100vh;
+  }
+}
+
+/* 3. 焦点环：不支持 :focus-visible 的内核退回 :focus，
+ *    宁可对鼠标用户也显示焦点环，也不能让键盘用户看不见自己在哪（M3 判据）。 */
+@supports not selector(:focus-visible) {
+  :focus {
+    outline: 2px solid var(--color-mint);
+    outline-offset: 2px;
+  }
+}
+
+/* 4. :has()（Safari 15.4 / Chrome 105 起）在地球标签层级上的替代：
+ *    hover / 键盘聚焦时把整条锚点抬到最上层，用 :hover 与 :focus-within 表达即可，
+ *    这两个选择器老到不用兜底。 */
+.globe-anchor:hover,
+.globe-anchor:focus-within {
+  z-index: 3;
+}
