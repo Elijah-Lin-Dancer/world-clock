@@ -304,6 +304,13 @@ body::before {
   aspect-ratio: 1 / 1;
   /* 球体四周留一圈呼吸空间，不让它贴边 */
   padding: 0;
+  /* 地球内部的标签增删、位置变化不影响页面其它部分。
+   * 不加的话 16 个标签每批创建都可能让整页重新布局 */
+  contain: layout paint;
+  /* 球背面的城市不参与布局，标签停在默认位置，可能伸出 stage。
+   * 不裁剪的话这些看不见的标签会把页面撑出一条横向滚动条（实测 375px 视口 → 395px）。
+   * 用 clip 而不是 hidden：不产生滚动容器，也不影响后代的 position: sticky */
+  overflow: clip;
 }
 
 .globe-stage canvas {
@@ -316,8 +323,11 @@ body::before {
 
 /*
  * 城市标签：挂在 `lib/globe.ts` 维护的 1×1 锚点元素内部。
- * 锚点用 transform 定位（只触发合成，不触发 layout），标签相对它向上偏移。
- * 显隐走 `--globe-vis-<id>`：城市转到球背面时由 JS 置 0。
+ * 锚点用 transform 定位（只触发合成，不触发 layout）。
+ * 渲染器在锚点上写三个 data 属性：
+ *   data-visible  城市是否朝向相机（球背面 → 不可见、不可交互）
+ *   data-place    标签放点的哪一侧（0 右上 / 1 右下 / 2 左上 / 3 左下 / -1 朝外兜底）
+ *   data-shown    是否常显（false = 悬停/聚焦时才展开）
  */
 .globe-anchor {
   position: absolute;
@@ -329,38 +339,172 @@ body::before {
   will-change: transform;
 }
 
+.globe-anchor:has(.globe-label[data-tier="0"]) { z-index: 1; }
+.globe-anchor:has(.globe-label[data-tier="1"]),
+.globe-anchor:has(.globe-label[data-tier="2"]) { z-index: 2; }
+/* 悬停/聚焦的标签压在最上面：它可能落在一个未占位的位置上，与常显标签相交 */
+.globe-anchor:has(.globe-label:hover),
+.globe-anchor:has(.globe-label:focus-visible),
+.globe-anchor[data-hover="1"] { z-index: 3; }
+
+/*
+ * 按钮是「点上的命中区」，恒为 18×18 并居中在锚点上。
+ * 它不能跟着标签大小走：透明标签仍然可点可聚焦，14 个看不见的大盒子
+ * 会互相覆盖，把下面真正显示的标签挡住。
+ */
 .globe-label {
   position: absolute;
-  bottom: calc(100% + 7px);
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.globe-anchor[data-visible="0"] .globe-label {
+  pointer-events: none;
+  opacity: 0;
+}
+
+/*
+ * 城市点画在按钮自己身上，不进 WebGL。
+ *
+ * 位置由 `lib/globe.ts` 用与 shader 完全相同的投影公式算出来（锚点每帧跟着走），
+ * 所以「点在球面上」和「球转到背面点就消失」都不需要额外的同步逻辑。
+ * 屏幕像素恒定的大小还带来一个好处：球缘的点不会被透视压扁成看不清的细缝。
+ *
+ * ::before 是实心核，::after 是柔光。普通点明显小于已选点——
+ * 16 个一样大的亮点会把球变成圣诞树，用户分不清「哪两个是我选的」。
+ */
+.globe-label::before,
+.globe-label::after {
+  content: "";
+  position: absolute;
   left: 50%;
-  translate: -50% 0;
-  display: flex;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: width 140ms ease, height 140ms ease, background-color 140ms ease;
+}
+.globe-label::before {
+  width: 6px;
+  height: 6px;
+  background: #d8eef8;
+  /* 深色描边：亮色的陆地/海面高光上也能看清 */
+  box-shadow: 0 0 0 1.5px rgb(13 19 31 / 0.85);
+}
+.globe-label::after {
+  width: 18px;
+  height: 18px;
+  background: radial-gradient(circle, rgb(150 215 240 / 0.32) 0%, transparent 70%);
+}
+.globe-label[data-tier="1"]::before {
+  width: 11px;
+  height: 11px;
+  background: var(--color-mint);
+}
+.globe-label[data-tier="2"]::before {
+  width: 11px;
+  height: 11px;
+  background: var(--color-amber);
+}
+.globe-label[data-tier="1"]::after {
+  width: 28px;
+  height: 28px;
+  background: radial-gradient(circle, rgb(46 230 197 / 0.5) 0%, transparent 70%);
+}
+.globe-label[data-tier="2"]::after {
+  width: 28px;
+  height: 28px;
+  background: radial-gradient(circle, rgb(255 180 84 / 0.5) 0%, transparent 70%);
+}
+/* 悬停 / 键盘聚焦的普通点：提亮放大，和展开的标签对得上 */
+.globe-anchor[data-hover="1"] .globe-label[data-tier="0"]::before,
+.globe-label[data-tier="0"]:focus-visible::before {
+  width: 9px;
+  height: 9px;
+  background: #ffffff;
+}
+.globe-anchor[data-hover="1"] .globe-label[data-tier="0"]::after,
+.globe-label[data-tier="0"]:focus-visible::after {
+  width: 26px;
+  height: 26px;
+  background: radial-gradient(circle, rgb(216 238 248 / 0.55) 0%, transparent 70%);
+}
+
+/* 展开的内容盒。四个定位值都是 18px（命中区半宽 9 + 点到盒子的偏移 9），
+   与 `lib/globe-labels.ts` 的 offset 默认值严格对应，改一个就要改另一个 */
+.globe-label .box {
+  position: absolute;
+  display: inline-flex;
   align-items: baseline;
   gap: 0.375rem;
   padding: 0.25rem 0.5rem;
   border: 1px solid color-mix(in srgb, var(--color-mint) 30%, var(--color-line));
   border-radius: 999px;
   background: color-mix(in srgb, var(--color-panel) 90%, transparent);
-  backdrop-filter: blur(6px);
+  /* backdrop-filter 只在标签显示时才有（规则见下）。隐藏的 14 个标签带着模糊层，
+   * 一次性插入会卡主线程 150–280ms（4× CPU 节流实测），而且用户根本看不见它们 */
+  backdrop-filter: none;
   color: var(--color-ink);
-  font: inherit;
   font-size: 0.75rem;
   line-height: 1.2;
   white-space: nowrap;
-  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.globe-anchor[data-place="0"] .box { left: 18px; bottom: 18px; }
+.globe-anchor[data-place="1"] .box { left: 18px; top: 18px; }
+.globe-anchor[data-place="2"] .box { right: 18px; bottom: 18px; }
+.globe-anchor[data-place="3"] .box { right: 18px; top: 18px; }
+/* 还没布局过（或城市在球背面被悬停到）：默认右上，至少不会没有位置 */
+.globe-anchor:not([data-place]) .box,
+.globe-anchor[data-place="-1"] .box { left: 18px; bottom: 18px; }
+
+.globe-anchor[data-shown="1"] .box,
+.globe-anchor[data-hover="1"] .box,
+.globe-label:hover .box,
+.globe-label:focus-visible .box { opacity: 1; }
+
+/* 看得见的标签必须点得到。隐藏时保持 none：否则 14 个透明的大盒子互相覆盖，
+   会把下面真正显示的标签挡住 */
+.globe-anchor[data-shown="1"] .box,
+.globe-anchor[data-hover="1"] .box,
+.globe-label:hover .box,
+.globe-label:focus-visible .box {
   pointer-events: auto;
-  transition: opacity 160ms ease, border-color 140ms ease, background-color 140ms ease;
+  backdrop-filter: blur(6px);
 }
 
-.globe-label:hover {
+.globe-label:hover .box,
+.globe-label:focus-visible .box {
   border-color: color-mix(in srgb, var(--color-mint) 62%, transparent);
   background: color-mix(in srgb, var(--color-panel) 98%, transparent);
 }
 
 .globe-label:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
-  outline-offset: 2px;
+  outline-offset: -1px;
+  border-radius: 50%;
 }
+
+/* 普通城市：弱一档，不跟已选城市抢注意力 */
+.globe-label[data-tier="0"] .box {
+  padding: 0.125rem 0.5rem;
+  border-color: color-mix(in srgb, var(--color-ink-faint) 35%, transparent);
+  background: color-mix(in srgb, var(--color-panel) 84%, transparent);
+  color: var(--color-ink-dim, var(--color-ink));
+  font-size: 0.6875rem;
+}
+.globe-label[data-tier="0"] .box .t { color: var(--color-ink); opacity: 0.72; font-weight: 500; }
 
 .globe-label .t {
   font-variant-numeric: tabular-nums;
@@ -369,7 +513,7 @@ body::before {
   font-weight: 600;
 }
 
-.globe-label[data-slot="1"] .t { color: var(--color-amber); }
+.globe-label[data-tier="2"] .t { color: var(--color-amber); }
 
 .globe-hint {
   position: absolute;

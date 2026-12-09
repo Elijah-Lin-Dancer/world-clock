@@ -30,6 +30,7 @@
  */
 
 import { subsolarPoint, subsolarVector, type SubsolarPoint } from '@world-clock/tz-core';
+import { layoutLabels, type LabelItem, type LabelPlace } from './globe-labels';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -50,17 +51,37 @@ const DRAG_GAIN = 3.2;
 const INERTIA = 0.92;
 const PITCH_LIMIT = 1.15;
 
-const MAX_CITY_POINTS = 8;
+/**
+ * 地球上最多放多少个城市标记。ACCEPTANCE M5-1 要求 ≥12 个；16 个是推荐城市的量，
+ * 另加用户所选（若所选不在推荐里，总数仍是 16）。
+ *
+ * 标记不在 shader 里画：它们是 DOM 元素（见 CSS 的 `.globe-label::before`），
+ * 位置由本模块每帧用与 shader 完全相同的投影公式算出来。
+ * 曾经把点放进 shader（uniform 数组 + 逐片元循环），16 个点让首帧光栅多出
+ * 几十毫秒——而屏幕上恒定大小的 DOM 点既不受透视压缩影响，也更省电。
+ */
+const MAX_CITY_POINTS = 16;
 
 export interface GlobeCity {
-  /** 稳定 id，用于 CSS 变量名（只能含 [a-z0-9-]） */
+  /** 稳定 id，用于锚点与 data 属性（只能含 [a-z0-9-]） */
   readonly id: string;
   readonly zone: string;
   readonly city: string;
   readonly lat: number;
   readonly lng: number;
-  /** [r, g, b]，0–1 */
-  readonly color: readonly [number, number, number];
+  /**
+   * 点的层级，决定颜色与大小：
+   * 0 = 普通城市点（中性白）
+   * 1 = 已选城市 A（薄荷）  2 = 已选城市 B（琥珀）
+   */
+  readonly tier: 0 | 1 | 2;
+  /** 标签占位的优先级，越大越先占。已选城市应远高于普通城市 */
+  readonly priority: number;
+  /**
+   * true = 标签必须常显（四个位置都冲突时挤着也显示，M5-5「信息不丢」）
+   * false = 放得下才常显，放不下退回「悬停/聚焦展开」
+   */
+  readonly mandatory: boolean;
 }
 
 export type SpinMode = 'follow' | 'spin';
@@ -68,18 +89,38 @@ export type SpinMode = 'follow' | 'spin';
 export interface GlobeHandle {
   /** 首帧画完（纹理已就绪）。ClockApp 等它再摘掉占位球，避免白块跳变。 */
   readonly ready: Promise<void>;
-  /** 更新城市；传 null 表示该槽位暂无城市 */
-  setCities(cities: readonly (GlobeCity | null)[]): void;
+  /**
+   * 更新城市列表（扁平数组，不再有「槽位」概念——槽位是页面层的事）。
+   * id 相同的锚点会被复用，标签 DOM 不重建，焦点与悬停状态不丢。
+   */
+  setCities(next: readonly GlobeCity[]): void;
   /** 视角对准这些城市的中点 */
   focus(cities: readonly GlobeCity[]): void;
   /**
    * 取某个城市的「锚点元素」。本模块每帧更新它的 `transform` 与
-   * `--globe-vis-<id>`，把标签作为子元素塞进去即可自动跟随。
+   * `data-visible`，并做标签避让后写入 `data-place` / `data-shown`。
+   * 页面层把下面这个结构塞进去即可：
+   *
+   *   <button class="globe-label" data-globe-city="<id>">
+   *     <span class="box" data-globe-box>…城市名 + 时间…</span>
+   *   </button>
+   *
+   * 按钮是点上的命中区（约 18×18），`.box` 是悬停/常显时展开的标签；
+   * 布局器量的是 `[data-globe-box]` 的尺寸。
    *
    * 为什么是方法而不是具名导出：Rollup 会把动态 import 模块里
    * 「只通过属性访问」的导出摇掉（实测 `anchorFor` 运行时 undefined）。
    */
   anchor(id: string): HTMLElement | null;
+  /** 标签内容变了（城市名、字号、语言切换）→ 清掉尺寸缓存，下一帧重量 */
+  invalidateLabelSizes(): void;
+  /**
+   * 离某个视口坐标最近的可见城市（13px 以内），没有则返回 null。
+   *
+   * 页面层处理点击时要用它，而不是 `event.target`：命中区是点上的 18×18，
+   * 相邻城市的点却可能只差几个像素，盖在上面的按钮不一定是用户想点的那个。
+   */
+  cityAt(clientX: number, clientY: number): string | null;
   /** 'follow' = 视角锁定选中城市（默认）；'spin' = 真实自转（M5-4 取证用） */
   setSpinMode(mode: SpinMode): void;
   /** 当前直射点，供 UI 显示「太阳在 xx」 */
@@ -94,8 +135,6 @@ export interface GlobeHandle {
 }
 
 interface Options {
-  /** 用户点了球上的城市标签 */
-  onPick?: (slot: number) => void;
   reducedMotion?: boolean;
   /** 陆地掩码地址，默认 `${BASE_URL}earth-mask.png` */
   maskUrl?: string;
@@ -140,10 +179,6 @@ uniform vec2  uRes;      // drawingBuffer 尺寸（物理像素）
 uniform vec4  uCam;      // x=spin(rad) y=pitch(rad) z=camZ w=focal
 uniform vec3  uSun;      // 太阳方向（地理空间单位向量）
 uniform sampler2D uMap;  // 陆地掩码：1=陆地 0=海洋
-uniform vec4  uCities[${MAX_CITY_POINTS}]; // xyz=单位向量 w=颜色索引(<0 空槽)
-uniform int   uCityCount;
-uniform vec3  uColA;     // 槽 0 颜色
-uniform vec3  uColB;     // 槽 1 颜色
 
 const float PI  = 3.141592653589793;
 const float TAU = 6.283185307179586;
@@ -277,16 +312,6 @@ void main() {
   float core = smoothstep(0.00035, 0.00008, sd);
   float ring = smoothstep(0.0026, 0.00195, sd) * smoothstep(0.00090, 0.00145, sd);
   col += vec3(1.0, 0.86, 0.58) * (core * 1.0 + ring * 0.5);
-
-  // 城市点：实心 + 柔光。数量由 uCityCount 控制，空槽不进入循环
-  for (int i = 0; i < ${MAX_CITY_POINTS}; i++) {
-    if (i >= uCityCount) break;
-    vec4 cc = uCities[i];
-    float dc = 1.0 - dot(N, cc.xyz);
-    vec3 tint = cc.w > 0.5 ? uColB : uColA;
-    col += tint * smoothstep(0.0018, 0.0006, dc);
-    col += tint * smoothstep(0.0120, 0.0, dc) * 0.20;
-  }
 
   // 球缘 1.5px 软化：ray-sphere 的边界是硬切（disc 的符号突变），
   // 不做这一步在低 DPR 屏幕上会看到一圈台阶。
@@ -456,9 +481,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   if (!gl) throw new Error('globe: WebGL 不可用');
 
-  // uniform 数量在极老设备上可能不够（本 shader 用到 8+1+1+1+1+1 = 13 个 vec4 槽位）
+  // 本 shader 只用 4 个片元 uniform 槽位（uCam / uSun / uMap / uRes）。
+  // WebGL 规范保证至少 16 个，这个检查只是为了不让「上限为 0」的假实现混过去
   const maxVec = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
-  if (maxVec < 16) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
+  if (maxVec < 8) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
 
   const program = linkProgram(gl, VERT, FRAG);
 
@@ -467,10 +493,6 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     cam: gl.getUniformLocation(program, 'uCam'),
     sun: gl.getUniformLocation(program, 'uSun'),
     map: gl.getUniformLocation(program, 'uMap'),
-    cities: gl.getUniformLocation(program, 'uCities'),
-    cityCount: gl.getUniformLocation(program, 'uCityCount'),
-    colA: gl.getUniformLocation(program, 'uColA'),
-    colB: gl.getUniformLocation(program, 'uColB'),
   };
   const aPos = gl.getAttribLocation(program, 'aPos');
 
@@ -488,7 +510,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const animate = !options.reducedMotion;
 
-  let cities: readonly (GlobeCity | null)[] = [];
+  let cities: readonly GlobeCity[] = [];
   let spin = 58 * DEG; // 北京 116.4 与伦敦 −0.1 的环形中点
   let pitch = 0.20;
   let spinVel = 0;
@@ -541,7 +563,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       el = document.createElement('div');
       el.className = 'globe-anchor';
       el.dataset.globeAnchor = id;
-      el.setAttribute('aria-hidden', 'true');
+      // 不能加 aria-hidden：里面有可聚焦的按钮。可访问名称由按钮自己的 aria-label 提供
       el.style.cssText =
         'position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;will-change:transform';
       host.appendChild(el);
@@ -556,6 +578,9 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     el.remove();
     anchors.delete(id);
     lastTransform.delete(id);
+    labelSizes.delete(id);
+    lastPlace.delete(id);
+    screenPos.delete(id);
   };
 
   /* 渲染 */
@@ -573,29 +598,74 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     sunPoint = subsolarPoint(at);
   };
 
-  const cityBuffer = new Float32Array(MAX_CITY_POINTS * 4);
+  /** 悬停 / 聚焦中的城市：锚点写 data-hover，点提亮、标签展开都由 CSS 接管 */
+  let hovered: string | null = null;
+  const screenPos = new Map<string, { x: number; y: number; visible: boolean }>();
+  const HOST_HIT_RADIUS = 13;
 
-  const uploadCities = (): void => {
-    const present = cities.filter((c): c is GlobeCity => c !== null);
-    const n = Math.min(present.length, MAX_CITY_POINTS);
-    for (let i = 0; i < n; i += 1) {
-      const c = present[i]!;
-      const la = c.lat * DEG;
-      const lo = c.lng * DEG;
-      cityBuffer[i * 4 + 0] = Math.cos(la) * Math.sin(lo);
-      cityBuffer[i * 4 + 1] = Math.sin(la);
-      cityBuffer[i * 4 + 2] = Math.cos(la) * Math.cos(lo);
-      cityBuffer[i * 4 + 3] = i % 2; // 颜色索引：槽 0 薄荷 / 槽 1 琥珀
+  /* 标签布局：每帧更新锚点位置，但避让决策按 90ms 节流
+   *
+   * 避让要读 16 个标签的 offsetWidth，这是同步布局；每帧读会把 rAF 拖长。
+   * 90ms 的延迟肉眼看不出来——标签跟着点走靠的是锚点的 transform（每帧更新），
+   * 布局只决定「放哪一侧」和「常显还是悬停」。
+   */
+  const LAYOUT_INTERVAL_MS = 90;
+  const SIZE_REFRESH_MS = 1200;
+  const labelSizes = new Map<string, { w: number; h: number }>();
+  const lastPlace = new Map<string, string>();
+  let sizesAt = 0;
+  let lastLayoutAt = 0;
+  let sizesDirty = true;
+
+  const layoutAnchors = (now: number, force: boolean): void => {
+    if (!force && now - lastLayoutAt < LAYOUT_INTERVAL_MS) return;
+    lastLayoutAt = now;
+    const remeasure = force || sizesDirty || now - sizesAt > SIZE_REFRESH_MS;
+    // 只在真的重量时才推进时间戳。曾经写成每次布局都推进，于是
+    // 「超过 1200ms 重量一次」永远不触发——标签一直沿用首次测量时
+    // （时间文本还是空的）偏小的宽度，球缘城市的标签就这样出了界。
+    if (remeasure) sizesAt = now;
+    sizesDirty = false;
+
+    const items: LabelItem[] = [];
+    for (const city of cities) {
+      const el = anchors.get(city.id);
+      if (!el) continue;
+      let size = labelSizes.get(city.id);
+      if (remeasure || !size) {
+        const box = el.querySelector<HTMLElement>('[data-globe-box]');
+        size = box ? { w: box.offsetWidth, h: box.offsetHeight } : { w: 0, h: 0 };
+        labelSizes.set(city.id, size);
+      }
+      const p = project(city.lat, city.lng, spin, pitch);
+      items.push({
+        id: city.id,
+        x: p.x * cw,
+        y: p.y * ch,
+        w: size.w,
+        h: size.h,
+        visible: p.visible,
+        priority: city.priority,
+        mandatory: city.mandatory,
+      });
     }
-    gl.uniform4fv(loc.cities, cityBuffer);
-    gl.uniform1i(loc.cityCount, n);
-    gl.uniform3f(loc.colA, 0.18, 0.9, 0.77);
-    gl.uniform3f(loc.colB, 1.0, 0.72, 0.3);
+
+    const result = layoutLabels(items, cw, ch);
+    for (const item of items) {
+      const el = anchors.get(item.id);
+      if (!el) continue;
+      const r = result.get(item.id);
+      if (!r) continue;
+      const sig = `${r.place}|${r.shown ? 1 : 0}`;
+      if (lastPlace.get(item.id) === sig) continue;
+      lastPlace.set(item.id, sig);
+      el.dataset.place = String(r.place as LabelPlace);
+      el.dataset.shown = r.shown ? '1' : '0';
+    }
   };
 
-  const syncAnchors = (): void => {
+  const syncAnchors = (now: number, forceLayout = false): void => {
     for (const city of cities) {
-      if (!city) continue;
       const el = anchors.get(city.id);
       if (!el) continue;
       const p = project(city.lat, city.lng, spin, pitch);
@@ -605,8 +675,39 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         el.style.transform = `translate3d(${tx}, 0)`;
         lastTransform.set(city.id, tx);
       }
-      el.style.setProperty(`--globe-vis-${city.id}`, p.visible ? '1' : '0');
+      const vis = p.visible ? '1' : '0';
+      if (el.dataset.visible !== vis) el.dataset.visible = vis;
+      screenPos.set(city.id, { x: p.x * cw, y: p.y * ch, visible: p.visible });
     }
+    layoutAnchors(now, forceLayout);
+  };
+
+  const setHovered = (id: string | null): void => {
+    if (id === hovered) return;
+    hovered = id;
+    for (const [cityId, el] of anchors) {
+      const want = cityId === id ? '1' : '0';
+      if (el.dataset.hover !== want) el.dataset.hover = want;
+    }
+  };
+
+  /** 屏幕坐标 → 最近的城市 id。坐标系是视口（clientX/Y），与鼠标事件一致 */
+  const cityAt = (clientX: number, clientY: number): string | null => {
+    const rect = host.getBoundingClientRect();
+    let best: string | null = null;
+    let bestDist = HOST_HIT_RADIUS * HOST_HIT_RADIUS;
+    for (const city of cities) {
+      const pos = screenPos.get(city.id);
+      if (!pos || !pos.visible) continue;
+      const dx = rect.left + pos.x - clientX;
+      const dy = rect.top + pos.y - clientY;
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = city.id;
+      }
+    }
+    return best;
   };
 
   const draw = (): void => {
@@ -654,7 +755,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
     gl.useProgram(program);
     draw();
-    syncAnchors();
+    syncAnchors(now);
 
     raf = requestAnimationFrame(frame);
   };
@@ -703,7 +804,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     // 立刻重绘一帧，拖动时不等 rAF（低帧率设备上手感差别很大）
     if (!running) {
       draw();
-      syncAnchors();
+      syncAnchors(performance.now());
     }
   };
 
@@ -721,13 +822,33 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
 
-  const onHostClick = (event: Event): void => {
-    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-globe-slot]');
-    if (!target) return;
-    const slot = Number(target.dataset.globeSlot);
-    if (Number.isInteger(slot)) options.onPick?.(slot);
+  /*
+   * 悬停 / 键盘聚焦委托。点击不在这里处理——「点了城市点该干什么」是页面层的
+   * 产品决策（切换时钟？打开城市页？），渲染器不该知道。
+   */
+  const cityFromEvent = (event: Event): string | null =>
+    (event.target as Element | null)?.closest?.('[data-globe-city]')?.getAttribute('data-globe-city') ?? null;
+
+  /*
+   * 悬停按「离指针最近的可见城市」判定，不看事件目标——与点击同一套规则。
+   * 鼠标停在巴黎的点上时，盖在最上层的很可能是伦敦的按钮（两点只差几像素），
+   * 按事件目标判定会展开伦敦的标签，用户指哪打哪的感觉就没了。
+   */
+  const onHostPointerMove = (event: PointerEvent): void => {
+    if (dragging) return;
+    setHovered(cityAt(event.clientX, event.clientY));
   };
-  host.addEventListener('click', onHostClick);
+  const onHostPointerLeave = (): void => setHovered(null);
+  const onFocusIn = (event: FocusEvent): void => {
+    const id = cityFromEvent(event);
+    if (id !== null) setHovered(id);
+  };
+  const onFocusOut = (): void => setHovered(null);
+
+  host.addEventListener('pointermove', onHostPointerMove);
+  host.addEventListener('pointerleave', onHostPointerLeave);
+  host.addEventListener('focusin', onFocusIn);
+  host.addEventListener('focusout', onFocusOut);
 
   /* 可见性：滚出视口 / 切到后台就停渲染 */
 
@@ -754,7 +875,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     if (cw !== prevW || ch !== prevH) {
       syncCanvasSize();
       draw();
-      syncAnchors();
+      syncAnchors(performance.now(), true);
     }
   });
   ro.observe(host);
@@ -777,7 +898,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     updateSun(performance.now());
     // 首帧同步画一次，保证 ready resolve 时像素已经在 canvas 上
     draw();
-    syncAnchors();
+    syncAnchors(performance.now(), true);
     start();
   })();
 
@@ -787,25 +908,25 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   return {
     ready,
     setCities(next) {
-      cities = next;
-      const kept = new Set(next.filter((c): c is GlobeCity => c !== null).map((c) => c.id));
+      cities = next.slice(0, MAX_CITY_POINTS);
+      const kept = new Set(next.map((c) => c.id));
       for (const id of [...anchors.keys()]) {
         if (!kept.has(id)) dropAnchor(id);
       }
-      for (const c of next) {
-        if (c) ensureAnchor(c.id);
-      }
-      uploadCities();
+      for (const c of next) ensureAnchor(c.id);
+      // 这里不强制做标签布局：此刻页面层还没往锚点里放标签，量到的尺寸全是 0，
+      // 强制布局只是白读 16 次 offsetWidth。页面层放完标签会调 invalidateLabelSizes()
       if (running) {
         draw();
-        syncAnchors();
+        syncAnchors(performance.now());
       }
       // 换城市是明确的意图，镜头必须跟过去（缓动，不瞬移）。
-      // 这里不顺带把 mode 设回 'follow'：用户刚拖过球就换城市的话，
-      // 视角该听用户的还是听新城市的？答案是后者——他要看的是新城市。
-      const present = next.filter((c): c is GlobeCity => c !== null);
-      if (present.length > 0) {
-        targetSpin = circularMeanLng(present.map((c) => c.lng));
+      // 这里只看已选城市（tier ≥ 1）：16 个推荐城市的环形中点没有意义，
+      // 而且用户在地球另一侧点了一个城市后，想看的就是那一个。
+      const selected = next.filter((c) => c.tier !== 0);
+      const focusOn = selected.length > 0 ? selected : next;
+      if (focusOn.length > 0) {
+        targetSpin = circularMeanLng(focusOn.map((c) => c.lng));
       }
     },
     focus(list) {
@@ -816,11 +937,17 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     anchor(id) {
       return anchors.get(id) ?? null;
     },
+    invalidateLabelSizes() {
+      sizesDirty = true;
+      if (running) syncAnchors(performance.now(), true);
+    },
+    cityAt,
     setSpinMode(next) {
       mode = next;
       if (next === 'follow') {
-        const present = cities.filter((c): c is GlobeCity => c !== null);
-        if (present.length > 0) targetSpin = circularMeanLng(present.map((c) => c.lng));
+        const selected = cities.filter((c) => c.tier !== 0);
+        const focusOn = selected.length > 0 ? selected : cities;
+        if (focusOn.length > 0) targetSpin = circularMeanLng(focusOn.map((c) => c.lng));
       } else {
         targetSpin = null;
       }
@@ -840,7 +967,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
-      host.removeEventListener('click', onHostClick);
+      host.removeEventListener('pointermove', onHostPointerMove);
+      host.removeEventListener('pointerleave', onHostPointerLeave);
+      host.removeEventListener('focusin', onFocusIn);
+      host.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('visibilitychange', onVisibility);
       for (const id of [...anchors.keys()]) dropAnchor(id);
       gl.deleteBuffer(quad);

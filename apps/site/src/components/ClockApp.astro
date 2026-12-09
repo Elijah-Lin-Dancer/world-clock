@@ -222,6 +222,7 @@ const workEnd = 18;
     nowInstant,
     resolveLocal,
     searchCities,
+    listCities,
     zonedAt,
     type CityMeta,
     type Instant,
@@ -331,10 +332,23 @@ const workEnd = 18;
         card.querySelector<HTMLElement>('[data-role="offset"]')!.textContent =
           offsetLabel(at.utcOffsetMinutes);
 
-        // 地球标签与卡片同源：同一秒、同一时区数据，不允许两处显示不同时间
-        const pin = root.querySelector<HTMLElement>(`[data-globe-time="${index}"]`);
-        if (pin) pin.textContent = hhmm(at.local);
       });
+
+      // 地球标签与卡片同源：同一秒、同一时区数据，不允许两处显示不同时间。
+      // M5-1 的判据是「悬停显示的当地时间与首页时钟误差 0 分钟」——
+      // 两处都从 zonedAt(zone, now) 来，就不存在对不上的可能。
+      for (const el of globeTimeEls) {
+        const zone = el.dataset.globeZone;
+        if (!zone) continue;
+        const text = hhmm(zonedAt(zone, now).local);
+        if (el.textContent === text) continue;
+        el.textContent = text;
+        const btn = el.closest<HTMLElement>('[data-globe-city]');
+        if (btn) {
+          const name = btn.querySelector<HTMLElement>('.n')?.textContent ?? '';
+          btn.setAttribute('aria-label', `${name} · ${text}`);
+        }
+      }
     }
 
     /* ── 渲染：重叠时段 ─────────────────────────────────── */
@@ -457,6 +471,12 @@ const workEnd = 18;
     /* ── 城市选择器 ─────────────────────────────────────── */
 
     let pickSlot: number | null = null;
+    /**
+     * 地球上点一个普通城市时，它替换哪一侧的时钟？
+     * 取「用户最近一次操作过的那一侧」——刚换过右边的城市，接着在地球上点别的，
+     * 多半还是想换右边。初始为右侧：默认是北京 × 伦敦，多数人先动的是第二座。
+     */
+    let lastTouchedSlot = 1;
     let activeIndex = 0;
     let results: readonly CityMeta[] = [];
 
@@ -519,6 +539,7 @@ const workEnd = 18;
 
     function openPicker(index: number): void {
       pickSlot = index;
+      lastTouchedSlot = index;
       overlay.hidden = false;
       searchInput.value = '';
       renderResults('');
@@ -560,6 +581,32 @@ const workEnd = 18;
 
     root.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
+
+      // 地球上的城市点：已选城市 → 打开该槽的更换器；普通城市 → 直接切换时钟。
+      // 这是 M5-1「点击城市点」的落点：一次点击就把这座城市放到时钟里。
+      const globeCity = target.closest<HTMLElement>('[data-globe-city]');
+      if (globeCity) {
+        // 点在展开的标签盒子上 → 就是这个标签的城市；
+        // 点在点上的小命中区 → 归给离坐标最近的那个城市（见 globe.cityAt）
+        const onBox = target.closest('.globe-label .box') !== null;
+        const id =
+          (onBox ? (globeCity.dataset.globeCity ?? null) : (globe?.cityAt(event.clientX, event.clientY) ?? null)) ??
+          globeCity.dataset.globeCity ??
+          '';
+        const slot = globeSlots.get(id);
+        if (slot !== undefined) {
+          openPicker(slot);
+          return;
+        }
+        const zone = globeZones.get(id);
+        if (zone !== undefined && !zones.includes(zone)) {
+          zones[lastTouchedSlot] = zone;
+          closePicker();
+          render();
+          syncGlobe();
+        }
+        return;
+      }
 
       const pickTrigger = target.closest<HTMLElement>('[data-pick]');
       if (pickTrigger) {
@@ -641,67 +688,186 @@ const workEnd = 18;
     type GlobeCity = import('../lib/globe').GlobeCity;
     type GlobeHandle = import('../lib/globe').GlobeHandle;
 
-    const SLOT_COLORS: readonly (readonly [number, number, number])[] = [
-      [0.18, 0.9, 0.77],
-      [1, 0.72, 0.3],
-    ];
-
-    /** CSS Anchor 的 anchor-name 只认小写字母数字与连字符 */
-    const zoneSlug = (zone: string): string => zone.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    /**
+     * 城市点的稳定 id。时区名里的 `/` `+` `-` 都要区分开：
+     * `Etc/GMT+8` 与 `Etc/GMT-8` 是两个不同的时区，直接删掉符号会撞 id。
+     */
+    const zoneSlug = (zone: string): string =>
+      zone
+        .toLowerCase()
+        .replace(/\//g, '__')
+        .replace(/\+/g, 'p')
+        .replace(/-/g, 'm')
+        .replace(/[^a-z0-9_]/g, '');
 
     let globe: GlobeHandle | null = null;
+    /** id → 时区。点击普通城市点时靠它把城市写回时钟槽 */
+    const globeZones = new Map<string, string>();
+    /** id → 已选槽位号；普通城市没有条目 */
+    const globeSlots = new Map<string, number>();
 
-    function globeCities(): readonly (GlobeCity | null)[] {
-      return zones.map((zone, index) => {
+    /** 地球上所有「当地时间」文本节点，每秒与卡片同源刷新 */
+    let globeTimeEls: HTMLElement[] = [];
+
+    /** 除已选两城外，地球上再放多少个推荐城市点（M5-1 判据是总数 ≥12） */
+    const GLOBE_EXTRA_CITIES = 14;
+
+    function globeList(): GlobeCity[] {
+      const list: GlobeCity[] = [];
+      const seen = new Set<string>();
+      zones.forEach((zone, index) => {
         const meta = cityByZone(zone, { locale: lang });
-        if (!meta) return null;
-        return {
+        if (!meta) return;
+        seen.add(zone);
+        list.push({
           id: zoneSlug(zone),
           zone,
           city: meta.city,
           lat: meta.lat,
           lng: meta.lng,
-          color: SLOT_COLORS[index] ?? SLOT_COLORS[0]!,
-        };
+          tier: index === 0 ? 1 : 2,
+          priority: 1000 - index,
+          mandatory: true,
+        });
       });
+      for (const meta of listCities({ locale: lang })) {
+        if (list.length >= zones.length + GLOBE_EXTRA_CITIES) break;
+        if (!meta.featured || seen.has(meta.zone)) continue;
+        seen.add(meta.zone);
+        list.push({
+          id: zoneSlug(meta.zone),
+          zone: meta.zone,
+          city: meta.city,
+          lat: meta.lat,
+          lng: meta.lng,
+          tier: 0,
+          priority: list.length,
+          mandatory: false,
+        });
+      }
+      return list;
     }
 
     /**
-     * 把城市标签塞进地球模块维护的锚点元素里。
+     * 往地球模块维护的锚点里放「城市按钮」。
      *
      * 锚点是个 1×1 的绝对定位 div，`lib/globe.ts` 每帧更新它的 `transform`，
-     * 并设置 `--globe-vis-<id>` 控制显隐（城市转到球背面时淡出）。
-     * 标签作为子元素自动跟随，不需要 CSS `anchor()`——后者跨包含块会静默失效。
+     * 做完标签避让后写入 `data-place` / `data-shown` / `data-visible`。
+     *
+     * 按 id 差量更新而不是整个 innerHTML 重写：用户点了一个城市点之后，
+     * 它从「普通点」变成「已选点」，同一个按钮要留在原地——否则焦点会丢，
+     * 键盘用户按一下 Enter 就找不到自己刚才在哪了。
      */
-    function renderGlobeLabels(list: readonly (GlobeCity | null)[], attempt = 0): void {
+    /** 把一个城市的标签按钮补齐或更新（已存在就只改属性，焦点与悬停状态得以保留） */
+    function updateGlobeLabel(holder: HTMLElement, city: GlobeCity): void {
+      let btn = holder.querySelector<HTMLButtonElement>(':scope > .globe-label');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'globe-label';
+        btn.dataset.globeCity = city.id;
+        btn.innerHTML =
+          '<span class="box" data-globe-box aria-hidden="true"><span class="t" data-globe-time></span><span class="n"></span></span>';
+        holder.replaceChildren(btn);
+      }
+      btn.dataset.tier = String(city.tier);
+      // 已选城市带槽位号：点它 = 打开该槽的更换器。普通城市点没有这个属性
+      if (city.tier === 0) delete btn.dataset.globeSlot;
+      else btn.dataset.globeSlot = String(city.tier - 1);
+      btn.querySelector<HTMLElement>('.n')!.textContent = city.city;
+      const time = btn.querySelector<HTMLElement>('[data-globe-time]')!;
+      time.dataset.globeZone = city.zone;
+      globeZones.set(city.id, city.zone);
+      if (city.tier === 0) globeSlots.delete(city.id);
+      else globeSlots.set(city.id, city.tier - 1);
+    }
+
+    /**
+     * 新建标签每批的数量。
+     *
+     * 16 个标签一次性创建，在 4× CPU 节流下是一个 60ms 的长任务，全部计入 TBT。
+     * 拆成每帧 ≤4 个，单个任务就落在 50ms 以下——页面在这一刻本来就在等地球的
+     * 第一帧，分几帧完成肉眼看不出来。
+     *
+     * 中间批次**不**强制量尺寸：量一次要同步布局（约 14ms），每批都量反而多出
+     * 一个长任务（实测每批 6 个 + 量尺寸 = 62ms）。只在最后一批之后量一次。
+     */
+    const LABEL_BATCH = 4;
+
+    function createLabelsInBatches(queue: readonly GlobeCity[], from: number): void {
+      if (!globe) return;
+      const to = Math.min(from + LABEL_BATCH, queue.length);
+      for (let i = from; i < to; i += 1) {
+        const city = queue[i]!;
+        const holder = globe.anchor(city.id);
+        if (holder) updateGlobeLabel(holder, city);
+        else globeZones.delete(city.id);
+      }
+      if (to < queue.length) {
+        requestAnimationFrame(() => createLabelsInBatches(queue, to));
+        return;
+      }
+      // 全部创建完。刷新时间与量尺寸放到下一帧：和最后一批标签创建挤在一起，
+      // 会多出一个 58ms 的长任务（4× CPU 节流实测）
+      requestAnimationFrame(() => {
+        refreshGlobeTimeEls();
+        render();
+        // 时间文本填进去之后标签才变宽，量一次，球缘城市的标签才不会出界
+        globe?.invalidateLabelSizes();
+      });
+    }
+
+    /** 重新收集所有「当地时间」文本节点（标签增删之后调用） */
+    function refreshGlobeTimeEls(): void {
+      globeTimeEls = [...root.querySelectorAll<HTMLElement>('[data-globe-time]')];
+    }
+
+    /**
+     * 往地球模块维护的锚点里放「城市按钮」。
+     *
+     * 锚点是个 1×1 的绝对定位 div，`lib/globe.ts` 每帧更新它的 `transform`，
+     * 做完标签避让后写入 `data-place` / `data-shown` / `data-visible`。
+     *
+     * 按 id 差量更新而不是整个 innerHTML 重写：用户点了一个城市点之后，
+     * 它从「普通点」变成「已选点」，同一个按钮要留在原地——否则焦点会丢，
+     * 键盘用户按一下 Enter 就找不到自己刚才在哪了。
+     */
+    function renderGlobeLabels(list: readonly GlobeCity[], attempt = 0): void {
       if (!globe) return;
 
+      const pending: GlobeCity[] = [];
       let missing = 0;
-      list.forEach((city, index) => {
-        if (!city) return;
-        const holder = globe?.anchor(city.id) ?? null;
+      for (const city of list) {
+        const holder = globe.anchor(city.id);
         if (!holder) {
           missing += 1;
-          return;
+          continue;
         }
-        const local = hhmm(zonedAt(city.zone, nowInstant()).local);
-        holder.innerHTML = `<button class="globe-label" type="button" data-globe-slot="${index}"
-          aria-label="${escapeHtml(city.city)} · ${escapeHtml(tr('city.pick'))}"
-          style="opacity:var(--globe-vis-${city.id},0)">
-          <span class="t" data-globe-time="${index}">${local}</span>
-          <span>${escapeHtml(city.city)}</span>
-        </button>`;
-      });
+        if (holder.querySelector(':scope > .globe-label')) updateGlobeLabel(holder, city);
+        else pending.push(city);
+      }
 
       if (missing > 0 && attempt < 3) {
+        // 锚点要等渲染器首帧才存在，找不到就下一帧重试，最多 3 次
         requestAnimationFrame(() => renderGlobeLabels(list, attempt + 1));
+        return;
       }
+
+      if (pending.length === 0) {
+        refreshGlobeTimeEls();
+        return;
+      }
+      // list 的前两项是已选城市，所以第一批一定包含它们
+      createLabelsInBatches(pending, 0);
     }
 
     function syncGlobe(): void {
-      const list = globeCities();
-      globe?.setCities(list);
+      const list = globeList();
+      if (!globe) return;
+      globe.setCities(list);
       renderGlobeLabels(list);
+      // 不等下一秒：新城市的当地时间要立刻出现在标签里
+      render();
     }
 
     function initGlobe(): void {
@@ -741,7 +907,6 @@ const workEnd = 18;
         .then((mod) => {
           const handle = mod.mountGlobe(canvas, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-            onPick: (slot) => openPicker(slot),
             sunOverride,
           });
           globe = handle;
