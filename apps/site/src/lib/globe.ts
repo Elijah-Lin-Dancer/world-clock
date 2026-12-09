@@ -31,6 +31,7 @@
 
 import { subsolarPoint, subsolarVector, type SubsolarPoint } from '@world-clock/tz-core';
 import { layoutLabels, type LabelItem, type LabelPlace } from './globe-labels';
+import { focusSpinLng } from './geo';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -445,17 +446,6 @@ function project(
     // 留 0.06 的余量：标签有宽度，法线刚过地平线时整块露出来会像贴边浮着
     visible: facing > 0.06,
   };
-}
-
-/** 经度的环形平均，处理跨日界线（北京 116° 与洛杉矶 −118° 的短弧在太平洋上） */
-function circularMeanLng(lngs: readonly number[]): number {
-  let x = 0;
-  let y = 0;
-  for (const lng of lngs) {
-    x += Math.cos(lng * DEG);
-    y += Math.sin(lng * DEG);
-  }
-  return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
 /** 最短角差，结果落在 (−180, 180] */
@@ -926,13 +916,13 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       const selected = next.filter((c) => c.tier !== 0);
       const focusOn = selected.length > 0 ? selected : next;
       if (focusOn.length > 0) {
-        targetSpin = circularMeanLng(focusOn.map((c) => c.lng));
+        targetSpin = focusSpinLng(focusOn);
       }
     },
     focus(list) {
       if (list.length === 0) return;
       mode = 'follow';
-      targetSpin = circularMeanLng(list.map((c) => c.lng));
+      targetSpin = focusSpinLng(list);
     },
     anchor(id) {
       return anchors.get(id) ?? null;
@@ -947,7 +937,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       if (next === 'follow') {
         const selected = cities.filter((c) => c.tier !== 0);
         const focusOn = selected.length > 0 ? selected : cities;
-        if (focusOn.length > 0) targetSpin = circularMeanLng(focusOn.map((c) => c.lng));
+        if (focusOn.length > 0) targetSpin = focusSpinLng(focusOn);
       } else {
         targetSpin = null;
       }
