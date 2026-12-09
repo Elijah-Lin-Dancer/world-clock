@@ -12,7 +12,10 @@
     "build": "pnpm --filter @world-clock/site build",
     "preview": "pnpm --filter @world-clock/site preview",
     "test": "pnpm -r --no-bail test",
-    "check": "pnpm -r --no-bail check"
+    "check": "pnpm -r --no-bail check",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:seo": "node scripts/check-seo.mjs",
+    "check:dist": "node scripts/check-i18n.mjs && node scripts/check-seo.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

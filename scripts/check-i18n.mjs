@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+/**
+ * M6「双语完整」取证脚本 —— 扫 `dist/` 出三项判据的通过数与失败清单。
+ *
+ * 为什么必须是**构建产物**扫描而不是源码扫描：源码里出现中文字符串可能是注释、
+ * 可能是字典键，都不影响用户；只有进了 HTML、被浏览器渲染出来的才是「英文页里夹中文」。
+ * 所以这里读的是 `dist/**\/*.html`，剥掉 `<script>` 与标签后只看可见文本。
+ *
+ * 三项（对应 docs/ACCEPTANCE.md M6-a/b/c）：
+ *   a 英文页正文 CJK 字符数为 0（白名单 ≤10 项）
+ *   b 路由等价：`/x` ↔ `/en/x` 成对；`<html lang>` 正确；hreflang 双向 + x-default；
+ *     语言切换链接指向等价页（不是回首页）
+ *   c 内容覆盖：两语页面成对比例
+ *
+ * 用法：node scripts/check-i18n.mjs [--dist apps/site/dist] [--json]
+ * 退出码：0 全过；1 有失败项（可直接挂 CI）。
+ */
+import { readFile, readdir } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
+
+const args = process.argv.slice(2);
+const argOf = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+};
+const DIST = argOf('--dist', 'apps/site/dist');
+const AS_JSON = args.includes('--json');
+
+/**
+ * 白名单：英文页里**允许**出现的中文。
+ *
+ * 判据只允许 ≤10 项，且必须在验收记录里列出。这里只有一项：语言切换按钮上的
+ * 「中文」——它是给中文用户指路的，翻成 "Chinese" 反而让目标读者少认一半。
+ * 每加一项都要问：这是专有名词，还是在给漏翻打补丁？
+ */
+const CJK_ALLOW = new Set(['中文']);
+
+const CJK = /[\u4e00-\u9fff]+/g;
+
+/** 递归找所有 html，返回相对 dist 的 POSIX 路径（`en/city/tokyo/index.html`）。 */
+async function walkHtml(dir) {
+  const out = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...(await walkHtml(full)));
+    else if (entry.name === 'index.html') out.push(relative(DIST, full).split(sep).join('/'));
+  }
+  return out.sort();
+}
+
+/** 页面 URL 路径：`en/city/tokyo/index.html` → `/en/city/tokyo/`。 */
+const urlOf = (file) => '/' + file.replace(/index\.html$/, '');
+
+/** 剥掉 script/style 与标签，留可见文本。 */
+function visibleText(html) {
+  const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? '';
+  return body
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<template[\s\S]*?<\/template>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+}
+
+const attr = (html, re) => html.match(re)?.[1]?.trim() ?? null;
+const decode = (s) =>
+  s
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+
+const failures = { a: [], b: [], c: [] };
+const files = await walkHtml(DIST);
+const pages = new Map(); // urlPath -> {file, html}
+
+for (const file of files) {
+  const html = await readFile(join(DIST, file), 'utf8');
+  pages.set(urlOf(file), { file, html });
+}
+
+/* ── a：英文页 CJK 残留 ───────────────────────────── */
+let enPages = 0;
+for (const [url, { html }] of pages) {
+  if (!url.startsWith('/en/')) continue;
+  enPages++;
+  const text = visibleText(html);
+  for (const hit of text.match(CJK) ?? []) {
+    if (!CJK_ALLOW.has(hit)) failures.a.push({ url, text: hit });
+  }
+}
+
+/* ── b：路由等价 / html lang / hreflang / 语言切换 ── */
+const langOfUrl = (url) => (url.startsWith('/en/') ? 'en' : 'zh');
+const bareOf = (url) => url.replace(/^\/en(?=\/)/, '');
+const expectLang = { zh: 'zh-CN', en: 'en' };
+// noindex 页（如挑战页）同样要有双语，但允许它的链接不参与导航检查
+let pairs = 0;
+for (const [url, { html }] of pages) {
+  const lang = langOfUrl(url);
+  const bare = bareOf(url);
+  // 同一份内容的两个地址：hreflang 描述的是「哪种语言在哪个地址」，
+  // 与当前页是哪一种语言无关 —— 英文页上的 hreflang="en" 也指向它自己。
+  const zhPath = bare;
+  const enPath = bare === '/' ? '/en/' : `/en${bare}`;
+  const twin = lang === 'zh' ? enPath : zhPath;
+
+  if (pages.has(twin)) {
+    if (lang === 'zh') pairs++; // 只在 zh 侧计数，否则一对算两次
+  } else {
+    failures.b.push({ url, why: `缺等价页 ${twin}` });
+  }
+
+  const htmlLang = attr(html, /<html[^>]*\slang="([^"]+)"/i);
+  if (htmlLang !== expectLang[lang]) {
+    failures.b.push({ url, why: `<html lang> 是 ${htmlLang ?? '缺失'}，应为 ${expectLang[lang]}` });
+  }
+
+  // hreflang：本语言 + 另一语言 + x-default，且互相指向
+  const alts = [...html.matchAll(/<link[^>]+rel="alternate"[^>]*>/gi)].map((m) => ({
+    hreflang: attr(m[0], /hreflang="([^"]+)"/i),
+    href: attr(m[0], /href="([^"]+)"/i),
+  }));
+  const byLang = new Map(alts.map((a) => [a.hreflang, a.href]));
+  for (const need of ['zh-CN', 'en', 'x-default']) {
+    if (!byLang.has(need)) failures.b.push({ url, why: `缺 hreflang=${need}` });
+  }
+  for (const [hl, href] of byLang) {
+    const path = href ? new URL(href, 'https://x.invalid').pathname : null;
+    if (!path) {
+      failures.b.push({ url, why: `hreflang=${hl} 的 href 不是绝对地址` });
+      continue;
+    }
+    // zh-CN 与 x-default 都必须落在无前缀地址，en 落在 /en 地址
+    const want = hl === 'en' ? enPath : zhPath;
+    if (path !== want) failures.b.push({ url, why: `hreflang=${hl} 指向 ${path}，应为 ${want}` });
+  }
+
+  // 语言切换链接：带 hreflang 且不是当前语言的那个 <a>，必须落在等价页
+  const switchers = [...html.matchAll(/<a[^>]+hreflang="([^"]+)"[^>]*>/gi)]
+    .map((m) => ({ hl: m[1], href: attr(m[0], /href="([^"]+)"/) }))
+    .filter((a) => a.hl !== expectLang[lang]);
+  for (const s of switchers) {
+    if (!s.href) continue;
+    const path = new URL(s.href, 'https://x.invalid').pathname;
+    if (path !== twin) {
+      failures.b.push({ url, why: `语言切换指向 ${path}，应为 ${twin}` });
+    }
+  }
+}
+
+/* ── c：覆盖率 ─────────────────────────────────────── */
+const zhPages = pages.size - enPages;
+const coverage = zhPages === 0 ? 0 : pairs / zhPages;
+failures.c = coverage === 1 ? [] : [{ why: `成对 ${pairs} / 默认语言页 ${zhPages}` }];
+
+/* ── 报告 ─────────────────────────────────────────── */
+const ok = (n) => failures[n].length === 0;
+const report = {
+  pages: pages.size,
+  enPages,
+  cjkAllow: [...CJK_ALLOW],
+  a: { pass: ok('a'), failures: failures.a.slice(0, 40), count: failures.a.length },
+  b: { pass: ok('b'), failures: failures.b.slice(0, 40), count: failures.b.length },
+  c: { pass: ok('c'), pairs, coverage: Number(coverage.toFixed(4)), failures: failures.c },
+};
+
+if (AS_JSON) {
+  console.log(JSON.stringify(report, null, 2));
+} else {
+  console.log(`M6 双语完整 · 页面 ${report.pages}（英文 ${enPages}）· dist=${DIST}\n`);
+  const line = (id, title, pass, detail) =>
+    console.log(`${pass ? '✅' : '❌'} ${id} ${title}${detail ? `  ${detail}` : ''}`);
+  line('M6-a', '英文页无 CJK 残留', ok('a'),
+    failures.a.length ? `${failures.a.length} 处` : `白名单 ${CJK_ALLOW.size} 项`);
+  for (const f of report.a.failures) console.log(`     ${f.url}  「${f.text}」`);
+  line('M6-b', '路由等价 / hreflang / 语言切换', ok('b'),
+    failures.b.length ? `${failures.b.length} 处` : `${pairs} 对`);
+  for (const f of report.b.failures) console.log(`     ${f.url}  ${f.why}`);
+  line('M6-c', '内容覆盖', ok('c'), `${(coverage * 100).toFixed(1)}%（${pairs}/${zhPages}）`);
+  console.log();
+}
+
+process.exit(ok('a') && ok('b') && ok('c') ? 0 : 1);
