@@ -189,7 +189,9 @@ void main() {
      * 稍微推出去一点才像是在大气里散射。强度也压得很低——一强就成发光气泡。
      */
     float d = length(p) / Rs;
-    float halo = exp(-pow((d - 1.06) / 0.105, 2.0)) * side;
+    // 0.18 的基底：向阳侧才该亮，但完全不留给夜面的话球会直接融进背景，
+    // 用户看不出这是一颗球。这个值练过：0 太隐形，0.3 又变成发光气泡。
+    float halo = exp(-pow((d - 1.06) / 0.105, 2.0)) * (0.18 + 0.82 * side);
     gl_FragColor = vec4(vec3(0.12, 0.40, 0.50) * halo, halo * 0.30);
     return;
   }
@@ -247,7 +249,7 @@ void main() {
    */
   vec3 V = -rd;
   vec3 Hv = normalize(sun + V);
-  float spec = pow(max(dot(N, Hv), 0.0), 64.0) * (1.0 - land) * 0.9;
+  float spec = pow(max(dot(N, Hv), 0.0), 120.0) * (1.0 - land) * 0.75;
   col += vec3(0.42, 0.78, 0.86) * spec;
 
   // 晨昏线：一条沿大圆的发光带，宽度约 ±2.4°。这是 M5-3 的可视化本体
@@ -288,7 +290,7 @@ void main() {
   // 夜面边缘直接被提亮成 #1a2634，整颗球看起来像被打了光）。
   float rr = length(p) / Rs;
   float cover = 1.0 - smoothstep(1.0 - aa / Rs, 1.0, rr);
-  float haloEdge = exp(-pow((rr - 1.06) / 0.105, 2.0)) * side;
+  float haloEdge = exp(-pow((rr - 1.06) / 0.105, 2.0)) * (0.18 + 0.82 * side);
   vec3 outCol = mix(vec3(0.12, 0.40, 0.50) * haloEdge, col, cover);
   float outAlpha = mix(haloEdge * 0.30, 1.0, cover);
   gl_FragColor = vec4(outCol, outAlpha);
