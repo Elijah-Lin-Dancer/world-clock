@@ -31,6 +31,7 @@ import type {
 export * from './types';
 export { CITY_TZDB_VERSION, FEATURED_ZONE_ORDER } from './generated/cities';
 export { listCities, searchCities, cityByZone } from './cities';
+export { subsolarPoint, subsolarVector, type SubsolarPoint } from './solar';
 
 /**
  * tzdata 版本，写进验收记录使「环境不同」可追溯（ADR 0003 决策 3）。
