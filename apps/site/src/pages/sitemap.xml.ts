@@ -32,10 +32,13 @@ export const GET: APIRoute = () => {
     }
   };
 
+  // 路径一律带尾斜杠：Astro 输出的是 `/cities/index.html`，canonical 也是 `/cities/`。
+  // 少一个斜杠，Cloudflare 会 301 一次 —— 622 条全 301 等于把抓取预算白送掉，
+  // 而 Search Console 会把它报成「已提交的网址有重定向」。这一处最容易被忽略。
   pair('/', '/en/', '1.0', 'hourly');
-  pair('/cities', '/en/cities', '0.8', 'weekly');
+  pair('/cities/', '/en/cities/', '0.8', 'weekly');
   for (const { slug } of allCitySlugs()) {
-    pair(`/city/${slug}`, `/en/city/${slug}`, '0.6', 'daily');
+    pair(`/city/${slug}/`, `/en/city/${slug}/`, '0.6', 'daily');
   }
 
   const xml = [
