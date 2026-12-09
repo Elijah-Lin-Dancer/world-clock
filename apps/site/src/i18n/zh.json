@@ -81,7 +81,7 @@
   "citypage.indexTitle": "全部城市",
   "citypage.indexDesc": "{n} 个城市与地区的当前时间、时差与日出日落。",
   "citypage.chipNone": "无夏令时",
-  "citypage.chipDst": "夏令时 +1h",
+  "citypage.chipDst": "夏令时 +{h}h",
   "citypage.chipStd": "标准时间",
   "citypage.solarNoon": "太阳正午"
 }

@@ -81,7 +81,7 @@
   "citypage.indexTitle": "All cities",
   "citypage.indexDesc": "Current time, time difference and sunrise for {n} cities and regions.",
   "citypage.chipNone": "No DST",
-  "citypage.chipDst": "DST +1h",
+  "citypage.chipDst": "DST +{h}h",
   "citypage.chipStd": "Standard time",
   "citypage.solarNoon": "Solar noon"
 }

@@ -27,6 +27,8 @@ const { lang, model, altHref } = Astro.props;
 const m = messagesFor(lang);
 
 const base = lang === 'zh' ? '' : '/en';
+/** 中文用全角冒号，英文用半角加空格——两种语言的正字法不一样，不能共用一套标点 */
+const colon = lang === 'zh' ? '：' : ': ';
 const cityHref = (slug: string) => `${base}/city/${slug}`;
 
 const phase = daylightPhase(sunAltitude(model.lat, model.lng, model.now.instant));
@@ -48,6 +50,12 @@ const dstState = !model.transition
     : t(lang, 'citypage.dstOff');
 
 const dstDelta = model.transition ? model.transition.offsetAfter - model.transition.offsetBefore : 0;
+/**
+ * 夏令时的增量（小时，取绝对值）。
+ * 不能写死 1：豪勋爵岛是半小时。也不能直接用下次切换的有符号增量——
+ * 下次切换是「结束夏令时」时它是负的，会显示成「夏令时 +-0.5h」。
+ */
+const dstHours = Math.abs(dstDelta) / 60;
 const dstJump = model.transition
   ? tf(lang, dstDelta > 0 ? 'citypage.dstForward' : 'citypage.dstBackward', { h: Math.abs(dstDelta) / 60 })
   : '';
@@ -85,6 +93,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
   data-lang={lang}
   data-slug={model.slug}
   data-has-dst={model.transition ? '1' : '0'}
+  data-dst-hours={dstHours}
 >
   <header class="flex items-center justify-between">
     <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
@@ -107,7 +116,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         {tf(lang, 'citypage.h1', { city: model.city })}
       </h1>
       <p class="mt-2 text-sm text-ink-dim">
-        {model.city} · {model.cityEn} · {model.country}
+        {model.city}{model.city !== model.cityEn ? ` · ${model.cityEn}` : ''} · {model.country}
       </p>
     </section>
 
@@ -123,13 +132,17 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
           {!model.transition
             ? t(lang, 'citypage.chipNone')
             : model.isDST
-              ? t(lang, 'citypage.chipDst')
+              ? tf(lang, 'citypage.chipDst', { h: dstHours })
               : t(lang, 'citypage.chipStd')}
         </span>
       </div>
       <p class="mt-3 text-xs text-ink-faint">
-        {t(lang, 'citypage.zone')}：{model.zone}
-        {/^[A-Z]{2,5}$/.test(model.abbreviation) ? `（${model.abbreviation}）` : ''}
+        {t(lang, 'citypage.zone')}{colon}{model.zone}
+        {/^[A-Z]{2,5}$/.test(model.abbreviation)
+          ? lang === 'zh'
+            ? `（${model.abbreviation}）`
+            : ` (${model.abbreviation})`
+          : ''}
       </p>
     </section>
 
@@ -138,6 +151,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <section class="card p-5" aria-labelledby="diff-label">
         <div class="label" id="diff-label">{t(lang, 'citypage.diff')}</div>
         <p class="mt-2 text-lg font-medium" data-live="diff">—</p>
+        <p class="clock mt-3 text-2xl font-semibold" data-live="your-time">—</p>
         <p class="mt-1 text-xs text-ink-faint" data-live="your-zone">—</p>
       </section>
 
@@ -190,11 +204,11 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
             <div class="label" id="dst-label">{t(lang, 'citypage.dst')}</div>
             <p class="mt-2 text-sm" data-live="dst-state">{dstState}</p>
             <p class="mt-1.5 text-sm text-ink-dim">
-              <span class="text-ink-faint">{t(lang, 'citypage.dstNext')}：</span>
+              <span class="text-ink-faint">{t(lang, 'citypage.dstNext')}{colon}</span>
               {wallDateTimeShort(lang, model.transition.at, model.transition.offsetBefore)}
               <span aria-hidden="true"> → </span>
               {wallHM(lang, model.transition.at, model.transition.offsetAfter)}
-              <span class="text-ink-faint">（{dstJump}）</span>
+              <span class="text-ink-faint">{` · ${dstJump}`}</span>
             </p>
           </section>
         )
@@ -248,6 +262,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     const lng = Number(root.dataset.lng ?? '0');
     const lang = (root.dataset.lang ?? 'zh') as Lang;
     const hasDst = root.dataset.hasDst === '1';
+    const dstHours = Number(root.dataset.dstHours ?? '1');
 
     const q = <T extends HTMLElement>(name: string): T | null =>
       root.querySelector<T>(`[data-live="${name}"]`);
@@ -258,6 +273,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     const dstChip = q('dst-chip');
     const dstState = q('dst-state');
     const diffEl = q('diff');
+    const yourTimeEl = q('your-time');
     const yourZoneEl = q('your-zone');
     const phaseEl = q('phase');
     const sunriseEl = q('sunrise');
@@ -306,7 +322,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         dstChip.textContent = !hasDst
           ? msg('citypage.chipNone')
           : local.isDST
-            ? msg('citypage.chipDst')
+            ? msg('citypage.chipDst', { h: dstHours })
             : msg('citypage.chipStd');
       }
       if (dstState) {
@@ -332,7 +348,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
               ? msg('citypage.diffAhead', { h: amount })
               : msg('citypage.diffBehind', { h: amount });
           }
-          yourZoneEl.textContent = `${visitorZone} · ${timeHM(lang, visitorZone, now)}`;
+          if (yourTimeEl) yourTimeEl.textContent = timeHMS(lang, visitorZone, now);
+          yourZoneEl.textContent = visitorZone;
         }
       }
 
