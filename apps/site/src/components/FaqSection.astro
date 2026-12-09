@@ -1,0 +1,65 @@
+---
+/**
+ * 首页的常见问题。
+ *
+ * 为什么工具站也要有这一块：
+ * 1. 首页原本除了工具没有一句正文，搜索引擎只能靠 title/description 猜它是干什么的；
+ * 2. 这五条问题恰好是用户真实会搜的说法（「夏令时那天会不会算错」「怎么发给同事」），
+ *    比堆关键词有用；
+ * 3. 它们同时喂给 `FAQPage` 结构化数据 —— 但顺序反过来不行：**页面没有的内容不许写进结构化数据**。
+ *
+ * 用 `<details>` 而不是手写折叠：无 JS 可展开、键盘可用、屏幕阅读器认得，
+ * 且折叠状态下文本仍在 DOM 里，爬虫读得到。
+ */
+import { t, type Lang } from '../i18n/ui';
+import { faqItems } from '../lib/seo';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const items = faqItems(lang);
+---
+<section class="mt-10 lg:col-span-2" aria-labelledby="faq-title">
+  <h2 id="faq-title" class="text-sm font-semibold">{t(lang, 'faq.title')}</h2>
+  {/* items-start：让每张卡片按自身内容高度排，否则一行里两条会被拉成等高，
+      展开一条会让旁边那条空出一大片（看着像缺内容） */}
+  <div class="mt-3 grid items-start gap-2 sm:grid-cols-2">
+    {
+      items.map((item, i) => (
+        <details class="faq card px-4 py-3" open={i === 0}>
+          <summary class="cursor-pointer text-sm font-medium">{item.q}</summary>
+          <p class="mt-2 text-[0.8125rem] leading-relaxed text-ink-dim">{item.a}</p>
+        </details>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  /* 自定义箭头：Safari 的默认三角在深色底上几乎看不见 */
+  .faq summary {
+    list-style: none;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq summary::before {
+    content: '+';
+    color: var(--color-mint);
+    font-weight: 600;
+    line-height: 1;
+    flex: none;
+  }
+  .faq[open] summary::before {
+    content: '−';
+  }
+  .faq summary:focus-visible {
+    outline: 2px solid var(--color-mint);
+    outline-offset: 4px;
+  }
+</style>

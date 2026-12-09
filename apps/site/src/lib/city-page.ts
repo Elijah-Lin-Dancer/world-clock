@@ -20,6 +20,7 @@ import {
   type LocalTime,
   type SunDayKind,
 } from '@world-clock/tz-core';
+import { t, tf } from '../i18n/ui';
 
 type Lang = 'zh' | 'en';
 
@@ -55,6 +56,8 @@ export interface CityPageModel {
   readonly city: string;
   readonly cityEn: string;
   readonly country: string;
+  /** ISO 3166-1 alpha-2，给结构化数据用（`addressCountry` 只认代码，不认译名） */
+  readonly countryCode: string;
   readonly lat: number;
   readonly lng: number;
   readonly now: LocalTime;
@@ -64,12 +67,40 @@ export interface CityPageModel {
   readonly transition: DstShift | null;
   readonly sun: CitySun;
   readonly neighbours: readonly CityNeighbour[];
+  /**
+   * 同名时用来区分的国家名，不重名时为 null。
+   *
+   * 为什么需要：309 座城市里有 5 组重名（牙买加/圣文森特/诺福克岛都有「金斯敦」），
+   * 页面标题与 h1 若只写城市名，中英各有 2–3 条完全相同的 title —— 既是 SEO 事故，
+   * 也是用户事故（搜索结果里三条一模一样的链接，点哪个？）。
+   */
+  readonly disambiguator: string | null;
 }
 
 export function cityPageModel(slug: string, lang: Lang): CityPageModel | null {
   const zone = zoneBySlug(slug);
   if (!zone) return null;
   return buildModel(zone, lang);
+}
+
+/**
+ * 城市页的 h1（也是 title 的主干）。
+ *
+ * 抽出来的理由不是复用，是**一致性**：h1 与 title 各写一遍的话，某天只改了一处，
+ * 页面就会出现「标题说牙买加、正文说圣文森特」这种自相矛盾。
+ */
+export function cityPageHeading(
+  model: Pick<CityPageModel, 'city' | 'disambiguator'>,
+  lang: Lang,
+): string {
+  return model.disambiguator
+    ? tf(lang, 'citypage.h1Dup', { city: model.city, country: model.disambiguator })
+    : tf(lang, 'citypage.h1', { city: model.city });
+}
+
+/** 城市页的 `<title>`：`{h1} — {站点名}`。 */
+export function cityPageTitle(model: Pick<CityPageModel, 'city' | 'disambiguator'>, lang: Lang): string {
+  return `${cityPageHeading(model, lang)} — ${t(lang, 'site.title')}`;
 }
 
 /**
@@ -86,6 +117,28 @@ function offsetsAtBuild(): Map<string, number> {
     );
   }
   return offsetCache;
+}
+
+/**
+ * 同一语言下重名的城市（按城市名分组，只留 >1 个的）。
+ *
+ * 一次构建内算一次：309 个页面各扫一遍城市表就是 9 万次比较，
+ * 而这答案整站只有一个。
+ *
+ * 导出是为了测试：`city-page.test.ts` 用它断言「所有标题唯一」，
+ * 将来往城市表里加一座同名城市，测试会先红，而不是等人从搜索结果里发现。
+ */
+let collisionCache: Map<Lang, Set<string>> | null = null;
+export function cityNameCollisions(lang: Lang): ReadonlySet<string> {
+  collisionCache ??= new Map();
+  const hit = collisionCache.get(lang);
+  if (hit) return hit;
+
+  const seen = new Map<string, number>();
+  for (const c of listCities({ locale: lang })) seen.set(c.city, (seen.get(c.city) ?? 0) + 1);
+  const set = new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
+  collisionCache.set(lang, set);
+  return set;
 }
 
 function buildModel(zone: string, lang: Lang): CityPageModel | null {
@@ -133,12 +186,14 @@ function buildModel(zone: string, lang: Lang): CityPageModel | null {
     city: meta.city,
     cityEn: meta.cityEn,
     country: meta.country,
+    countryCode: meta.countryCode,
     lat: meta.lat,
     lng: meta.lng,
     now,
     offsetMinutes: now.utcOffsetMinutes,
     isDST: now.isDST,
     abbreviation: now.abbreviation,
+    disambiguator: cityNameCollisions(lang).has(meta.city) ? meta.country : null,
     transition: shift
       ? { at: shift.at, offsetBefore: shift.offsetBefore, offsetAfter: shift.offsetAfter }
       : null,

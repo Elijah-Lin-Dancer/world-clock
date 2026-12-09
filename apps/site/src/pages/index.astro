@@ -1,15 +1,15 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ClockApp from '../components/ClockApp.astro';
+import { toolGraph } from '../lib/seo';
 import { t, altPath } from '../i18n/ui';
 
 const lang = 'zh' as const;
 const altHref = altPath('en', Astro.url.pathname);
+const title = `${t(lang, 'site.title')} — ${t(lang, 'hero.title')}`;
+const description = t(lang, 'site.description');
+const ld = toolGraph({ lang, url: Astro.url.pathname, title, description });
 ---
-<BaseLayout
-  lang={lang}
-  title={`${t(lang, 'site.title')} — ${t(lang, 'hero.title')}`}
-  description={t(lang, 'site.description')}
->
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
   <ClockApp lang={lang} altHref={altHref} />
 </BaseLayout>

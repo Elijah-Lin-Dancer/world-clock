@@ -1,0 +1,227 @@
+/**
+ * 结构化数据（JSON-LD）与分享卡的**唯一出口**。
+ *
+ * 为什么集中在 lib 而不是写进各页模板：`@id` 必须全站唯一且能互相引用
+ * （WebPage.isPartOf → WebSite，WebPage.about → City），一旦各页各写一套，
+ * 迟早出现两个 `#website` 或悬空引用。而 Google 对悬空引用的处理是**整段忽略**，
+ * 不会告诉你哪里错了 —— 这种错只能靠「只有一个地方能生成它」来避免。
+ *
+ * 三条自我约束：
+ * 1. **只写页面上真实存在的信息**。不给 City 编造人口、不给 WebApplication 编评分——
+ *    结构化数据造假被抓的代价是全站降权，而「多一个字段」并不会让排名更好。
+ * 2. **不写 `@context` 在节点里**，只有最外层图写一次。
+ * 3. **文本必须与页面可见文本一致**（FAQ 尤其如此）：参数从字典取，与组件同源。
+ */
+import { listCities } from '@world-clock/tz-core';
+import { SITE_URL } from '../config';
+import { htmlLang, t, tf, type Lang } from '../i18n/ui';
+import type { CityPageModel } from './city-page';
+
+export type LdNode = Record<string, unknown>;
+
+const abs = (path: string): string => new URL(path, SITE_URL).href;
+const ORIGIN = new URL(SITE_URL).origin;
+
+/** 全站唯一的 WebSite 标识，所有页面都指向它。 */
+const WEBSITE_ID = `${ORIGIN}/#website`;
+
+/** 首页地址：默认语言无前缀（ADR 0002）。 */
+const homePath = (lang: Lang): string => (lang === 'zh' ? '/' : '/en/');
+
+function webSite(lang: Lang): LdNode {
+  return {
+    '@type': 'WebSite',
+    '@id': WEBSITE_ID,
+    url: abs(homePath(lang)),
+    name: t(lang, 'site.title'),
+    description: t(lang, 'site.description'),
+    inLanguage: htmlLang(lang),
+  };
+}
+
+interface PageArgs {
+  readonly lang: Lang;
+  readonly url: string;
+  readonly title: string;
+  readonly description: string;
+  /** 页面主体类型，默认 WebPage；首页用 WebApplication（它是个工具，不是一篇文章） */
+  readonly type?: 'WebPage' | 'WebApplication' | 'CollectionPage';
+  /** WebPage.about 指向的节点 @id */
+  readonly aboutId?: string;
+  /** 面包屑 @id */
+  readonly breadcrumbId?: string;
+  /** WebApplication 专用 */
+  readonly app?: { category: string; requirements: string };
+}
+
+function webPage(args: PageArgs): LdNode {
+  const { lang, url, title, description, type = 'WebPage' } = args;
+  const node: LdNode = {
+    '@type': type,
+    '@id': `${abs(url)}#page`,
+    url: abs(url),
+    name: title,
+    description,
+    isPartOf: { '@id': WEBSITE_ID },
+    inLanguage: htmlLang(lang),
+  };
+  if (args.aboutId) node.about = { '@id': args.aboutId };
+  if (args.breadcrumbId) node.breadcrumb = { '@id': args.breadcrumbId };
+  if (type === 'WebApplication' && args.app) {
+    node.applicationCategory = args.app.category;
+    node.operatingSystem = 'Any';
+    node.browserRequirements = args.app.requirements;
+    // 免费工具：价格是事实，不是营销。不写 aggregateRating —— 没有真实评分。
+    node.offers = { '@type': 'Offer', price: '0', priceCurrency: 'USD' };
+  }
+  return node;
+}
+
+/**
+ * 城市页的 City 节点。
+ *
+ * 用 `City`（Place 子类）而不是泛泛的 `Place`：它表达的正是「这是一个城市」，
+ * 且 Google 的实体消歧对 City 有明确处理。`addressCountry` 必须是 ISO 代码，
+ * 所以模型里保留 `countryCode`，展示用的 `country` 是本地化名字，两者不能混。
+ *
+ * `name` 取**当前语言**的名字：结构化数据的 name 要和页面上那行大字一致，
+ * 否则等于用两套说法描述同一个实体（Google 会把这种不一致当成低质量信号）。
+ * 另一种语言的名字退到 `alternateName`，不丢。
+ */
+export function cityNode(model: CityPageModel, lang: Lang): LdNode {
+  return {
+    '@type': 'City',
+    '@id': `${abs(`/city/${model.slug}/`)}#place`,
+    name: model.city,
+    alternateName: model.city === model.cityEn ? undefined : model.cityEn,
+    address: { '@type': 'PostalAddress', addressCountry: model.countryCode },
+    geo: { '@type': 'GeoCoordinates', latitude: model.lat, longitude: model.lng },
+    containedInPlace: { '@type': 'Country', name: model.country },
+  };
+}
+
+/** 面包屑：从首页到当前页，位置从 1 开始。 */
+export function breadcrumb(
+  url: string,
+  items: readonly { readonly name: string; readonly path: string }[],
+): LdNode {
+  return {
+    '@type': 'BreadcrumbList',
+    '@id': `${abs(url)}#breadcrumb`,
+    itemListElement: items.map((item, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: item.name,
+      item: abs(item.path),
+    })),
+  };
+}
+
+/**
+ * FAQPage。
+ *
+ * 硬规矩：每一条问答都必须在页面上**看得见**。Google 明确说只给「页面上没有的内容」
+ * 标 FAQ 属于垃圾结构化数据；所以这里的条目来自 `lib/faq.ts`，与 FAQ 组件同一份数据。
+ */
+export function faqPage(url: string, items: readonly { readonly q: string; readonly a: string }[]): LdNode {
+  return {
+    '@type': 'FAQPage',
+    '@id': `${abs(url)}#faq`,
+    mainEntity: items.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  };
+}
+
+/** 图：把节点装进 `@graph`，外层只写一次 `@context`。 */
+export function graph(nodes: readonly LdNode[]): string {
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': nodes });
+}
+
+/**
+ * 首页 / 工具页：WebSite + WebApplication + FAQPage。
+ *
+ * FAQ 节点跟着工具页走，是因为首页底部就渲染着 `FaqSection`（同一个 `faqItems()`）。
+ * 哪天 FAQ 挪到别的页，这个节点也要跟着挪 —— 结构化数据不能离开它的可见文本。
+ */
+export function toolGraph(args: { lang: Lang; url: string; title: string; description: string }): string {
+  return graph([
+    webSite(args.lang),
+    webPage({
+      ...args,
+      type: 'WebApplication',
+      app: {
+        category: 'UtilitiesApplication',
+        requirements: t(args.lang, 'footer.built'),
+      },
+    }),
+    faqPage(args.url, faqItems(args.lang)),
+  ]);
+}
+
+/** 只有文字、没有额外交互的页：WebSite + WebPage。 */
+export function plainGraph(args: { lang: Lang; url: string; title: string; description: string }): string {
+  return graph([webSite(args.lang), webPage({ ...args, type: 'WebPage' })]);
+}
+
+/** 城市页：WebSite + WebPage(about→City) + City + Breadcrumb。 */
+export function cityGraph(args: {
+  lang: Lang;
+  url: string;
+  title: string;
+  description: string;
+  model: CityPageModel;
+}): string {
+  const placeId = `${abs(args.url)}#place`;
+  const crumbId = `${abs(args.url)}#breadcrumb`;
+  return graph([
+    webSite(args.lang),
+    webPage({ ...args, type: 'WebPage', aboutId: placeId, breadcrumbId: crumbId }),
+    { ...cityNode(args.model, args.lang), '@id': placeId },
+    breadcrumb(args.url, [
+      { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
+      { name: t(args.lang, 'citypage.crumbCities'), path: args.lang === 'zh' ? '/cities/' : '/en/cities/' },
+      { name: args.model.city, path: args.url },
+    ]),
+  ]);
+}
+
+/** 索引页 / 其他内容页：WebSite + CollectionPage（+ 可选 Breadcrumb）。 */
+export function collectionGraph(args: {
+  lang: Lang;
+  url: string;
+  title: string;
+  description: string;
+  crumbs?: readonly { readonly name: string; readonly path: string }[];
+}): string {
+  const crumbId = args.crumbs?.length ? `${abs(args.url)}#breadcrumb` : undefined;
+  const nodes: LdNode[] = [
+    webSite(args.lang),
+    webPage({ ...args, type: 'CollectionPage', breadcrumbId: crumbId }),
+  ];
+  if (crumbId && args.crumbs) nodes.push(breadcrumb(args.url, args.crumbs));
+  return graph(nodes);
+}
+
+/** 双语同时声明的 og:locale。 */
+export function ogLocale(lang: Lang): { self: string; other: string } {
+  return lang === 'zh' ? { self: 'zh_CN', other: 'en_US' } : { self: 'en_US', other: 'zh_CN' };
+}
+
+/** FAQ 条目：文案来自字典，城市数从城市表取 —— 不写字面量 309。 */
+export function faqItems(lang: Lang): readonly { q: string; a: string }[] {
+  const n = listCities().length;
+  const pairs = [
+    ['faq.q1', 'faq.a1'],
+    ['faq.q2', 'faq.a2'],
+    ['faq.q3', 'faq.a3'],
+    ['faq.q4', 'faq.a4'],
+    ['faq.q5', 'faq.a5'],
+  ] as const;
+  return pairs.map(([q, a]) => ({
+    q: tf(lang, q, { n }),
+    a: tf(lang, a, { n }),
+  }));
+}

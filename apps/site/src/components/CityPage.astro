@@ -13,7 +13,7 @@
  *    309 个页面若是死胡同，对人和爬虫都是负担。
  */
 import { daylightPhase, sunAltitude } from '@world-clock/tz-core/time';
-import type { CityPageModel } from '../lib/city-page';
+import { cityPageHeading, type CityPageModel } from '../lib/city-page';
 import { dateLong, deltaLabel, offsetLabel, splitHours, timeHM, timeHMS, wallDateTimeShort, wallHM } from '../lib/time-format';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 
@@ -25,6 +25,8 @@ interface Props {
 
 const { lang, model, altHref } = Astro.props;
 const m = messagesFor(lang);
+/** 重名城市（5 组）的 h1 带国家，否则三条「金斯敦现在几点」谁也分不清 */
+const heading = cityPageHeading(model, lang);
 
 const base = lang === 'zh' ? '' : '/en';
 /** 中文用全角冒号，英文用半角加空格——两种语言的正字法不一样，不能共用一套标点 */
@@ -110,10 +112,20 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
   </header>
 
   <main class="flex-1">
-    <section class="mt-8 sm:mt-12">
+    {/* 面包屑：与 JSON-LD 的 BreadcrumbList 逐项对应（首页 / 全部城市 / 本城）。
+        页面上不画出来的面包屑，不要往结构化数据里写 —— 两边必须是同一件事。 */}
+    <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+      <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <a href={`${base}/cities`} class="transition-colors hover:text-mint">{t(lang, 'citypage.crumbCities')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <span aria-current="page">{model.city}</span>
+    </nav>
+
+    <section class="mt-5 sm:mt-8">
       <p class="label">{t(lang, 'citypage.kicker')}</p>
       <h1 class="mt-2.5 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-4xl">
-        {tf(lang, 'citypage.h1', { city: model.city })}
+        {heading}
       </h1>
       <p class="mt-2 text-sm text-ink-dim">
         {model.city}{model.city !== model.cityEn ? ` · ${model.cityEn}` : ''} · {model.country}

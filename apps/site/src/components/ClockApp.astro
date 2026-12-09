@@ -11,6 +11,7 @@
  */
 import { cityByZone, citySlugOf } from '@world-clock/tz-core';
 import GlobePanel from './GlobePanel.astro';
+import FaqSection from './FaqSection.astro';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -183,6 +184,8 @@ const workEnd = 18;
   <aside class="mt-9 lg:sticky lg:top-4 lg:mt-14">
     <GlobePanel lang={lang} />
   </aside>
+
+  <FaqSection lang={lang} />
   </main>
 
   <footer class="mt-auto pt-8 text-xs leading-relaxed text-ink-faint">

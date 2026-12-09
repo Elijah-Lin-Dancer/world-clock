@@ -104,5 +104,18 @@
   "play.noscript": "This page needs JavaScript: the questions are generated for your today.",
   "play.empty": "Could not generate questions. Try reloading.",
   "nav.play": "Challenge",
-  "play.backHome": "Back to the world clock"
+  "play.backHome": "Back to the world clock",
+  "citypage.h1Dup": "What time is it in {city}, {country}?",
+  "citypage.crumbCities": "All cities",
+  "faq.title": "Common questions",
+  "faq.q1": "How are these times calculated?",
+  "faq.a1": "From the IANA time zone database inside your browser — not a lookup table, not an estimate. Daylight-saving switches and historical zone changes come with it; the only thing that goes wrong is a device whose tzdata is years out of date.",
+  "faq.q2": "What counts as an overlapping working hour?",
+  "faq.a2": "Both cities' 9:00–18:00, intersected. When the two are on different calendar days (Beijing and Los Angeles, say), the answer says which day, so you don't add one yourself.",
+  "faq.q3": "Does it break on daylight-saving switch days?",
+  "faq.a3": "No. On a switch day one hour either doesn't exist or happens twice. The overlap is computed minute by minute along the timeline, so the hour that never happened is never counted.",
+  "faq.q4": "How do I send this to a colleague?",
+  "faq.a4": "Pick two cities and the address bar carries them (?a=tokyo&b=london). Send the link: they open the same comparison instead of asking you what time you meant.",
+  "faq.q5": "How many cities are covered?",
+  "faq.a5": "{n} for now, covering every inhabited time zone. Each has its own page with sunrise, sunset, solar noon altitude and the exact moment of the next DST switch."
 }

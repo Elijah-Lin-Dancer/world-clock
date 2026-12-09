@@ -1,7 +1,8 @@
 ---
 import '../styles/global.css';
 import { SITE_URL } from '../config';
-import { languages, defaultLang, altPath, htmlLang, type Lang } from '../i18n/ui';
+import { languages, defaultLang, altPath, htmlLang, t, type Lang } from '../i18n/ui';
+import { ogLocale } from '../lib/seo';
 
 interface Props {
   lang: Lang;
@@ -9,9 +10,17 @@ interface Props {
   description: string;
   /** 不进搜索索引（游戏页这类「对搜索没价值、还会稀释权重」的页面） */
   noindex?: boolean;
+  /**
+   * 已序列化的 JSON-LD（`lib/seo.ts` 的 `graph()` 结果）。
+   *
+   * 设为必填而不是可选：漏一页结构化数据不会让页面报错，只会让那一页在搜索里
+   * 默默少一块；必填能在 `astro build` 阶段就把漏掉的页顶出来。
+   */
+  ld: string;
+  ogType?: 'website' | 'article';
 }
 
-const { lang, title, description, noindex = false } = Astro.props;
+const { lang, title, description, noindex = false, ld, ogType = 'website' } = Astro.props;
 const pathname = Astro.url.pathname;
 
 const absolute = (p: string) => new URL(p, SITE_URL).href;
@@ -21,6 +30,16 @@ const alternates = (Object.keys(languages) as Lang[]).map((l) => ({
   hreflang: htmlLang(l),
   href: absolute(altPath(l, pathname)),
 }));
+
+/**
+ * 分享卡图片：中英各一张，1200×630。
+ *
+ * 为什么不做「每城一张」：618 个页面各生成一张图，构建时间与仓库体积都要翻倍，
+ * 而分享卡上最要紧的其实是站点名与一句话定位（城市名在标题里已经出现了）。
+ * 真要做，应当是等有数据证明分享量值得再谈。
+ */
+const ogImage = absolute(lang === 'zh' ? '/og-zh.png' : '/og-en.png');
+const locale = ogLocale(lang);
 
 // 把 Astro 实际解析出的语言写进 HTML 属性 —— 这是 ADR 0002「currentLocale 在无前缀页
 // 是否返回 zh」的验证点：curl 抓 HTML 就能核对，不用靠猜。
@@ -38,6 +57,25 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     <link rel="canonical" href={canonical} />
     {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={a.href} />)}
     <link rel="alternate" hreflang="x-default" href={xDefault} />
+
+    {/* 分享卡：微信 / Telegram / Slack 都读这一组，缺一项就退回成一张白卡 */}
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={t(lang, 'site.title')} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={locale.self} />
+    <meta property="og:locale:alternate" content={locale.other} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={t(lang, 'site.description')} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <script type="application/ld+json" set:html={ld} />
   </head>
   <body>
     <slot />

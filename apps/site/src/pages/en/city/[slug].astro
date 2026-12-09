@@ -6,8 +6,9 @@
 import { allCitySlugs } from '@world-clock/tz-core';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import CityPage from '../../../components/CityPage.astro';
-import { cityPageModel } from '../../../lib/city-page';
-import { altPath, t, tf } from '../../../i18n/ui';
+import { cityPageModel, cityPageTitle } from '../../../lib/city-page';
+import { cityGraph } from '../../../lib/seo';
+import { altPath, tf } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return allCitySlugs().map(({ slug }) => ({ params: { slug } }));
@@ -19,13 +20,14 @@ const model = cityPageModel(slug, lang);
 if (!model) throw new Error(`City page data missing: ${slug}`);
 
 const altHref = altPath('zh', Astro.url.pathname);
-const title = `${tf(lang, 'citypage.h1', { city: model.city })} — ${t(lang, 'site.title')}`;
+const title = cityPageTitle(model, lang);
 const description = tf(lang, 'citypage.desc', {
   city: model.city,
   country: model.country,
   zone: model.zone,
 });
+const ld = cityGraph({ lang, url: Astro.url.pathname, title, description, model });
 ---
-<BaseLayout lang={lang} title={title} description={description}>
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
   <CityPage lang={lang} model={model} altHref={altHref} />
 </BaseLayout>
