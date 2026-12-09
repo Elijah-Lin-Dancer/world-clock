@@ -282,17 +282,18 @@ const workEnd = 18;
     /** 语言前缀。城市页链接与「回到首页」共用，避免两处各拼一遍 */
     const basePath = lang === 'zh' ? '' : '/en';
 
-    // `?city=tokyo`：城市页的「加进对比」就落在这里。
+    // URL 里带状态（S5）：`?a=tokyo&b=berlin` 打开即还原同一组对比。
+    // `?city=` 是城市页 CTA 的旧写法，保留为 `a` 的别名，不让老链接失效。
     // 只认 slug，不认识就静默忽略——URL 里带垃圾参数不该让整个应用挂掉。
-    // 换的是**第一个**槽：用户从城市页过来，想看的就是这座城。
-    const wantedSlug = new URLSearchParams(window.location.search).get('city');
-    if (wantedSlug) {
-      const wantedZone = zoneBySlug(wantedSlug);
-      if (wantedZone && !zones.includes(wantedZone)) {
-        zones[0] = wantedZone;
-        root.dataset.zones = JSON.stringify(zones);
-      }
-    }
+    const params = new URLSearchParams(window.location.search);
+    const wanted = [params.get('a') ?? params.get('city'), params.get('b')] as const;
+    wanted.forEach((slug, index) => {
+      if (!slug) return;
+      const zone = zoneBySlug(slug);
+      // 两槽填成同一座城没有意义（重叠区间的算法也要求至少 2 个时区）
+      if (zone && zones[index] !== zone) zones[index] = zone;
+    });
+    root.dataset.zones = JSON.stringify(zones);
 
     // 首屏这两个城市也算「用过」——它们已经在对比里了。
     // 这里单独调一次，不依赖地球初始化：没有 WebGL 的用户同样在比较城市。
@@ -934,8 +935,25 @@ const workEnd = 18;
       }
     }
 
+    /**
+     * 把当前两个城市写回地址栏（`?a=&b=`），用 replaceState 不产生历史记录。
+     *
+     * 这样「复制地址栏」就等于「分享这组对比」——S5 要的场景还原，
+     * 不需要额外做一个「分享」按钮，浏览器本身就有复制链接的入口。
+     */
+    function syncUrl(): void {
+      const slugs = zones.map((zone) => citySlugOf(zone));
+      if (slugs.some((slug) => !slug)) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('city');
+      url.searchParams.set('a', slugs[0]!);
+      url.searchParams.set('b', slugs[1]!);
+      if (url.search !== window.location.search) window.history.replaceState(null, '', url);
+    }
+
     function syncGlobe(): void {
       markUnlocked();
+      syncUrl();
       const list = globeList();
       if (!globe) return;
       globe.setCities(list);
