@@ -84,6 +84,12 @@ export interface GlobeHandle {
   setSpinMode(mode: SpinMode): void;
   /** 当前直射点，供 UI 显示「太阳在 xx」 */
   sun(): SubsolarPoint;
+  /**
+   * 当前视角中心经度（度，东正）。
+   * M5-4 要求「自转与真实时间同步」，判据是同一分钟内两次采样的角度差
+   * 与经过时间成正比。锚点的像素位移只有 1px 量级，测不准；直接读角度才可复现。
+   */
+  spinDeg(): number;
   destroy(): void;
 }
 
@@ -632,7 +638,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       if (Math.abs(pitchVel) < 1e-5) pitchVel = 0;
     }
 
-    if (targetSpin !== null && !dragging) {
+    // 自转模式下不做「对准城市」的缓动，否则两个角速度互相打架
+    if (mode === 'follow' && targetSpin !== null && !dragging) {
       const diff = shortestAngle(spin / DEG, targetSpin);
       // 缓动：差值足够小就吸附，避免无限趋近
       if (Math.abs(diff) < 0.08) {
@@ -798,7 +805,6 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       // 视角该听用户的还是听新城市的？答案是后者——他要看的是新城市。
       const present = next.filter((c): c is GlobeCity => c !== null);
       if (present.length > 0) {
-        mode = 'follow';
         targetSpin = circularMeanLng(present.map((c) => c.lng));
       }
     },
@@ -821,6 +827,9 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     },
     sun() {
       return sunPoint;
+    },
+    spinDeg() {
+      return spin / DEG;
     },
     destroy() {
       destroyed = true;

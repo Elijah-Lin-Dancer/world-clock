@@ -732,6 +732,10 @@ const workEnd = 18;
         sunLat !== null && sunLng !== null && Number.isFinite(Number(sunLat)) && Number.isFinite(Number(sunLng))
           ? { lat: Number(sunLat), lng: Number(sunLng) }
           : null;
+      // `?spin=1` 切到真实自转（15°/h）。产品默认是「视角跟随城市」——
+      // 地球按真实速度转起来时，用户刚选的城市会慢慢转出视野。
+      // 这个开关是 M5-4「自转与真实时间同步」的取证入口，也是以后「自转模式」的雏形。
+      const wantSpin = query.get('spin') === '1';
 
       void import('../lib/globe')
         .then((mod) => {
@@ -745,6 +749,7 @@ const workEnd = 18;
           return handle.ready.then(() => {
             stage.dataset.globeState = 'ready';
             syncGlobe();
+            if (wantSpin) handle.setSpinMode('spin');
           });
         })
         .catch((err: unknown) => {
