@@ -158,6 +158,7 @@ const workEnd = 18;
       <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-dim" data-role="slot-detail"></div>
 
       <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-amber" data-role="empty-hint"></p>
+      <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-ink-faint" data-role="dst-note"></p>
 
 
       <div class="mt-4 border-t border-line pt-3 sm:mt-5 sm:pt-4">
@@ -245,7 +246,9 @@ const workEnd = 18;
     cityByZone,
     citySlugOf,
     findOverlap,
+    formatGap,
     formatSlot,
+    nextTransition,
     nowInstant,
     resolveLocal,
     searchCities,
@@ -257,9 +260,11 @@ const workEnd = 18;
     type LocalDateTime,
     type OverlapSlot,
     type WorkHours,
+    type WorkSpan,
   } from '@world-clock/tz-core';
 
   import { unlockInStorage } from '../lib/game-storage';
+  import { dstTransitionFacts } from '../lib/dst-note';
 
   type Lang = 'zh' | 'en';
 
@@ -309,6 +314,7 @@ const workEnd = 18;
     const copyBtn = root.querySelector<HTMLButtonElement>('[data-role="copy"]')!;
     const copyLabel = root.querySelector<HTMLElement>('[data-role="copy-label"]')!;
     const emptyHint = root.querySelector<HTMLElement>('[data-role="empty-hint"]')!;
+    const dstNote = root.querySelector<HTMLElement>('[data-role="dst-note"]')!;
     const tzdbNote = root.querySelector<HTMLElement>('[data-role="tzdb"]')!;
 
     tzdbNote.textContent = `${tr('footer.built')} · tzdb ${CITY_TZDB_VERSION}`;
@@ -446,38 +452,132 @@ const workEnd = 18;
       return date;
     }
 
+    /**
+     * 工作时段之外的「两边都醒着」：7:00–23:00。
+     *
+     * 为什么必须有这一档：北京 × 圣保罗差 11 小时，按 9–18 永远碰不上，
+     * 而「没有重叠」对要开会的人毫无用处——他需要的是一个能发过去的时刻。
+     * 16h × 2 = 32h 大于任意两时区最大差 26h，所以这个交集必然存在（除非只给了一个时区）。
+     */
+    const AWAKE: WorkHours = { startMinute: 7 * 60, endMinute: 23 * 60 };
+
+    function findAwakeSlots(now: Instant): { date: string; slots: readonly OverlapSlot[] } | null {
+      const anchor = zones[0];
+      if (!anchor) return null;
+      const base = zonedAt(anchor, now).local;
+
+      for (let offset = 0; offset <= 2; offset += 1) {
+        const date = ymd(addDays(base, offset));
+        // 同一天可能有两段：北京早上对应对方傍晚，北京晚上对应对方早上。
+        // 只取第一段等于替用户排除掉了另一个他可能更方便的时间。
+        const slots = findOverlap({ zones, date, anchorZone: anchor, work: AWAKE }).filter(
+          (candidate) => candidate.end > now,
+        );
+        if (slots.length > 0) return { date, slots };
+      }
+      return null;
+    }
+
+    /** 某天各城的工作时段（墙钟）。只用来解释「错开了多少」，不参与计算。 */
+    function workSpans(date: string): WorkSpan[] {
+      const parts = date.split('-');
+      const year = Number(parts[0]);
+      const month = Number(parts[1]);
+      const day = Number(parts[2]);
+      return zones.map((zone) => ({
+        zone,
+        start: {
+          year,
+          month,
+          day,
+          hour: Math.floor(work.startMinute / 60),
+          minute: work.startMinute % 60,
+        },
+        end: {
+          year,
+          month,
+          day,
+          hour: Math.floor(work.endMinute / 60),
+          minute: work.endMinute % 60,
+        },
+      }));
+    }
+
+    /**
+     * 换表提醒：约的那天正好切换，是跨时区会议最经典的翻车点。
+     *
+     * 数据层的 `dstAmbiguous` 只在工作时段压到凌晨时才可能命中——实测 309 城
+     * 全年 179 次切换全部落在 0:00–4:00 与 21:00–23:00，默认 9–18 一次都碰不到。
+     * 所以真正要提醒用户的是切换本身：那天 02:00 不存在，或者 01:30 会走两遍。
+     *
+     * 时间窗取结果前后各一天：明天的切换同样会让「明天下午的会」出问题。
+     */
+    function renderDstNotes(range: { start: Instant; end: Instant }, hasAmbiguous: boolean): void {
+      const DAY = 86_400_000;
+      const notes: string[] = [];
+
+      for (const zone of zones) {
+        const t = nextTransition(zone, range.start);
+        if (!t || t.at < range.start - DAY || t.at > range.end + DAY) continue;
+
+        const facts = dstTransitionFacts({ zone, transition: t, locale: lang });
+        notes.push(
+          tr(facts.backwards ? 'dst.back' : 'dst.forward', {
+            city: facts.city,
+            date: facts.date,
+            hours: facts.hours,
+            range: facts.range,
+          }),
+        );
+      }
+
+      if (hasAmbiguous) notes.push(tr('dst.ambiguous'));
+
+      dstNote.textContent = notes.join(' · ');
+      dstNote.classList.toggle('hidden', notes.length === 0);
+    }
+
     function renderOverlap(now: Instant): void {
       const found = findNextSlot(now);
 
       if (!found) {
         slot = null;
-        pasteText = '';
         dayBadge.textContent = tr('overlap.today');
         slotRange.textContent = tr('overlap.none');
         slotDetail.innerHTML = '';
-        preview.textContent = '—';
-        copyBtn.disabled = true;
-        copyLabel.textContent = tr('copy.none');
         emptyHint.classList.remove('hidden');
+        dstNote.classList.add('hidden');
 
         // 说清「为什么不重叠」，比一句 dry 的「无结果」有用得多
         const anchorZone = zones[0]!;
         const otherZone = zones[1]!;
         const anchorNine = resolveLocal(anchorZone, {
           ...zonedAt(anchorZone, now).local,
-          hour: work.startMinute / 60,
-          minute: 0,
+          hour: Math.floor(work.startMinute / 60),
+          minute: work.startMinute % 60,
         });
         const otherAt = zonedAt(otherZone, anchorNine.instant);
         const anchorCity = cityByZone(anchorZone, { locale: lang })?.city ?? anchorZone;
         const otherCity = cityByZone(otherZone, { locale: lang })?.city ?? otherZone;
-        const startHour = pad2(work.startMinute / 60);
         emptyHint.textContent = tr('overlap.gapWhy', {
           a: anchorCity,
           b: otherCity,
-          start: `${startHour}:00`,
+          start: `${pad2(work.startMinute / 60)}:${pad2(work.startMinute % 60)}`,
           other: hhmm(otherAt.local),
         });
+
+        // 工作时段碰不上，就退一步给「都醒着」的时段——这部分必须可复制，
+        // 否则用户拿到的仍然只是一句否定。
+        const awake = findAwakeSlots(now);
+        const date = awake?.date ?? ymd(zonedAt(anchorZone, now).local);
+        pasteText = formatGap({
+          spans: workSpans(date),
+          awake: awake?.slots ?? [],
+          options: { locale: lang },
+        });
+        preview.textContent = pasteText;
+        copyBtn.disabled = false;
+        copyLabel.textContent = tr('copy.action');
         return;
       }
 
@@ -494,7 +594,9 @@ const workEnd = 18;
         .map((item) => {
           const end = zonedAt(item.zone, found.slot.end).local;
           const city = cityByZone(item.zone, { locale: lang })?.city ?? item.zone;
-          return `<span>${escapeHtml(city)} ${hhmm(item.local)}–${hhmm(end)}</span>`;
+          // 回拨区间里的时刻会走两遍，标个星号，由下面的提示说明按哪一次算
+          const mark = item.dstAmbiguous ? '*' : '';
+          return `<span>${escapeHtml(city)} ${hhmm(item.local)}–${hhmm(end)}${mark}</span>`;
         })
         .join('<span class="text-ink-faint">·</span>');
 
@@ -502,6 +604,11 @@ const workEnd = 18;
       copyBtn.disabled = false;
       copyLabel.textContent = tr('copy.action');
       emptyHint.classList.add('hidden');
+
+      renderDstNotes(
+        { start: found.slot.start, end: found.slot.end },
+        found.slot.locals.some((item) => item.dstAmbiguous),
+      );
     }
 
     /* ── 复制 ───────────────────────────────────────────── */
@@ -979,8 +1086,14 @@ const workEnd = 18;
         }
       })();
 
-      if (!hasWebGL) {
+      // 降级时把「拖动旋转」换掉：那个提示在没有球的时候是骗人的。
+      // 这里只改状态属性，文案切换交给 CSS——降级与否只有一个事实来源。
+      const markUnsupported = (): void => {
         stage.dataset.globeState = 'unsupported';
+      };
+
+      if (!hasWebGL) {
+        markUnsupported();
         return;
       }
 
@@ -1014,7 +1127,7 @@ const workEnd = 18;
         })
         .catch((err: unknown) => {
           console.error('[globe] 初始化失败', err);
-          stage.dataset.globeState = 'unsupported';
+          markUnsupported();
         });
     }
 

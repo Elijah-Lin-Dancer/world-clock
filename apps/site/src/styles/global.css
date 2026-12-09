@@ -552,6 +552,49 @@ body::before {
 }
 .globe-stage:not([data-globe-state="ready"]) .globe-hint { display: none; }
 
+/*
+ * 真的不支持 WebGL 时（老设备、关掉了硬件加速、微信里偶发），
+ * 不留那个占位黑球：它没有陆地也没有晨昏线，看着像坏了。
+ * 收成一行说明，把版面让给真正有用的城市对照。
+ *
+ * 两条选择器并列：
+ *   html[data-webgl="0"]            —— head 里的同步探测，首屏就生效（不产生布局偏移）
+ *   .globe-stage[data-globe-state="unsupported"] —— 地球脚本自己加载失败时的兜底
+ */
+html[data-webgl="0"] .globe-stage,
+.globe-stage[data-globe-state="unsupported"] {
+  aspect-ratio: auto;
+  min-height: 0;
+  overflow: visible;
+}
+html[data-webgl="0"] .globe-stage::before,
+.globe-stage[data-globe-state="unsupported"]::before { display: none; }
+
+/* 提示改成常规流内的一行文字：absolute + nowrap 会被 stage 的 overflow: clip 裁掉 */
+html[data-webgl="0"] .globe-stage .globe-hint,
+.globe-stage[data-globe-state="unsupported"] .globe-hint {
+  display: flex;
+  position: static;
+  left: auto;
+  bottom: auto;
+  translate: none;
+  white-space: normal;
+  justify-content: center;
+  text-align: center;
+  padding: 0.25rem 0.5rem;
+}
+/* 「拖动旋转」的图标在降级态没有意义 */
+html[data-webgl="0"] .globe-stage .globe-hint svg,
+.globe-stage[data-globe-state="unsupported"] .globe-hint svg { display: none; }
+
+/* 两条提示文案按能力切换。JS 只管改 data 属性，文案切换全交给 CSS，
+   这样「能不能 3D」这件事只有一个事实来源：html[data-webgl] 与 stage 的 state。 */
+.globe-hint [data-hint="unsupported"] { display: none; }
+html[data-webgl="0"] .globe-hint [data-hint="supported"],
+.globe-stage[data-globe-state="unsupported"] .globe-hint [data-hint="supported"] { display: none; }
+html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
+.globe-stage[data-globe-state="unsupported"] .globe-hint [data-hint="unsupported"] { display: inline; }
+
 /* ═══════════════════════════════════════════════════════════════════
  * 旧内核兜底（S6：微信内置浏览器 / iOS 15）
  *

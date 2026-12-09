@@ -23,6 +23,12 @@ const { lang } = Astro.props;
     <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
       <path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
-    {t(lang, 'globe.hint')}
+    {/*
+      两条文案都在 DOM 里，靠 CSS 按「有没有 WebGL」切换。
+      理由与 head 里的探测脚本相同：切换必须在首屏之前就定好，
+      不能等地球的懒加载跑完才改，否则页面会整体位移。
+    */}
+    <span data-hint="supported">{t(lang, 'globe.hint')}</span>
+    <span data-hint="unsupported">{t(lang, 'globe.unsupported')}</span>
   </p>
 </div>
