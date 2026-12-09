@@ -1,0 +1,31 @@
+---
+/**
+ * 城市页（英文）。与中文页共用 `CityPage.astro`，只有 `<html lang>`、文案与链接前缀不同。
+ * 不复制一份模板是刻意的：双语站最常见的腐烂方式就是两套模板慢慢跑偏。
+ */
+import { allCitySlugs } from '@world-clock/tz-core';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import CityPage from '../../../components/CityPage.astro';
+import { cityPageModel } from '../../../lib/city-page';
+import { altPath, t, tf } from '../../../i18n/ui';
+
+export function getStaticPaths() {
+  return allCitySlugs().map(({ slug }) => ({ params: { slug } }));
+}
+
+const lang = 'en' as const;
+const slug = Astro.params.slug ?? '';
+const model = cityPageModel(slug, lang);
+if (!model) throw new Error(`City page data missing: ${slug}`);
+
+const altHref = altPath('zh', Astro.url.pathname);
+const title = `${tf(lang, 'citypage.h1', { city: model.city })} — ${t(lang, 'site.title')}`;
+const description = tf(lang, 'citypage.desc', {
+  city: model.city,
+  country: model.country,
+  zone: model.zone,
+});
+---
+<BaseLayout lang={lang} title={title} description={description}>
+  <CityPage lang={lang} model={model} altHref={altHref} />
+</BaseLayout>

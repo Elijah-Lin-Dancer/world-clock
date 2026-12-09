@@ -1,0 +1,372 @@
+---
+/**
+ * 城市页（M5-2 的落点）。
+ *
+ * 三条设计约束，来自「这页要能干活」而不是「这页要有内容」：
+ *
+ * 1. **构建期算满，客户端只算时间**。偏移、夏令时、日出日落、邻居城市在这一版
+ *    部署后到下次部署前都不会变，写进 HTML 让搜索引擎和首屏都拿到确定内容；
+ *    只有「现在几点」必须由浏览器算。
+ * 2. **没有 JavaScript 也要能读**。首屏是构建时刻的时间，并有明确说明——
+ *    比空着好，比假装实时诚实。
+ * 3. **每页都要有出口**：回到对比（CTA）、走到时区相近的城市（内链）。
+ *    309 个页面若是死胡同，对人和爬虫都是负担。
+ */
+import { daylightPhase, sunAltitude } from '@world-clock/tz-core/time';
+import type { CityPageModel } from '../lib/city-page';
+import { dateLong, deltaLabel, offsetLabel, splitHours, timeHM, timeHMS, wallDateTimeShort, wallHM } from '../lib/time-format';
+import { t, tf, messagesFor, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  model: CityPageModel;
+  altHref: string;
+}
+
+const { lang, model, altHref } = Astro.props;
+const m = messagesFor(lang);
+
+const base = lang === 'zh' ? '' : '/en';
+const cityHref = (slug: string) => `${base}/city/${slug}`;
+
+const phase = daylightPhase(sunAltitude(model.lat, model.lng, model.now.instant));
+const phaseKey =
+  phase === 'day' ? 'citypage.phaseDay' : phase === 'civil-twilight' ? 'citypage.phaseTwilight' : 'citypage.phaseNight';
+
+/** 昼长：整点省略分钟，别让人读「9 小时 0 分」 */
+function dayLength(minutes: number): string {
+  const { h, m: mm } = splitHours(minutes);
+  if (mm === 0) return tf(lang, 'citypage.hours', { h });
+  if (h === 0) return tf(lang, 'citypage.minutes', { m: mm });
+  return tf(lang, 'citypage.hoursMinutes', { h, m: mm });
+}
+
+const dstState = !model.transition
+  ? t(lang, 'citypage.dstNone')
+  : model.isDST
+    ? t(lang, 'citypage.dstOn')
+    : t(lang, 'citypage.dstOff');
+
+const dstDelta = model.transition ? model.transition.offsetAfter - model.transition.offsetBefore : 0;
+const dstJump = model.transition
+  ? tf(lang, dstDelta > 0 ? 'citypage.dstForward' : 'citypage.dstBackward', { h: Math.abs(dstDelta) / 60 })
+  : '';
+
+// 客户端只带走它要用的那几条文案，不把整份字典塞进每个城市页
+const clientKeys = [
+  'citypage.diffSame',
+  'citypage.diffAhead',
+  'citypage.diffBehind',
+  'citypage.diffUnknown',
+  'citypage.hours',
+  'citypage.hoursMinutes',
+  'citypage.minutes',
+  'citypage.phaseDay',
+  'citypage.phaseTwilight',
+  'citypage.phaseNight',
+  'citypage.dstOn',
+  'citypage.dstOff',
+  'citypage.dstNone',
+  'citypage.chipNone',
+  'citypage.chipDst',
+  'citypage.chipStd',
+  'citypage.polarDay',
+  'citypage.polarNight',
+] as const;
+const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
+---
+
+<div
+  id="city-page"
+  class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8"
+  data-zone={model.zone}
+  data-lat={model.lat}
+  data-lng={model.lng}
+  data-lang={lang}
+  data-slug={model.slug}
+  data-has-dst={model.transition ? '1' : '0'}
+>
+  <header class="flex items-center justify-between">
+    <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+      {t(lang, 'site.title')}
+    </a>
+    <a
+      href={altHref}
+      class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+    >
+      {t(lang, 'nav.switch')}
+    </a>
+  </header>
+
+  <main class="flex-1">
+    <section class="mt-8 sm:mt-12">
+      <p class="label">{t(lang, 'citypage.kicker')}</p>
+      <h1 class="mt-2.5 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-4xl">
+        {tf(lang, 'citypage.h1', { city: model.city })}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">
+        {model.city} · {model.cityEn} · {model.country}
+      </p>
+    </section>
+
+    <section class="card mt-5 p-5 sm:mt-7 sm:p-7" aria-labelledby="now-label">
+      <div class="label" id="now-label">{t(lang, 'citypage.now')}</div>
+      <div class="clock mt-2 text-[3rem] font-semibold sm:text-[4.25rem]" data-live="time">
+        {timeHMS(lang, model.zone, model.now.instant)}
+      </div>
+      <div class="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-dim">
+        <span data-live="date">{dateLong(lang, model.zone, model.now.instant)}</span>
+        <span class="text-ink-faint" data-live="offset">{offsetLabel(model.offsetMinutes)}</span>
+        <span class="rounded-full border border-line px-2 py-0.5 text-xs" data-live="dst-chip">
+          {!model.transition
+            ? t(lang, 'citypage.chipNone')
+            : model.isDST
+              ? t(lang, 'citypage.chipDst')
+              : t(lang, 'citypage.chipStd')}
+        </span>
+      </div>
+      <p class="mt-3 text-xs text-ink-faint">
+        {t(lang, 'citypage.zone')}：{model.zone}
+        {/^[A-Z]{2,5}$/.test(model.abbreviation) ? `（${model.abbreviation}）` : ''}
+      </p>
+    </section>
+
+    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+      <!-- 与访客的时差：只能客户端算，构建时不知道读者在哪 -->
+      <section class="card p-5" aria-labelledby="diff-label">
+        <div class="label" id="diff-label">{t(lang, 'citypage.diff')}</div>
+        <p class="mt-2 text-lg font-medium" data-live="diff">—</p>
+        <p class="mt-1 text-xs text-ink-faint" data-live="your-zone">—</p>
+      </section>
+
+      <section class="card p-5" aria-labelledby="sun-label">
+        <div class="label" id="sun-label">{t(lang, 'citypage.sun')}</div>
+        {
+          model.sun.kind === 'normal' ? (
+            <dl class="mt-2 grid grid-cols-2 gap-y-1.5 text-sm">
+              <dt class="text-ink-faint">{t(lang, 'citypage.sunrise')}</dt>
+              <dd class="text-right tabular-nums" data-live="sunrise">
+                {timeHM(lang, model.zone, model.sun.sunrise!)}
+              </dd>
+              <dt class="text-ink-faint">{t(lang, 'citypage.sunset')}</dt>
+              <dd class="text-right tabular-nums" data-live="sunset">
+                {timeHM(lang, model.zone, model.sun.sunset!)}
+              </dd>
+              <dt class="text-ink-faint">{t(lang, 'citypage.daylight')}</dt>
+              <dd class="text-right tabular-nums" data-live="daylight">
+                {dayLength(model.sun.dayLengthMinutes)}
+              </dd>
+              <dt class="text-ink-faint">{t(lang, 'citypage.solarNoon')}</dt>
+              <dd class="text-right tabular-nums">{timeHM(lang, model.zone, model.sun.solarNoon)}</dd>
+              <dt class="text-ink-faint">{t(lang, 'citypage.noon')}</dt>
+              <dd class="text-right tabular-nums">{model.sun.noonAltitude.toFixed(1)}°</dd>
+            </dl>
+          ) : (
+            /* 极昼极夜：没有日出日落，但「太阳最高时在哪一刻、有多高」仍然成立，
+               而且这是唯一能说明「今天太阳离地平线还差多少」的数字。 */
+            <div class="mt-2">
+              <p class="text-sm">
+                {t(lang, model.sun.kind === 'polar-day' ? 'citypage.polarDay' : 'citypage.polarNight')}
+              </p>
+              <dl class="mt-2 grid grid-cols-2 gap-y-1.5 text-sm">
+                <dt class="text-ink-faint">{t(lang, 'citypage.solarNoon')}</dt>
+                <dd class="text-right tabular-nums">{timeHM(lang, model.zone, model.sun.solarNoon)}</dd>
+                <dt class="text-ink-faint">{t(lang, 'citypage.noon')}</dt>
+                <dd class="text-right tabular-nums">{model.sun.noonAltitude.toFixed(1)}°</dd>
+              </dl>
+            </div>
+          )
+        }
+        <p class="mt-2.5 text-xs text-mint" data-live="phase">{t(lang, phaseKey)}</p>
+      </section>
+
+      {
+        /* 不实行夏令时的城市不占一张卡：英雄区的徽标已经说了「无夏令时」，
+           再放一张只有一行的卡片只是噪音。有切换的城市才值得占位置。 */
+        model.transition && (
+          <section class="card p-5 sm:col-span-2" aria-labelledby="dst-label">
+            <div class="label" id="dst-label">{t(lang, 'citypage.dst')}</div>
+            <p class="mt-2 text-sm" data-live="dst-state">{dstState}</p>
+            <p class="mt-1.5 text-sm text-ink-dim">
+              <span class="text-ink-faint">{t(lang, 'citypage.dstNext')}：</span>
+              {wallDateTimeShort(lang, model.transition.at, model.transition.offsetBefore)}
+              <span aria-hidden="true"> → </span>
+              {wallHM(lang, model.transition.at, model.transition.offsetAfter)}
+              <span class="text-ink-faint">（{dstJump}）</span>
+            </p>
+          </section>
+        )
+      }
+    </div>
+
+    <section class="mt-8" aria-labelledby="near-label">
+      <h2 class="text-sm font-semibold" id="near-label">{t(lang, 'citypage.neighbours')}</h2>
+      <p class="mt-1 text-xs text-ink-faint">
+        {tf(lang, 'citypage.neighboursHint', { city: model.city })}
+      </p>
+      <ul class="mt-3 grid gap-2 sm:grid-cols-2">
+        {
+          model.neighbours.map((n) => (
+            <li>
+              <a
+                href={cityHref(n.slug)}
+                class="card flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:border-mint/40"
+              >
+                <span class="truncate">{n.city}</span>
+                <span class="shrink-0 text-xs tabular-nums text-ink-faint">{deltaLabel(n.deltaMinutes)}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <a href={`${base}/?city=${model.slug}`} class="btn-primary mt-8 no-underline">
+      {tf(lang, 'citypage.cta', { city: model.city })}
+    </a>
+    <p class="mt-3 text-center text-xs text-ink-faint">{t(lang, 'citypage.noscript')}</p>
+  </main>
+</div>
+
+<script type="application/json" id="city-messages" set:html={JSON.stringify(clientMessages)} />
+
+<script>
+  import { daylightPhase, nowInstant, sunAltitude, sunTimes, zonedAt } from '@world-clock/tz-core/time';
+  import { dateLong, offsetLabel, splitHours, timeHM, timeHMS } from '../lib/time-format';
+
+  type Lang = 'zh' | 'en';
+
+  const root = document.getElementById('city-page');
+  const messagesEl = document.getElementById('city-messages');
+
+  if (root && messagesEl) {
+    const messages: Record<string, string> = JSON.parse(messagesEl.textContent ?? '{}');
+    const zone = root.dataset.zone ?? 'UTC';
+    const lat = Number(root.dataset.lat ?? '0');
+    const lng = Number(root.dataset.lng ?? '0');
+    const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const hasDst = root.dataset.hasDst === '1';
+
+    const q = <T extends HTMLElement>(name: string): T | null =>
+      root.querySelector<T>(`[data-live="${name}"]`);
+
+    const timeEl = q('time');
+    const dateEl = q('date');
+    const offsetEl = q('offset');
+    const dstChip = q('dst-chip');
+    const dstState = q('dst-state');
+    const diffEl = q('diff');
+    const yourZoneEl = q('your-zone');
+    const phaseEl = q('phase');
+    const sunriseEl = q('sunrise');
+    const sunsetEl = q('sunset');
+    const daylightEl = q('daylight');
+
+    /** 访客所在时区；读不到就说明浏览器不支持时区 API，时差那一块显示「读不到」 */
+    const visitorZone = (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+      } catch {
+        return null;
+      }
+    })();
+
+    const msg = (key: string, vars?: Record<string, string | number>): string => {
+      const raw = messages[key] ?? key;
+      if (!vars) return raw;
+      return raw.replace(/\{(\w+)\}/g, (whole, name: string) =>
+        name in vars ? String(vars[name]) : whole,
+      );
+    };
+
+    /** 昼长的写法要和构建期一致：整点省略分钟 */
+    const dayLength = (minutes: number): string => {
+      const { h, m } = splitHours(minutes);
+      if (m === 0) return msg('citypage.hours', { h });
+      if (h === 0) return msg('citypage.minutes', { m });
+      return msg('citypage.hoursMinutes', { h, m });
+    };
+
+    let lastLocalDay = '';
+    let timer = 0;
+
+    const tick = (): void => {
+      const now = nowInstant();
+      const local = zonedAt(zone, now);
+
+      if (timeEl) timeEl.textContent = timeHMS(lang, zone, now);
+      if (dateEl) dateEl.textContent = dateLong(lang, zone, now);
+      if (offsetEl) offsetEl.textContent = offsetLabel(local.utcOffsetMinutes);
+
+      // 夏令时状态会在构建后变化（页面可能被缓存到下一个换表日），所以也每秒重算
+      // 英雄区的小徽标只在「有没有夏令时」上做区分，长句留在下方卡片里
+      if (dstChip) {
+        dstChip.textContent = !hasDst
+          ? msg('citypage.chipNone')
+          : local.isDST
+            ? msg('citypage.chipDst')
+            : msg('citypage.chipStd');
+      }
+      if (dstState) {
+        dstState.textContent = !hasDst
+          ? msg('citypage.dstNone')
+          : local.isDST
+            ? msg('citypage.dstOn')
+            : msg('citypage.dstOff');
+      }
+
+      if (diffEl && yourZoneEl) {
+        if (!visitorZone) {
+          diffEl.textContent = msg('citypage.diffUnknown');
+        } else {
+          const visitorOffset = -new Date(now).getTimezoneOffset();
+          const delta = local.utcOffsetMinutes - visitorOffset;
+          if (delta === 0) {
+            diffEl.textContent = msg('citypage.diffSame');
+          } else {
+            const { h, m } = splitHours(delta);
+            const amount = m === 0 ? msg('citypage.hours', { h }) : msg('citypage.hoursMinutes', { h, m });
+            diffEl.textContent = delta > 0
+              ? msg('citypage.diffAhead', { h: amount })
+              : msg('citypage.diffBehind', { h: amount });
+          }
+          yourZoneEl.textContent = `${visitorZone} · ${timeHM(lang, visitorZone, now)}`;
+        }
+      }
+
+      if (phaseEl) {
+        const p = daylightPhase(sunAltitude(lat, lng, now));
+        phaseEl.textContent =
+          p === 'day'
+            ? msg('citypage.phaseDay')
+            : p === 'civil-twilight'
+              ? msg('citypage.phaseTwilight')
+              : msg('citypage.phaseNight');
+      }
+
+      // 日出日落一天只变一次：跨过当地零点再算，别每秒解一次方程
+      const dayKey = `${local.local.year}-${local.local.month}-${local.local.day}`;
+      if (dayKey !== lastLocalDay) {
+        lastLocalDay = dayKey;
+        const s = sunTimes(lat, lng, now);
+        if (sunriseEl && s.sunrise !== null) sunriseEl.textContent = timeHM(lang, zone, s.sunrise);
+        if (sunsetEl && s.sunset !== null) sunsetEl.textContent = timeHM(lang, zone, s.sunset);
+        if (daylightEl) daylightEl.textContent = dayLength(s.dayLengthMinutes);
+      }
+    };
+
+    tick();
+    timer = window.setInterval(tick, 1000);
+
+    // 和首页一样：切到后台就停表，开一夜的标签页不该空转
+    document.addEventListener('visibilitychange', () => {
+      window.clearInterval(timer);
+      if (document.visibilityState === 'visible') {
+        tick();
+        timer = window.setInterval(tick, 1000);
+      }
+    });
+  }
+</script>

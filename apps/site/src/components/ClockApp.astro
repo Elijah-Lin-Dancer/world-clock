@@ -9,9 +9,9 @@
  * 布局顺序按 M1 判据倒推：首屏第一眼是「两个城市 + 两个时间」，
  * 第二眼是「重叠时段」，第三眼是「复制按钮」——不需要滚动，不需要读说明。
  */
-import { cityByZone } from '@world-clock/tz-core';
+import { cityByZone, citySlugOf } from '@world-clock/tz-core';
 import GlobePanel from './GlobePanel.astro';
-import { t, messagesFor, type Lang } from '../i18n/ui';
+import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 
 interface Props {
   lang: Lang;
@@ -106,6 +106,20 @@ const workEnd = 18;
             <span class="text-ink-faint" data-role="offset">—</span>
           </div>
 
+          {/*
+            城市页入口（M5-2 判据：从地球点进来 ≤2 次操作）。
+            链接必须放在 `button[data-pick]` **外面** —— button 里嵌 a 是非法 HTML，
+            点起来也会被 button 抢走。这里单独一行，比塞进标题行更不容易误点。
+          */}
+          <a
+            href={`${lang === 'zh' ? '' : '/en'}/city/${citySlugOf(initialZones[index]) ?? ''}`}
+            class="mt-2 inline-flex items-center gap-1 text-xs text-ink-faint no-underline transition-colors hover:text-mint"
+            data-role="city-link"
+          >
+            <span data-role="city-link-text">{tf(lang, 'citypage.open', { city: city?.city ?? '' })}</span>
+            <span aria-hidden="true">→</span>
+          </a>
+
         </div>
       ))
     }
@@ -173,10 +187,15 @@ const workEnd = 18;
 
   <footer class="mt-auto pt-8 text-xs leading-relaxed text-ink-faint">
     <p>{t(lang, 'footer.note')}</p>
-    <p class="mt-1 flex flex-wrap gap-x-2" >
+    <p class="mt-1 flex flex-wrap gap-x-2">
       <span data-role="work-note"></span>
       <span aria-hidden="true">·</span>
       <span data-role="tzdb"></span>
+      <span aria-hidden="true">·</span>
+      {/* 城市页的入口之一：全站 309 个城市页都从这一页走得到 */}
+      <a href={`${lang === 'zh' ? '' : '/en'}/cities`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'citypage.indexTitle')}
+      </a>
     </p>
   </footer>
 
@@ -217,12 +236,14 @@ const workEnd = 18;
   import {
     CITY_TZDB_VERSION,
     cityByZone,
+    citySlugOf,
     findOverlap,
     formatSlot,
     nowInstant,
     resolveLocal,
     searchCities,
     listCities,
+    zoneBySlug,
     zonedAt,
     type CityMeta,
     type Instant,
@@ -252,6 +273,20 @@ const workEnd = 18;
     };
 
     const zones: string[] = JSON.parse(root.dataset.zones ?? '[]');
+    /** 语言前缀。城市页链接与「回到首页」共用，避免两处各拼一遍 */
+    const basePath = lang === 'zh' ? '' : '/en';
+
+    // `?city=tokyo`：城市页的「加进对比」就落在这里。
+    // 只认 slug，不认识就静默忽略——URL 里带垃圾参数不该让整个应用挂掉。
+    // 换的是**第一个**槽：用户从城市页过来，想看的就是这座城。
+    const wantedSlug = new URLSearchParams(window.location.search).get('city');
+    if (wantedSlug) {
+      const wantedZone = zoneBySlug(wantedSlug);
+      if (wantedZone && !zones.includes(wantedZone)) {
+        zones[0] = wantedZone;
+        root.dataset.zones = JSON.stringify(zones);
+      }
+    }
     const cards = [...root.querySelectorAll<HTMLElement>('[data-slot]')];
     const dayBadge = root.querySelector<HTMLElement>('[data-role="day-badge"]')!;
     const slotRange = root.querySelector<HTMLElement>('[data-role="slot-range"]')!;
@@ -332,11 +367,25 @@ const workEnd = 18;
         card.querySelector<HTMLElement>('[data-role="offset"]')!.textContent =
           offsetLabel(at.utcOffsetMinutes);
 
+        // 城市页链接：href 与文字都跟着当前城市走。
+        // 没有 slug（理论上不会发生）就退回首页，绝不产出 `/city/` 这种 404 链接。
+        const link = card.querySelector<HTMLAnchorElement>('[data-role="city-link"]');
+        if (link) {
+          const slug = citySlugOf(zone);
+          link.href = slug ? `${basePath}/city/${slug}` : `${basePath}/`;
+          const label = link.querySelector<HTMLElement>('[data-role="city-link-text"]');
+          if (label) label.textContent = tr('citypage.open', { city: meta?.city ?? zone });
+        }
+
       });
 
       // 地球标签与卡片同源：同一秒、同一时区数据，不允许两处显示不同时间。
       // M5-1 的判据是「悬停显示的当地时间与首页时钟误差 0 分钟」——
       // 两处都从 zonedAt(zone, now) 来，就不存在对不上的可能。
+      // 让 DOM 里的 zones 与内存一致：调试、埋点、以及「刷新后还想回到同一组城市」都读它
+      const zonesJson = JSON.stringify(zones);
+      if (root.dataset.zones !== zonesJson) root.dataset.zones = zonesJson;
+
       for (const el of globeTimeEls) {
         const zone = el.dataset.globeZone;
         if (!zone) continue;

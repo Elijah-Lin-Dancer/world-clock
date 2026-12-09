@@ -1,0 +1,34 @@
+---
+/**
+ * 城市页（中文）。309 个城市全部静态生成 —— 城市页的价值在「可以直接分享/被搜到」，
+ * 而动态渲染会让每一个城市在分享出去时都多一次冷启动。
+ *
+ * 双语各自的页面在 `altPath` 下成对存在（`/city/tokyo` ↔ `/en/city/tokyo`），
+ * canoncial 与 hreflang 由 BaseLayout 统一处理。
+ */
+import { allCitySlugs } from '@world-clock/tz-core';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CityPage from '../../components/CityPage.astro';
+import { cityPageModel } from '../../lib/city-page';
+import { altPath, t, tf } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return allCitySlugs().map(({ slug }) => ({ params: { slug } }));
+}
+
+const lang = 'zh' as const;
+const slug = Astro.params.slug ?? '';
+const model = cityPageModel(slug, lang);
+if (!model) throw new Error(`城市页数据缺失：${slug}`);
+
+const altHref = altPath('en', Astro.url.pathname);
+const title = `${tf(lang, 'citypage.h1', { city: model.city })} — ${t(lang, 'site.title')}`;
+const description = tf(lang, 'citypage.desc', {
+  city: model.city,
+  country: model.country,
+  zone: model.zone,
+});
+---
+<BaseLayout lang={lang} title={title} description={description}>
+  <CityPage lang={lang} model={model} altHref={altHref} />
+</BaseLayout>

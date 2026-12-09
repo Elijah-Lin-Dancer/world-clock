@@ -1,0 +1,77 @@
+---
+/**
+ * 全部城市索引（`/cities`）。
+ *
+ * 309 个城市页如果只靠「时区相近」互链，会碎成几百个两两相连的孤岛；
+ * 这一页把整张网收成一个入口，人和爬虫都能从一处走遍全站。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { cityIndex } from '../lib/city-page';
+import { offsetLabel } from '../lib/time-format';
+import { t, tf, type Lang, altPath } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const base = lang === 'zh' ? '' : '/en';
+const groups = cityIndex(lang);
+const total = groups.reduce((sum, g) => sum + g.cities.length, 0);
+const title = `${t(lang, 'citypage.indexTitle')} — ${t(lang, 'site.title')}`;
+---
+
+<BaseLayout
+  lang={lang}
+  title={title}
+  description={tf(lang, 'citypage.indexDesc', { n: total })}
+>
+  <div class="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <main class="flex-1">
+      <h1 class="mt-8 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+        {t(lang, 'citypage.indexTitle')}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'citypage.indexDesc', { n: total })}</p>
+
+      {/*
+        这里**不用** `content-visibility: auto`。它能把 TBT 从 121ms 降到 5ms，
+        但实测无障碍树里的链接从 311 个掉到 145 个（`Accessibility.getFullAXTree`）——
+        视口外的城市对读屏用户直接消失。这一页的全部价值就是「能走到每一个城市」，
+        用 116ms 的布局换掉一半链接的可见性，是笔亏本买卖。
+      */}
+      {
+        groups.map((group) => (
+          <section class="mt-7">
+            <h2 class="label text-mint">{offsetLabel(group.offsetMinutes)}</h2>
+            <ul class="mt-2 flex flex-wrap gap-1.5 text-sm">
+              {group.cities.map((c) => (
+                <li>
+                  <a
+                    href={`${base}/city/${c.slug}`}
+                    class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
+                  >
+                    {c.city}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </main>
+  </div>
+</BaseLayout>
