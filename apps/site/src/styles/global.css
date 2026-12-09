@@ -384,9 +384,10 @@ body::before {
   .globe-stage { max-width: 26rem; margin-inline: auto; }
 }
 
-/* 地球加载失败 / 无 WebGL：留一个静态球，不要留一块空白让用户以为页面坏了 */
-.globe-stage[data-globe-state="unsupported"] canvas { display: none; }
-.globe-stage[data-globe-state="unsupported"]::before {
+/* 地球就绪前（懒加载/无 WebGL）：先放一个静态球。
+ * 不加这段的话，用户会先看到一块 465px 的空白，1.5 秒后球突然出现——很廉价。 */
+.globe-stage:not([data-globe-state="ready"]) canvas { display: none; }
+.globe-stage:not([data-globe-state="ready"])::before {
   content: "";
   position: absolute;
   inset: 9%;
@@ -397,4 +398,4 @@ body::before {
     var(--color-panel);
   border: 1px solid var(--color-line);
 }
-.globe-stage[data-globe-state="unsupported"] .globe-hint { display: none; }
+.globe-stage:not([data-globe-state="ready"]) .globe-hint { display: none; }
