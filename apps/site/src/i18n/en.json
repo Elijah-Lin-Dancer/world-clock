@@ -6,7 +6,7 @@
   "hero.kicker": "Cross-timezone work",
   "hero.title": "Two cities, one time that works",
   "hero.subtitle": "Pick two cities, see the overlapping work hours instantly, and copy a meeting time your teammates can actually read.",
-  "city.pick": "Change city",
+  "city.pick": "Change",
   "city.searchPlaceholder": "Search a city",
   "city.popular": "Popular cities",
   "city.noResult": "No match — try the English name or another spelling",
@@ -35,5 +35,7 @@
   "copy.none": "Nothing to copy yet",
   "overlap.gapWhy": "When it is {start} in {a}, it is {other} in {b} — the workdays do not overlap",
   "city.close": "Close",
-  "city.current": "current"
+  "city.current": "current",
+  "globe.hint": "Drag to spin · tap a city to switch",
+  "globe.alt": "World map with both cities marked"
 }

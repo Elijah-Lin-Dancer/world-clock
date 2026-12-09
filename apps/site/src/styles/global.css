@@ -294,3 +294,92 @@ body::before {
   cursor: not-allowed;
 }
 .btn-primary:disabled:hover { background: var(--color-line); }
+
+/* ── 3D 地球 ────────────────────────────────────────────
+ * cobe 会在 canvas 外面再包一层 position:relative 的 stage，
+ * 所以这里的定位都以 .globe-stage 为参照，不要假设 canvas 是直接子元素。
+ */
+.globe-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  /* 球体四周留一圈呼吸空间，不让它贴边 */
+  padding: 0;
+}
+
+.globe-stage canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  /* 球体本身不抢点击，标签才是交互目标 */
+  pointer-events: auto;
+}
+
+/*
+ * 城市标签：**塞进 cobe 生成的锚点元素内部**（见 lib/globe.ts 的 anchorFor）。
+ * 锚点本身是 1×1 的绝对定位 div，cobe 每帧改它的 left/top 百分比；
+ * 标签用 bottom:100% 挂到它上方，位置就自动跟随，不需要 anchor() 函数。
+ * 这样绕开了 CSS Anchor 的包含块限制，兼容性覆盖到所有支持 absolute 的浏览器。
+ */
+.globe-label {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--color-mint) 30%, var(--color-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-panel) 90%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity 160ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.globe-label:hover {
+  border-color: color-mix(in srgb, var(--color-mint) 62%, transparent);
+  background: color-mix(in srgb, var(--color-panel) 98%, transparent);
+}
+
+.globe-label:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.globe-label .t {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  color: var(--color-mint);
+  font-weight: 600;
+}
+
+.globe-label[data-slot="1"] .t { color: var(--color-amber); }
+
+.globe-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 0.25rem;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 400ms ease;
+}
+.globe-hint[data-hidden="true"] { opacity: 0; }
+
+@media (max-width: 63.99rem) {
+  .globe-stage { max-width: 26rem; margin-inline: auto; }
+}

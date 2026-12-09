@@ -1,0 +1,29 @@
+---
+/**
+ * 3D 地球面板。
+ *
+ * 服务端只输出**容器和空标签层**——城市标签由客户端脚本按当前两城重建，
+ * 因为标签要用 cobe 的 `--cobe-<id>` / `--cobe-visible-<id>` 变量定位，
+ * 这两个变量只有 createGlobe 跑起来之后才存在。
+ *
+ * 地球本体是懒加载的（`lib/globe.ts` 里 `import('cobe')`），
+ * 首屏 HTML 不含任何 3D 代码。
+ */
+import { t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+---
+
+<div class="globe-stage" data-role="globe-stage">
+  <canvas data-role="globe-canvas" role="img" aria-label={t(lang, 'globe.alt')}></canvas>
+  <p class="globe-hint" data-role="globe-hint">
+    <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    {t(lang, 'globe.hint')}
+  </p>
+</div>

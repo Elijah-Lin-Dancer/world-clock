@@ -12,6 +12,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@world-clock/tz-core": "workspace:*",
     "astro": "^7.4.14",
+    "cobe": "^2.1.0",
     "tailwindcss": "^4.3.5"
   }
 }

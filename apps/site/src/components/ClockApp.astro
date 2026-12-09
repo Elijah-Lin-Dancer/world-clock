@@ -10,6 +10,7 @@
  * 第二眼是「重叠时段」，第三眼是「复制按钮」——不需要滚动，不需要读说明。
  */
 import { cityByZone } from '@world-clock/tz-core';
+import GlobePanel from './GlobePanel.astro';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -36,7 +37,7 @@ const workEnd = 18;
 
 <div
   id="clock-app"
-  class="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 pb-8 pt-6 sm:px-8"
+  class="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pb-8 pt-6 sm:px-8"
   data-lang={lang}
   data-zones={JSON.stringify(initialZones)}
   data-work-start={workStart}
@@ -56,7 +57,8 @@ const workEnd = 18;
     </a>
   </header>
 
-  <main class="flex-1">
+  <main class="flex-1 lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] lg:items-start lg:gap-10 xl:gap-14">
+  <div class="min-w-0">
   <section class="mt-5 sm:mt-14">
     <p class="label">{t(lang, 'hero.kicker')}</p>
     <h1 class="mt-2.5 max-w-2xl text-[1.5rem] font-semibold leading-[1.25] tracking-tight sm:mt-3 sm:text-4xl md:text-[2.75rem]">
@@ -162,6 +164,11 @@ const workEnd = 18;
 
     </div>
   </section>
+  </div>
+
+  <aside class="mt-9 lg:sticky lg:top-4 lg:mt-14">
+    <GlobePanel lang={lang} />
+  </aside>
   </main>
 
   <footer class="mt-auto pt-8 text-xs leading-relaxed text-ink-faint">
@@ -323,6 +330,10 @@ const workEnd = 18;
           meta?.country ?? '';
         card.querySelector<HTMLElement>('[data-role="offset"]')!.textContent =
           offsetLabel(at.utcOffsetMinutes);
+
+        // 地球标签与卡片同源：同一秒、同一时区数据，不允许两处显示不同时间
+        const pin = root.querySelector<HTMLElement>(`[data-globe-time="${index}"]`);
+        if (pin) pin.textContent = hhmm(at.local);
       });
     }
 
@@ -528,6 +539,7 @@ const workEnd = 18;
       zones[pickSlot] = city.zone;
       closePicker();
       render();
+      syncGlobe();
     }
 
     function moveActive(delta: number): void {
@@ -566,6 +578,7 @@ const workEnd = 18;
         [zones[0], zones[1]] = [zones[1]!, zones[0]!];
         closePicker();
         render();
+        syncGlobe();
         return;
       }
 
@@ -618,6 +631,119 @@ const workEnd = 18;
       start: `${pad2(work.startMinute / 60)}:00`,
       end: `${pad2(work.endMinute / 60)}:00`,
     });
+
+    /* ── 3D 地球 ────────────────────────────────────────
+     * 懒加载：`import('../lib/globe')` 会把 cobe（约 6.5 KB gzip）切进独立 chunk，
+     * 首屏关键路径完全不碰 WebGL。加载失败（无 WebGL / 老浏览器）时静默降级成静态球，
+     * 时钟与复制功能一律不受影响。
+     */
+
+    type GlobeCity = import('../lib/globe').GlobeCity;
+    type GlobeHandle = import('../lib/globe').GlobeHandle;
+
+    const SLOT_COLORS: readonly (readonly [number, number, number])[] = [
+      [0.18, 0.9, 0.77],
+      [1, 0.72, 0.3],
+    ];
+
+    /** CSS Anchor 的 anchor-name 只认小写字母数字与连字符 */
+    const zoneSlug = (zone: string): string => zone.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+    let globe: GlobeHandle | null = null;
+
+    function globeCities(): readonly (GlobeCity | null)[] {
+      return zones.map((zone, index) => {
+        const meta = cityByZone(zone, { locale: lang });
+        if (!meta) return null;
+        return {
+          id: zoneSlug(zone),
+          zone,
+          city: meta.city,
+          lat: meta.lat,
+          lng: meta.lng,
+          color: SLOT_COLORS[index] ?? SLOT_COLORS[0]!,
+        };
+      });
+    }
+
+    /**
+     * 把城市标签塞进 cobe 维护的锚点元素里。
+     *
+     * cobe 每帧更新锚点的 `left/top` 百分比，标签作为子元素自动跟随；
+     * 这比 CSS `anchor()` 稳——后者跨包含块会静默失效（见 lib/globe.ts 注释）。
+     * 锚点要等 cobe 首次渲染才存在，找不到就下一帧重试，最多 3 次。
+     */
+    function renderGlobeLabels(list: readonly (GlobeCity | null)[], attempt = 0): void {
+      if (!globe) return;
+
+      let missing = 0;
+      list.forEach((city, index) => {
+        if (!city) return;
+        const holder = globe?.anchor(city.id) ?? null;
+        if (!holder) {
+          missing += 1;
+          return;
+        }
+        const local = hhmm(zonedAt(city.zone, nowInstant()).local);
+        holder.innerHTML = `<button class="globe-label" type="button" data-globe-slot="${index}"
+          aria-label="${escapeHtml(city.city)} · ${escapeHtml(tr('city.pick'))}"
+          style="opacity:var(--cobe-visible-${city.id},0)">
+          <span class="t" data-globe-time="${index}">${local}</span>
+          <span>${escapeHtml(city.city)}</span>
+        </button>`;
+      });
+
+      if (missing > 0 && attempt < 3) {
+        requestAnimationFrame(() => renderGlobeLabels(list, attempt + 1));
+      }
+    }
+
+    function syncGlobe(): void {
+      const list = globeCities();
+      globe?.setCities(list);
+      renderGlobeLabels(list);
+    }
+
+    function initGlobe(): void {
+      const stage = root.querySelector<HTMLElement>('[data-role="globe-stage"]');
+      const canvas = stage?.querySelector<HTMLCanvasElement>('[data-role="globe-canvas"]');
+      if (!stage || !canvas) return;
+
+      const hasWebGL = (() => {
+        try {
+          const probe = document.createElement('canvas');
+          return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
+        } catch {
+          return false;
+        }
+      })();
+
+      if (!hasWebGL) {
+        stage.dataset.globeState = 'unsupported';
+        return;
+      }
+
+      void import('../lib/globe')
+        .then((mod) => {
+          globe = mod.mountGlobe(canvas, {
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            onPick: (slot) => openPicker(slot),
+          });
+          stage.dataset.globeState = 'ready';
+          syncGlobe();
+        })
+        .catch((err: unknown) => {
+          console.error('[globe] 初始化失败', err);
+          stage.dataset.globeState = 'unsupported';
+        });
+    }
+
+    // 等首屏稳定后再加载地球：LCP 是标题与时间，不该被 3D 抢带宽
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(initGlobe, { timeout: 1500 });
+    } else {
+      window.setTimeout(initGlobe, 600);
+    }
 
     function render(): void {
       const now = nowInstant();

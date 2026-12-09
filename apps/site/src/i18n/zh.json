@@ -35,5 +35,7 @@
   "copy.none": "暂无可复制的时段",
   "overlap.gapWhy": "{a} {start} 时，{b}是 {other} —— 两边的工作时段错开了",
   "city.close": "关闭",
-  "city.current": "当前"
+  "city.current": "当前",
+  "globe.hint": "拖动旋转 · 点城市可切换",
+  "globe.alt": "世界地图，标注两座城市的位置"
 }
