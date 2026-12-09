@@ -48,7 +48,7 @@ pnpm test     # 当前故意为红：not implemented: zonedAt（第二批转绿�
 | 语言 | TypeScript（strict） | 时间计算的 bug 多为类型错（offset 当 timestamp） |
 | 样式 | Tailwind CSS | — |
 | 时区计算 | luxon + Intl，元数据 @vvo/tzdb | IANA 规则，不手写 UTC 偏移 |
-| 3D 地球 | cobe（首选） | 单 shader、体积小、无 three.js 依赖 |
+| 3D 地球 | 自绘 WebGL（cobe 2.1 验证后推翻，见 ADR 0006） | cobe 的光照方向写死，做不出真实晨昏线（M5-3 硬判据）。自绘后 chunk 7.9 KB + 掩码 8.3 KB，仍无 three.js |
 | 托管 | Cloudflare Workers 静态资源 | 静态请求免费无限量；后续可原地加后端 |
 
 **核心约束**：所有时区运算只在 `packages/tz-core`，页面不许直接算；所有文案走 i18n 字典，不在组件里写死。
