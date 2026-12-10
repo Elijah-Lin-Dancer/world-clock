@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>离线 — 世界时钟</title>
+    <style>
+      /* 离线兜底页不加载任何外部资源——它出现的时机恰恰是网络不可用 */
+      html { background: #06090f; color: #e8eef7; font-family: system-ui, sans-serif; }
+      body { display: grid; place-items: center; min-height: 100dvh; margin: 0; text-align: center; }
+      main { padding: 2rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+      p { color: #9fb0c0; margin: 0; line-height: 1.6; }
+      .dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; background: #2ee6c5; margin-bottom: 1.25rem; box-shadow: 0 0 12px #2ee6c5; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="dot"></span>
+      <h1>当前离线</h1>
+      <p>网络恢复后即可使用完整站点。<br />已缓存过的页面（首页、工具页）仍可离线打开。</p>
+    </main>
+  </body>
+</html>
