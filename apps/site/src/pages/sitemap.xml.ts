@@ -37,6 +37,8 @@ export const GET: APIRoute = async () => {
   // 少一个斜杠，Cloudflare 会 301 一次 —— 622 条全 301 等于把抓取预算白送掉，
   // 而 Search Console 会把它报成「已提交的网址有重定向」。这一处最容易被忽略。
   pair('/', '/en/', '1.0', 'hourly');
+  // 关于页（ADR 0015）：支撑页，优先级低于索引页与内容页；内容稳定，不装作天天更新。
+  pair('/about/', '/en/about/', '0.5', 'monthly');
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
   pair('/guides/', '/en/guides/', '0.8', 'weekly');
   pair('/zones/', '/en/zones/', '0.8', 'weekly');

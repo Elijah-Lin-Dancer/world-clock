@@ -1,0 +1,79 @@
+---
+/**
+ * About page (`/en/about/`).
+ *
+ * The last of the four core pages named in M6-c (see ADR 0015). Content scope:
+ * the tool itself only — it does not repeat the home FAQ or the city/zone/country
+ * pages. Language is fixed by route: this file is English, under the /en prefix.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { plainGraph } from '../../lib/seo';
+import { t, tf, altPath } from '../../i18n/ui';
+import { COUNTRY_TZDB_VERSION } from '@world-clock/tz-core/time';
+
+const lang = 'en' as const;
+const site = t(lang, 'site.title');
+const title = tf(lang, 'about.title', { site });
+const description = t(lang, 'about.description');
+const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <div class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href="/en/" class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {site}
+      </a>
+      <a
+        href={altPath('zh', Astro.url.pathname)}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang="zh-CN"
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <main class="flex-1">
+      <p class="label mt-8">{t(lang, 'about.kicker')}</p>
+      <h1 class="mt-2.5 text-[1.5rem] font-semibold leading-[1.25] tracking-tight sm:text-3xl">
+        {t(lang, 'about.h1')}
+      </h1>
+      <p class="mt-3 text-[0.9375rem] leading-relaxed text-ink-dim">{t(lang, 'about.lead')}</p>
+
+      <section class="mt-9" aria-labelledby="about-why">
+        <h2 id="about-why" class="text-base font-semibold tracking-tight">{t(lang, 'about.why.title')}</h2>
+        <p class="mt-2 text-sm leading-relaxed text-ink-dim">{t(lang, 'about.why.body')}</p>
+        <ol class="mt-4 grid gap-2.5">
+          {[t(lang, 'about.step1'), t(lang, 'about.step2'), t(lang, 'about.step3')].map((step, i) => (
+            <li class="card flex gap-3 px-4 py-3">
+              <span class="label text-mint">{i + 1}</span>
+              <span class="text-[0.875rem] leading-relaxed">{step}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section class="mt-9" aria-labelledby="about-data">
+        <h2 id="about-data" class="text-base font-semibold tracking-tight">{t(lang, 'about.data.title')}</h2>
+        <p class="mt-2 text-sm leading-relaxed text-ink-dim">
+          {tf(lang, 'about.data.body', { version: COUNTRY_TZDB_VERSION })}
+        </p>
+      </section>
+
+      <section class="mt-9" aria-labelledby="about-lang">
+        <h2 id="about-lang" class="text-base font-semibold tracking-tight">{t(lang, 'about.lang.title')}</h2>
+        <p class="mt-2 text-sm leading-relaxed text-ink-dim">{t(lang, 'about.lang.body')}</p>
+      </section>
+
+      <section class="mt-9" aria-labelledby="about-scope">
+        <h2 id="about-scope" class="text-base font-semibold tracking-tight">{t(lang, 'about.scope.title')}</h2>
+        <p class="mt-2 text-sm leading-relaxed text-ink-dim">{t(lang, 'about.scope.body')}</p>
+      </section>
+
+      <nav class="mt-10 text-sm" aria-label={t(lang, 'about.crumb')}>
+        <a href="/en/" class="text-mint underline decoration-mint/40 underline-offset-4">← {site}</a>
+      </nav>
+    </main>
+  </div>
+</BaseLayout>
