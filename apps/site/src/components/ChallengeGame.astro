@@ -27,6 +27,7 @@ const m = messagesFor(lang);
 const base = lang === 'zh' ? '' : '/en';
 
 const clientKeys = [
+  'play.difficulty',
   'play.question',
   'play.progress',
   'play.correct',
@@ -90,6 +91,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       <section class="card mt-3 p-5 sm:p-7" aria-labelledby="q-label">
         <div class="flex items-baseline justify-between gap-3">
           <span class="label" id="q-label" data-role="progress">{tf(lang, 'play.progress', { n: 1, total: 5 })}</span>
+          {/* 难度徽标：1–3 个点，由题目的时差与跨日事实决定（纯展示，不参与计分） */}
+          <span class="text-xs text-ink-faint" data-role="difficulty" aria-label={t(lang, 'play.difficulty')}></span>
         </div>
 
         <h2 class="mt-2 text-lg font-medium leading-snug sm:text-xl" data-role="question">
@@ -219,6 +222,9 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       answered = false;
       const { askTime } = explain(q);
       progressEl.textContent = msg('play.progress', { n: index + 1, total });
+      // 难度徽标：●●○ 一眼看出这题为什么难（跨日/半小时偏移/大时差）
+      const diffEl = root?.querySelector<HTMLElement>('[data-role="difficulty"]');
+      if (diffEl) diffEl.textContent = '●'.repeat(q.level) + '○'.repeat(3 - q.level);
       questionEl.textContent = msg('play.question', { ask: q.askCity, time: askTime, answer: q.answerCity });
       feedbackEl!.textContent = '';
       nextBtn.classList.add('hidden');

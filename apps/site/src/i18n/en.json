@@ -275,5 +275,9 @@
   "zonepage.kicker": "Time zone",
   "zonepage.now": "Local time",
   "zonepage.offset": "Offset from UTC",
-  "zonepage.sameZone": "Same time zone"
+  "zonepage.sameZone": "Same time zone",
+  "play.difficulty": "Difficulty",
+  "clock.sunLine": "↑ {sunrise} · ↓ {sunset} · {dayLength} daylight",
+  "clock.polarDay": "Polar day",
+  "clock.polarNight": "Polar night"
 }

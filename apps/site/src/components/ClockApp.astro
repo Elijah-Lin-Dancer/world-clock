@@ -112,6 +112,13 @@ const workEnd = 18;
           </div>
 
           {/*
+            日出日落（S 扩展）：tz-core sun.ts 的天文计算复用到首页卡片。
+            数据是「打开页面当天」的——用户问的是「那边今天几点天亮」。
+            极昼/极夜城市（如朗伊尔城不在此表，但查塔姆类高纬有）显式标注而不是空行。
+          */}
+          <div class="mt-1 text-xs text-ink-faint" data-role="sun"></div>
+
+          {/*
             城市页入口（M5-2 判据：从地球点进来 ≤2 次操作）。
             链接必须放在 `button[data-pick]` **外面** —— button 里嵌 a 是非法 HTML，
             点起来也会被 button 抢走。这里单独一行，比塞进标题行更不容易误点。
@@ -307,6 +314,7 @@ const workEnd = 18;
     resolveLocal,
     searchCities,
     listCities,
+    sunTimes,
     zoneBySlug,
     zonedAt,
     type CityMeta,
@@ -491,6 +499,28 @@ const workEnd = 18;
           meta?.country ?? '';
         card.querySelector<HTMLElement>('[data-role="offset"]')!.textContent =
           offsetLabel(at.utcOffsetMinutes);
+
+        // 日出日落：sunTimes 用「现在」这个时刻附近的太阳位置——页面开着跨过午夜时，
+        // 时间轴在走，这里也跟着翻到新的一天（与 dateLine 同源）
+        const sunEl = card.querySelector<HTMLElement>('[data-role="sun"]');
+        if (sunEl) {
+          if (meta) {
+            const sun = sunTimes(meta.lat, meta.lng, now);
+            if (sun.kind === 'polar-day') {
+              sunEl.textContent = tr('clock.polarDay');
+            } else if (sun.kind === 'polar-night') {
+              sunEl.textContent = tr('clock.polarNight');
+            } else {
+              const rise = sun.sunrise ? hhmm(zonedAt(zone, sun.sunrise).local) : '—';
+              const set = sun.sunset ? hhmm(zonedAt(zone, sun.sunset).local) : '—';
+              const dm = sun.dayLengthMinutes;
+              const dayLength = lang === 'zh' ? `${Math.floor(dm / 60)}时${dm % 60}分` : `${Math.floor(dm / 60)}h${dm % 60}m`;
+              sunEl.textContent = tr('clock.sunLine', { sunrise: rise, sunset: set, dayLength });
+            }
+          } else {
+            sunEl.textContent = '';
+          }
+        }
 
         // 城市页链接：href 与文字都跟着当前城市走。
         // 没有 slug（理论上不会发生）就退回首页，绝不产出 `/city/` 这种 404 链接。

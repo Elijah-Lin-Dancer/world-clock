@@ -3,6 +3,7 @@ import { zonedAt } from '@world-clock/tz-core';
 import {
   EMPTY_STATE,
   dailyChallenges,
+  difficultyLevel,
   explain,
   hashSeed,
   msUntilTomorrow,
@@ -169,5 +170,26 @@ describe('日期辅助', () => {
     expect(ms).toBeGreaterThan(0);
     expect(ms).toBeLessThanOrEqual(86_400_000);
     expect(ms).toBe(3_600_000);
+  });
+});
+
+describe('difficultyLevel：难度分级规则（S4 扩展）', () => {
+  it('整小时且 <5h = 1', () => {
+    expect(difficultyLevel(60, false)).toBe(1);
+    expect(difficultyLevel(240, false)).toBe(1);
+  });
+
+  it('恰好 5h、半小时/45 分钟偏移、5–9h = 2', () => {
+    expect(difficultyLevel(300, false)).toBe(2);
+    expect(difficultyLevel(330, false)).toBe(2); // 印度 +5:30
+    expect(difficultyLevel(45, false)).toBe(2);
+    expect(difficultyLevel(480, false)).toBe(2);
+  });
+
+  it('≥9h 或跨日 = 3', () => {
+    expect(difficultyLevel(540, false)).toBe(3);
+    expect(difficultyLevel(720, false)).toBe(3);
+    expect(difficultyLevel(120, true)).toBe(3);
+    expect(difficultyLevel(45, true)).toBe(3);
   });
 });

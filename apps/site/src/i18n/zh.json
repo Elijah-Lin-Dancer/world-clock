@@ -275,5 +275,9 @@
   "zonepage.kicker": "时区",
   "zonepage.now": "当地时间",
   "zonepage.offset": "与 UTC 的偏移",
-  "zonepage.sameZone": "同一个时区"
+  "zonepage.sameZone": "同一个时区",
+  "play.difficulty": "难度",
+  "clock.sunLine": "↑ {sunrise} · ↓ {sunset} · 昼长 {dayLength}",
+  "clock.polarDay": "极昼",
+  "clock.polarNight": "极夜"
 }

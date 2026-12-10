@@ -73,6 +73,22 @@ export interface ChallengeQuestion {
   /** `HH:mm` 候选，含正确答案 */
   readonly options: readonly string[];
   readonly answerIndex: number;
+  /** 难度 1–3（S4 扩展）：纯装饰性提示，不参与计分——不做积分商城（R8） */
+  readonly level: 1 | 2 | 3;
+}
+
+/**
+ * 难度分级：给「这题为什么难」一个可解释的规则，而不是拍脑袋。
+ *
+ * - **1**：整小时时差且 ≤5 小时——心算一次就到
+ * - **2**：半小时/45 分钟偏移（印度 +5:30 一类，要先想偏移再换算）或 5–9 小时
+ * - **3**：≥9 小时（反直觉地跨过大半个地球）或**答案跨日**（「那边是前一天/后一天」）
+ */
+export function difficultyLevel(diffMinutes: number, crossDay: boolean): 1 | 2 | 3 {
+  const abs = Math.abs(diffMinutes);
+  if (crossDay || abs >= 9 * 60) return 3;
+  if (abs % 60 !== 0 || abs >= 5 * 60) return 2;
+  return 1;
 }
 
 const poolCache = new Map<string, readonly CityMeta[]>();
@@ -143,6 +159,13 @@ export function dailyChallenges(dayKey: string, lang: 'zh' | 'en', count = 5): r
     if (picked.has(pairKey)) continue;
     picked.add(pairKey);
 
+    // 难度：时差非整点（半/45 分钟偏移）升档；答案跨日（当地日期与出题日不同）是最高档
+    const answerAt = zonedAt(answer.zone, at).local;
+    const askAt = zonedAt(ask.zone, at).local;
+    const crossDay =
+      answerAt.day !== askAt.day || answerAt.month !== askAt.month || answerAt.year !== askAt.year;
+    const level = difficultyLevel(Math.abs(answerOffset - askOffset), crossDay);
+
     const correct = hmOf(answer.zone, at);
     const options = [correct];
     for (const delta of shifted) {
@@ -170,6 +193,7 @@ export function dailyChallenges(dayKey: string, lang: 'zh' | 'en', count = 5): r
       at,
       options,
       answerIndex: options.indexOf(correct),
+      level,
     });
   }
 

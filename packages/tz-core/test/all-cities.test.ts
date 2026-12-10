@@ -140,3 +140,4 @@ beforeAll(() => {
   // all-cities 模块加载时即注册扩展行；这里只是确保导入副作用已发生
   expect(CITY_FULL_ROWS.length).toBeGreaterThan(0);
 });
+
