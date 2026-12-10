@@ -246,5 +246,19 @@
   "facts.c6t": "Standard time was invented by the railways",
   "facts.c6b": "Before the 19th century every town kept its own local solar time, and neighbouring towns could differ by minutes. Train schedules were impossible to coordinate. The 1884 International Meridian Conference fixed Greenwich as the prime meridian, creating the global time zone system.",
   "facts.c7t": "Time zones belong to countries, not continents",
-  "facts.c7b": "Governments decide their time zone and can change it at will. Greenland dropped summer daylight saving in 2023; most of Mexico abolished it in 2022; Russia used permanent daylight saving from 2011 to 2014, then reverted. A place's time rules are not natural law — they are a decree."
+  "facts.c7b": "Governments decide their time zone and can change it at will. Greenland dropped summer daylight saving in 2023; most of Mexico abolished it in 2022; Russia used permanent daylight saving from 2011 to 2014, then reverted. A place's time rules are not natural law — they are a decree.",
+  "nav.earth": "Earth right now",
+  "earth.kicker": "See the time",
+  "earth.h1": "Earth right now",
+  "earth.subtitle": "A spinning Earth whose day and night sides come from the real position of the sun. Drag it, or scrub 12 hours ahead, and watch the terminator sweep across continents.",
+  "earth.alt": "Earth showing current day and night, lit side is daytime, dark side is night, city markers show featured cities",
+  "earth.loading": "Drawing the Earth…",
+  "earth.follow": "Face the sun",
+  "earth.pause": "Pause",
+  "earth.play": "Resume",
+  "earth.reset": "Reset view",
+  "earth.time": "Time (UTC)",
+  "earth.12hAgo": "-12h",
+  "earth.now": "Now",
+  "earth.hint": "Drag to rotate · time slider moves the sun · lit side is day, warm band is the terminator · no WebGL needed"
 }

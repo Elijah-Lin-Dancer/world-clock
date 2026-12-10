@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import EarthApp from '../../components/EarthApp.astro';
+import { appGraph } from '../../lib/seo';
+import { t, altPath } from '../../i18n/ui';
+
+const lang = 'en' as const;
+const title = `${t(lang, 'earth.h1')} — ${t(lang, 'site.title')}`;
+const description = t(lang, 'earth.subtitle');
+const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <EarthApp lang={lang} altHref={altPath('zh', Astro.url.pathname)} />
+</BaseLayout>

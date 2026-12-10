@@ -1,0 +1,243 @@
+---
+/**
+ * 2D 正射地球 —— 「更炫的交互」，且无 WebGL 依赖（沙箱与低端机都能看）。
+ *
+ * 与首页的 WebGL 地球同源：太阳方向用 tz-core 的 subsolarVector 真算，
+ * 坐标约定一致，陆地用同一张 earth-mask.png。渲染器换成 Canvas 2D 点阵：
+ * 采样经纬网格的陆地点，逐点正射投影 + 光照着色，于是晨昏线、极昼极夜、
+ * 自转都是真的，不是贴图。
+ *
+ * 服务端只输出容器与说明；地球由客户端脚本绘制。数学在 lib/earth.ts（可测）。
+ */
+import { listCities } from '@world-clock/tz-core';
+import { t, messagesFor, type Lang } from '../i18n/ui';
+
+interface Props { lang: Lang; altHref: string }
+const { lang, altHref } = Astro.props;
+const messages = messagesFor(lang);
+const earthCities = listCities({ locale: lang })
+  .filter((c) => c.featured)
+  .map((c) => ({ name: c.city, lat: c.lat, lng: c.lng }));
+---
+
+<div id="earth-app" class="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-5 pb-8 pt-6 sm:px-8"
+  data-lang={lang}>
+  <header class="flex items-center justify-between">
+    <a href={lang === 'zh' ? '/' : '/en/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+      {t(lang, 'site.title')}
+    </a>
+    <a href={altHref} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}>{t(lang, 'nav.switch')}</a>
+  </header>
+
+  <main class="mt-6 flex-1">
+    <p class="label">{t(lang, 'earth.kicker')}</p>
+    <h1 class="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{t(lang, 'earth.h1')}</h1>
+    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-dim">{t(lang, 'earth.subtitle')}</p>
+
+    <div class="mt-5 flex flex-col items-center">
+      <div class="earth-wrap relative w-full max-w-[560px]">
+        <canvas id="earth-canvas" class="block aspect-square w-full touch-none" role="img"
+          aria-label={t(lang, 'earth.alt')}></canvas>
+        <div id="earth-loading" class="absolute inset-0 flex items-center justify-center text-sm text-ink-faint">
+          {t(lang, 'earth.loading')}
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <button id="earth-follow" type="button" class="earth-btn">{t(lang, 'earth.follow')}</button>
+        <button id="earth-play" type="button" class="earth-btn">{t(lang, 'earth.pause')}</button>
+        <button id="earth-north" type="button" class="earth-btn">{t(lang, 'earth.reset')}</button>
+      </div>
+
+      <div class="mt-4 w-full max-w-[560px]">
+        <label class="label flex items-center justify-between">
+          <span>{t(lang, 'earth.time')}</span>
+          <span id="earth-time-label" class="font-mono text-ink-dim"></span>
+        </label>
+        <input id="earth-slider" type="range" min="-720" max="720" value="0" step="1"
+          class="mt-2 w-full accent-[var(--color-mint)]" aria-label={t(lang, 'earth.time')} />
+        <p class="mt-1 flex justify-between text-[0.65rem] text-ink-faint">
+          <span>{t(lang, 'earth.12hAgo')}</span><span>{t(lang, 'earth.now')}</span><span>+12h</span>
+        </p>
+      </div>
+
+      <p class="mt-4 text-xs leading-relaxed text-ink-faint">{t(lang, 'earth.hint')}</p>
+    </div>
+  </main>
+</div>
+
+<script type="application/json" id="earth-messages" set:html={JSON.stringify(messages)} />
+<script type="application/json" id="earth-cities" set:html={JSON.stringify(earthCities)} />
+
+<script>
+  import { geoVector, project, litFactor, landAt, spinFacingSun, type Vec3 } from '../lib/earth';
+  import { subsolarVector } from '@world-clock/tz-core';
+
+  async function init(root: HTMLElement): Promise<void> {
+    const msg = JSON.parse(document.getElementById('earth-messages')!.textContent!) as Record<string, string>;
+    const cities = JSON.parse(document.getElementById('earth-cities')!.textContent!) as { name: string; lat: number; lng: number }[];
+    const tr = (k: string): string => msg[k] ?? k;
+
+    const canvas = root.querySelector<HTMLCanvasElement>('#earth-canvas')!;
+    const ctx = canvas.getContext('2d')!;
+    const loading = root.querySelector<HTMLElement>('#earth-loading')!;
+    const followBtn = root.querySelector<HTMLButtonElement>('#earth-follow')!;
+    const playBtn = root.querySelector<HTMLButtonElement>('#earth-play')!;
+    const northBtn = root.querySelector<HTMLButtonElement>('#earth-north')!;
+    const slider = root.querySelector<HTMLInputElement>('#earth-slider')!;
+    const timeLabel = root.querySelector<HTMLElement>('#earth-time-label')!;
+
+    let landPoints: [number, number][] = []; // [lat, lng]
+    let spin = 0, pitch = 0.25, velocity = 0;
+    let playing = true;
+    let offsetMin = 0; // 时间偏移（分钟）
+    let lastAt = performance.now();
+    let dragging = false, lastX = 0, lastY = 0;
+
+    // 采样陆地经纬点（step 2°），只做一次
+    async function loadMask(): Promise<void> {
+      const img = new Image();
+      img.src = `${import.meta.env.BASE_URL}earth-mask.png`;
+      await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('mask')); });
+      const off = document.createElement('canvas');
+      off.width = img.width; off.height = img.height;
+      const octx = off.getContext('2d')!;
+      octx.drawImage(img, 0, 0);
+      const alpha = octx.getImageData(0, 0, off.width, off.height).data;
+      for (let lat = -88; lat <= 88; lat += 2) {
+        for (let lng = -180; lng < 180; lng += 2) {
+          if (landAt(alpha, off.width, off.height, lat, lng)) landPoints.push([lat, lng]);
+        }
+      }
+      loading.style.display = 'none';
+    }
+
+    function sizeCanvas(): void {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function draw(): void {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const R = Math.min(w, h) * 0.46;
+      ctx.clearRect(0, 0, w, h);
+
+      const at = Date.now() + offsetMin * 60_000;
+      const [sx, sy, sz] = subsolarVector(at as never);
+      const sun: Vec3 = { x: sx, y: sy, z: sz };
+
+      // 球面底色
+      const cx = w / 2, cy = h / 2;
+      const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R);
+      g.addColorStop(0, '#10263a'); g.addColorStop(1, '#060b14');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+      // 陆地点：昼面青绿，夜面暗青，晨昏附近偏暖
+      const dotR = Math.max(1.1, R / 190);
+      for (const [lat, lng] of landPoints) {
+        const v = geoVector(lat, lng);
+        const p = project(v, spin, pitch, R);
+        if (!p.visible) continue;
+        const light = litFactor(v, sun);
+        if (light < 0.06) ctx.fillStyle = 'rgba(70,104,120,0.35)';
+        else if (light < 0.3) ctx.fillStyle = 'rgba(255,180,120,0.75)';
+        else ctx.fillStyle = `rgba(46,230,197,${(0.4 + light * 0.55).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(cx + p.sx, cy + p.sy, dotR, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 城市点：昼面一颗脉冲光点 + 名称
+      const now = performance.now();
+      for (const c of cities) {
+        const v = geoVector(c.lat, c.lng);
+        const p = project(v, spin, pitch, R);
+        if (!p.visible) continue;
+        const light = litFactor(v, sun);
+        const x = cx + p.sx, y = cy + p.sy;
+        const pulse = 2 + Math.sin(now / 400 + c.lng) * 0.6;
+        ctx.fillStyle = light > 0.1 ? '#fff6cf' : 'rgba(255,246,207,0.45)';
+        ctx.beginPath(); ctx.arc(x, y, pulse, 0, Math.PI * 2); ctx.fill();
+        if (R > 150) {
+          ctx.font = '11px system-ui, sans-serif';
+          ctx.fillStyle = light > 0.1 ? 'rgba(232,238,247,0.95)' : 'rgba(232,238,247,0.45)';
+          ctx.fillText(c.name, x + 6, y + 3);
+        }
+      }
+
+      // 更新读数
+      const d = new Date(at);
+      timeLabel.textContent = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+    }
+
+    function tick(now: number): void {
+      const dt = Math.min(100, now - lastAt);
+      lastAt = now;
+      if (!dragging) {
+        spin += velocity * dt * 0.00025;
+        velocity *= 0.94;
+        if (Math.abs(velocity) < 0.02) velocity = 0;
+      }
+      if (playing) draw();
+      requestAnimationFrame(tick);
+    }
+
+    // 交互：拖动旋转 + 惯性
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true; velocity = 0; lastX = e.clientX; lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      spin += dx * 0.008;
+      pitch = Math.max(-1.1, Math.min(1.1, pitch + dy * 0.006));
+      velocity = dx * 0.9;
+      draw();
+    });
+    const endDrag = () => { dragging = false; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    followBtn.addEventListener('click', () => {
+      const [sx, sy, sz] = subsolarVector((Date.now() + offsetMin * 60_000) as never);
+      spin = spinFacingSun({ x: sx, y: sy, z: sz }); pitch = 0; velocity = 0; draw();
+    });
+    playBtn.addEventListener('click', () => {
+      playing = !playing;
+      playBtn.textContent = playing ? tr('earth.pause') : tr('earth.play');
+      lastAt = performance.now();
+      draw();
+    });
+    northBtn.addEventListener('click', () => {
+      spin = 0; pitch = 0.25; velocity = 0; draw();
+    });
+    slider.addEventListener('input', () => {
+      offsetMin = Number(slider.value); draw();
+    });
+    window.addEventListener('resize', () => { sizeCanvas(); draw(); });
+
+    sizeCanvas();
+    await loadMask();
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  const el = document.getElementById('earth-app');
+  if (el) void init(el);
+</script>
+
+<style>
+  .earth-btn {
+    font-size: 0.75rem; padding: 0.35rem 0.8rem; border-radius: 9999px;
+    border: 1px solid var(--color-line); color: var(--color-ink-dim);
+    transition: border-color .15s, color .15s;
+  }
+  .earth-btn:hover { border-color: var(--color-mint); color: var(--color-mint); }
+  .earth-wrap { filter: drop-shadow(0 0 24px rgb(46 230 197 / 0.08)); }
+</style>
