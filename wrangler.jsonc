@@ -4,13 +4,8 @@
   "compatibility_date": "2026-12-08",
   "workers_dev": true,
   "preview_urls": false,
-  "main": "./worker.ts",
   "assets": {
     "directory": "./apps/site/dist",
-    "not_found_handling": "404-page",
-    "binding": "ASSETS"
-  },
-  "analytics_engine_datasets": [
-    { "binding": "EVENTS", "dataset": "world_clock_events" }
-  ]
+    "not_found_handling": "404-page"
+  }
 }

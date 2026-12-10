@@ -290,7 +290,6 @@ const workEnd = 18;
 
   import { unlockInStorage } from '../lib/game-storage';
   import { dstTransitionFacts } from '../lib/dst-note';
-  import { trackEvent } from '../lib/analytics';
 
   type Lang = 'zh' | 'en';
 
@@ -607,7 +606,6 @@ const workEnd = 18;
         preview.textContent = pasteText;
         copyBtn.disabled = false;
         copyLabel.textContent = tr('copy.action');
-        trackCopyExposureOnce();
         return;
       }
 
@@ -633,7 +631,6 @@ const workEnd = 18;
       preview.textContent = pasteText;
       copyBtn.disabled = false;
       copyLabel.textContent = tr('copy.action');
-      trackCopyExposureOnce();
       emptyHint.classList.add('hidden');
 
       renderDstNotes(
@@ -646,22 +643,12 @@ const workEnd = 18;
 
     let copyTimer: number | undefined;
 
-    // 「约会议入口」曝光：按钮首次变为可用时记一次，本页生命周期内去重。
-    // 内存标志，刷新即清空 —— 不写 sessionStorage/localStorage（ADR 0016 §3）。
-    let copyExposed = false;
-    function trackCopyExposureOnce(): void {
-      if (copyExposed) return;
-      copyExposed = true;
-      trackEvent('copy_expose', lang);
-    }
-
     async function doCopy(): Promise<void> {
       if (!pasteText) return;
       try {
         await navigator.clipboard.writeText(pasteText);
         copyBtn.dataset.state = 'done';
         copyLabel.textContent = tr('copy.done');
-        trackEvent('copy_click', lang);
       } catch {
         copyBtn.dataset.state = 'failed';
         copyLabel.textContent = tr('copy.failed');
