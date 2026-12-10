@@ -14,7 +14,8 @@
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "gen:cities": "node scripts/gen-cities.mjs",
     "gen:zones": "node scripts/gen-zones.mjs",
-    "gen": "node scripts/gen-cities.mjs && node scripts/gen-zones.mjs",
+    "gen:countries": "node --experimental-strip-types scripts/gen-countries.mjs",
+    "gen": "node scripts/gen-cities.mjs && node scripts/gen-zones.mjs && node --experimental-strip-types scripts/gen-countries.mjs",
     "check:gen": "node scripts/check-generated.mjs"
   },
   "dependencies": {

@@ -1,0 +1,29 @@
+---
+/**
+ * 国家页（英文）。与中文页一一对应（`/en/country/<slug>`）。
+ */
+import { allCountrySlugs } from '@world-clock/tz-core';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import CountryPage from '../../../components/CountryPage.astro';
+import { countryPageModel, countryPageDescription, countryPageTitle } from '../../../lib/country-page';
+import { countryGraph } from '../../../lib/seo';
+import { altPath } from '../../../i18n/ui';
+
+export function getStaticPaths() {
+  return allCountrySlugs().map(({ slug }) => ({ params: { slug } }));
+}
+
+const lang = 'en' as const;
+const slug = Astro.params.slug ?? '';
+const model = countryPageModel(slug, lang);
+if (!model) throw new Error(`国家页数据缺失：${slug}`);
+
+const altHref = altPath('zh', Astro.url.pathname);
+const title = countryPageTitle(model, lang);
+const description = countryPageDescription(model, lang);
+const ld = countryGraph({ lang, url: Astro.url.pathname, title, description, model });
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <CountryPage lang={lang} model={model} altHref={altHref} />
+</BaseLayout>

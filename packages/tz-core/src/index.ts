@@ -68,6 +68,29 @@ export {
   type ZoneSlugEntry,
 } from './zone-slug';
 export { ZONE_TZDB_VERSION } from './generated/zones';
+/**
+ * 国家数据（ADR 0013 决策 3.2）。
+ *
+ * 与 `cities` / `zones` 平行而非重复：`countries` 回答「**这个国家**横跨几个时区、
+ * 分别几点、跨区差多久」。三者的页面内容刻意不重叠。
+ *
+ * 这条旁路**不改动**既有两条主线（309 城 / 317 时区）的任何一行。
+ */
+export {
+  listCountries,
+  countryByCode,
+  countryBySlug,
+  countryZoneCount,
+  countrySlugOf,
+  countryCodeBySlug,
+  allCountrySlugs,
+  type CountryMeta,
+  type CountryAnchor,
+  type CountryCity,
+  type CountrySlugEntry,
+} from './countries';
+export { countrySlug, resolveCountrySlug, COUNTRY_SLUG_OVERRIDES } from './country-slug';
+export { COUNTRY_TZDB_VERSION } from './generated/countries';
 export { subsolarPoint, subsolarVector, type SubsolarPoint } from './solar';
 export {
   sunAltitude,

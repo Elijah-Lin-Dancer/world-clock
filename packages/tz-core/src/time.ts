@@ -75,3 +75,12 @@ export {
   type ZoneSlugEntry,
 } from './zone-slug';
 export { ZONE_TZDB_VERSION } from './generated/zones';
+
+/**
+ * **ADR 0013 决策 3.2 追加**：国家页的「数据依据」要写 tzdb 版本号。
+ *
+ * 与 `ZONE_TZDB_VERSION` 同一个理由放在轻量入口：它是一个字符串常量，
+ * 不带任何数据表。国家页的客户端脚本不需要它（版本号是构建期事实），
+ * 但组件模板要用——放轻量入口可以让国家页不必 import 重入口。
+ */
+export { COUNTRY_TZDB_VERSION } from './generated/countries';

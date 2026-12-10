@@ -1,0 +1,93 @@
+---
+/**
+ * 全部国家索引（`/countries`）。
+ *
+ * 24 个国家页如果只靠「相关链接」互链，会碎成孤岛；
+ * 这一页把整张网收成一个入口，人和爬虫都能从一处走遍全部国家页。
+ *
+ * 与时区索引页（`ZoneIndex.astro`）同一套骨架，但换了个排序理由：
+ * 时区页的读者想的是「UTC+8 有哪些时区」，
+ * 国家页的读者想的是「哪些国家最复杂」——所以按时区数降序排
+ * （ADR 0013 决策 3.6）。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { countryIndex } from '../lib/country-page';
+import { collectionGraph } from '../lib/seo';
+import { t, tf, type Lang, altPath } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const base = lang === 'zh' ? '' : '/en';
+const rows = countryIndex(lang);
+const title = `${t(lang, 'countrypage.indexTitle')} — ${t(lang, 'site.title')}`;
+const description = tf(lang, 'countrypage.indexDesc', { n: rows.length });
+const ld = collectionGraph({
+  lang,
+  url: Astro.url.pathname,
+  title,
+  description,
+  crumbs: [
+    { name: t(lang, 'site.title'), path: lang === 'zh' ? '/' : '/en/' },
+    { name: t(lang, 'countrypage.crumb'), path: `${base}/countries/` },
+  ],
+});
+---
+
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <div class="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-5 pb-12 pt-6 sm:px-8">
+    <header class="flex items-center justify-between">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <a
+        href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
+        class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+        hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+      >
+        {t(lang, 'nav.switch')}
+      </a>
+    </header>
+
+    <main class="flex-1">
+      <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+        <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+        <span class="mx-1.5" aria-hidden="true">/</span>
+        <span aria-current="page">{t(lang, 'countrypage.crumb')}</span>
+      </nav>
+
+      <h1 class="mt-4 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+        {t(lang, 'countrypage.indexTitle')}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'countrypage.indexDesc', { n: rows.length })}</p>
+      <p class="mt-1 text-xs text-ink-faint">{t(lang, 'countrypage.indexIntro')}</p>
+
+      <ul class="mt-6 grid gap-2 sm:grid-cols-2">
+        {
+          rows.map((row) => (
+            <li class="card px-4 py-3 transition-colors hover:border-mint/40">
+              <a href={`${base}/country/${row.slug}/`} class="flex items-baseline justify-between gap-3 no-underline">
+                <span class="min-w-0 truncate text-sm font-medium">{row.country}</span>
+                <span class="flex shrink-0 items-baseline gap-3 text-xs text-ink-faint">
+                  <span>
+                    {t(lang, 'countrypage.indexZones')}
+                    {': '}
+                    {row.zoneCount}
+                  </span>
+                  <span>
+                    {t(lang, 'countrypage.indexSpread')}
+                    {': '}
+                    {row.spread}
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </main>
+  </div>
+</BaseLayout>

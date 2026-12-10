@@ -1,0 +1,381 @@
+---
+/**
+ * 国家页（中文）与国家索引页（M2 切片 ③，ADR 0013）。
+ *
+ * 与已有两类页面的关系：**第三种主语**。
+ * - 城市页回答「这个地方现在怎么样」——日出日落、昼夜、邻居城市
+ * - 时区页回答「这个时区是什么规则」——偏移、夏令时切换、覆盖范围
+ * - 国家页回答「**这个国家横跨几个时区、分别几点、跨区差多久**」
+ *
+ * 三者覆盖的时区高度重叠（309 城 / 317 时区 / 62 个国家时区），
+ * 所以**必须靠主语区分**，否则就是自己跟自己抢搜索结果（ADR 0013 决策 3.3）。
+ *
+ * 三条约束与时区页同源：
+ * 1. 构建期算满，客户端只算时间
+ * 2. 没有 JavaScript 也能读（首屏是构建时刻的时间）
+ * 3. 每页都有出口（回到国家索引、走到该国的时区页）
+ */
+import { COUNTRY_TZDB_VERSION } from '@world-clock/tz-core/time';
+import { BUILD_INSTANT } from '../lib/zone-page';
+import { countryPageHeading, type CountryPageModel } from '../lib/country-page';
+import { dateLong, offsetLabel, splitHours, timeHMS } from '../lib/time-format';
+import { t, tf, messagesFor, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  model: CountryPageModel;
+  altHref: string;
+}
+
+const { lang, model, altHref } = Astro.props;
+const m = messagesFor(lang);
+
+const base = lang === 'zh' ? '' : '/en';
+const colon = lang === 'zh' ? '：' : ': ';
+
+/**
+ * 跨区差的拆解。整数小时时省略分钟，别让用户读「3 小时 0 分」。
+ */
+const spreadParts = splitHours(model.spread.minutes);
+const spreadHours = `${spreadParts.h}h${spreadParts.m ? ` ${spreadParts.m}m` : ''}`;
+
+/**
+ * 下次夏令时切换的日期。
+ *
+ * 用 `Intl` 而不是 `toISOString().slice(0,10)`——后者给的是 UTC 日期，
+ * 在东半球可能差一天（澳洲的切换发生在当地凌晨）。
+ */
+function transitionDate(at: number): string {
+  return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(at);
+}
+
+/** 客户端只带走它要用的那几条文案，不把整份字典塞进每个国家页 */
+const clientKeys = [
+  'countrypage.now',
+  'countrypage.offset',
+  'countrypage.dstOn',
+  'citypage.chipNone',
+  'citypage.chipDst',
+  'citypage.chipStd',
+] as const;
+const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
+---
+
+<div
+  id="country-page"
+  class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8"
+  data-lang={lang}
+  data-slug={model.slug}
+  data-primary-zone={model.primaryZone}
+>
+  <header class="flex items-center justify-between">
+    <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+      {t(lang, 'site.title')}
+    </a>
+    <a
+      href={altHref}
+      class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+    >
+      {t(lang, 'nav.switch')}
+    </a>
+  </header>
+
+  <main class="flex-1">
+    {/* 面包屑：与 JSON-LD 的 BreadcrumbList 逐项对应（首页 / 全部国家 / 本国）。 */}
+    <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
+      <a href={`${base}/`} class="transition-colors hover:text-mint">{t(lang, 'site.title')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <a href={`${base}/countries/`} class="transition-colors hover:text-mint">{t(lang, 'countrypage.crumb')}</a>
+      <span class="mx-1.5" aria-hidden="true">/</span>
+      <span aria-current="page">{model.country}</span>
+    </nav>
+
+    <section class="mt-5 sm:mt-8">
+      <p class="label">{t(lang, 'countrypage.kicker')}</p>
+      <h1 class="mt-2.5 break-words text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+        {countryPageHeading(model, lang)}
+      </h1>
+      <p class="mt-2 text-sm text-ink-dim">
+        {tf(lang, 'countrypage.zonesIntro', { n: model.zones.length })}
+      </p>
+    </section>
+
+    {/* 大时钟：国家主时区（人口最大城市所在时区）的时间。 */}
+    <section class="card mt-5 p-5 sm:mt-7 sm:p-7" aria-labelledby="now-label">
+      <div class="label" id="now-label">{t(lang, 'countrypage.now')}</div>
+      <div class="clock mt-2 text-[3rem] font-semibold sm:text-[4.25rem]" data-live="time">
+        {timeHMS(lang, model.primaryZone, BUILD_INSTANT)}
+      </div>
+      <div class="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-dim">
+        <span data-live="date">{dateLong(lang, model.primaryZone, BUILD_INSTANT)}</span>
+        <span class="text-ink-faint" data-live="offset">{offsetLabel(model.primaryOffsetMinutes)}</span>
+        <span class="rounded-full border border-line px-2 py-0.5 text-xs" data-live="dst-chip">
+          {model.primaryIsDST ? t(lang, 'citypage.chipDst') : t(lang, 'citypage.chipStd')}
+        </span>
+      </div>
+    </section>
+
+    {/* 跨区时间差：国家页的独占内容（ADR 0013 决策 3.3）。
+        时区页只与锚点城市比，不与「本国另一个时区」比。 */}
+    <section class="card mt-3 p-5" aria-labelledby="spread-label">
+      <div class="label" id="spread-label">{t(lang, 'countrypage.spread')}</div>
+      <p class="mt-2 text-lg font-medium">
+        <span class="mr-1.5 text-xs text-ink-faint">{t(lang, 'countrypage.spreadLabel')}</span>
+        {spreadHours}
+      </p>
+      <p class="mt-1 text-xs text-ink-faint">{tf(lang, 'countrypage.spreadIntro', { h: spreadHours })}</p>
+      <div class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-dim">
+        <span>
+          {t(lang, 'countrypage.spreadEarliest')}
+          {colon}
+          <span data-live="spread-earliest">{model.spread.earliest.time}</span>
+          <span class="ml-1.5 text-ink-faint">{model.spread.earliest.zone}</span>
+        </span>
+        <span>
+          {t(lang, 'countrypage.spreadLatest')}
+          {colon}
+          <span data-live="spread-latest">{model.spread.latest.time}</span>
+          <span class="ml-1.5 text-ink-faint">{model.spread.latest.zone}</span>
+        </span>
+      </div>
+    </section>
+
+    {/* 境内时区一览：横向对照，时区页给不出这一层。 */}
+    <section class="mt-8" aria-labelledby="zones-label">
+      <h2 class="text-sm font-semibold" id="zones-label">{t(lang, 'countrypage.zones')}</h2>
+      <p class="mt-1 text-xs text-ink-faint">
+        {tf(lang, 'countrypage.zonesIntro', { n: model.zones.length })}
+      </p>
+      <p class="mt-3 text-xs text-ink-faint">{t(lang, 'countrypage.zoneCity')}</p>
+      <ul class="mt-1.5 grid gap-2">
+        {
+          model.zones.map((row) => (
+            <li
+              class="card flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:border-mint/40"
+              data-zone-row={row.zone}
+            >
+              <div class="min-w-0">
+                <div class="truncate">
+                  {row.citySlug ? (
+                    <a href={`${base}/city/${row.citySlug}/`} class="transition-colors hover:text-mint">
+                      {row.city}
+                    </a>
+                  ) : (
+                    row.city
+                  )}
+                </div>
+                <div class="truncate text-xs text-ink-faint">{row.zone}</div>
+              </div>
+              <div class="flex shrink-0 items-baseline gap-2.5">
+                <span class="text-ink-faint" data-live="zone-time">{row.time}</span>
+                <span class="font-medium" data-live="zone-offset">{offsetLabel(row.offsetMinutes)}</span>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    {/* 主要城市 */}
+    <section class="mt-8" aria-labelledby="cities-label">
+      <h2 class="text-sm font-semibold" id="cities-label">{t(lang, 'countrypage.cities')}</h2>
+      <p class="mt-1 text-xs text-ink-faint">
+        {tf(lang, 'countrypage.citiesIntro', { n: model.cityGroups.reduce((s, g) => s + g.cities.length, 0) })}
+      </p>
+      {/* 按时区分组：同一个时区的城市共享一个时间值，逐行平铺就成了
+          「N 行相同的钟点」——那正是竞品被批评的那种噪声（ADR 0013 第 2.2 节）。 */}
+      <ul class="mt-3 grid gap-2 sm:grid-cols-2">
+        {
+          model.cityGroups.map((group) => (
+            <li class="card px-4 py-3" data-city-zone={group.zone}>
+              <div class="flex items-baseline justify-between gap-3">
+                <a
+                  href={group.zoneSlug ? `${base}/zone/${group.zoneSlug}/` : undefined}
+                  class="min-w-0 truncate text-xs text-ink-faint no-underline transition-colors hover:text-mint"
+                >
+                  {group.zone}
+                </a>
+                <span class="flex shrink-0 items-baseline gap-2.5">
+                  <span class="text-ink-faint" data-live="city-time">{group.time}</span>
+                  <span class="font-medium" data-live="city-offset">{offsetLabel(group.offsetMinutes)}</span>
+                </span>
+              </div>
+              <p class="mt-1.5 text-sm leading-relaxed">
+                {group.cities.map((c) => c.name).join(' · ')}
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    {/* 夏令时概况 */}
+    <section class="card mt-5 p-5" aria-labelledby="dst-label">
+      <div class="label" id="dst-label">{t(lang, 'countrypage.dst')}</div>
+      {
+        model.dst.dstTotal === 0 ? (
+          <p class="mt-2 text-sm text-ink-dim">{t(lang, 'countrypage.dstNone')}</p>
+        ) : (
+          <>
+            <p class="mt-2 text-sm text-ink-dim">
+              {tf(lang, 'countrypage.dstTotal', { n: model.dst.dstTotal })}
+            </p>
+            {model.dst.dstZones > 0 && (
+              <p class="mt-1 text-sm text-ink-dim" data-live="dst-on">
+                {tf(lang, 'countrypage.dstOn', { n: model.dst.dstZones })}
+              </p>
+            )}
+            {model.dst.nextAt !== null && (
+              <p class="mt-2 text-xs text-ink-faint">
+                {t(lang, 'countrypage.dstNext')}
+                {colon}
+                <span data-live="dst-next">{transitionDate(model.dst.nextAt)}</span>
+              </p>
+            )}
+          </>
+        )
+      }
+    </section>
+
+    {/* 该国的时区页出口：国家页与时区页之间的横向链接 */}
+    <section class="mt-8" aria-labelledby="links-label">
+      <h2 class="text-sm font-semibold" id="links-label">{t(lang, 'countrypage.zoneLinks')}</h2>
+      <ul class="mt-3 flex flex-wrap gap-1.5">
+        {
+          model.zones.map((row) => (
+            <li>
+              <a
+                href={`${base}/zone/${row.zoneSlug}/`}
+                class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
+              >
+                {row.zone}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    {/* 数据依据 */}
+    <section class="mt-8 rounded-xl border border-line/60 p-4">
+      <h2 class="text-xs font-semibold text-ink-dim">{t(lang, 'countrypage.basis')}</h2>
+      <p class="mt-1.5 text-xs leading-relaxed text-ink-faint">
+        {tf(lang, 'countrypage.basisBody', { version: COUNTRY_TZDB_VERSION })}
+      </p>
+    </section>
+
+    <a href={`${base}/countries/`} class="btn-primary mt-8 no-underline">
+      {t(lang, 'countrypage.crumb')}
+    </a>
+  </main>
+</div>
+
+<script type="application/json" id="country-messages" set:html={JSON.stringify(clientMessages)} />
+
+<script>
+  /**
+   * 国家页的客户端只做一件事：**把「现在几点」与偏移刷新到打开这一刻**。
+   *
+   * 用 `Intl` 与构建期同一条路径（`time-format.ts`），避免切换那一秒数字跳。
+   *
+   * 注意跨区差**不在客户端重算**：它是「最晚 − 最早」的差，
+   * 两个时区各自的偏移变了才会变——而夏令时切换是几个月一次的事，
+   * 构建会跟上，客户端每秒重算 62 个时区的偏移纯属浪费。
+   */
+  import { nowInstant, zonedAt } from '@world-clock/tz-core/time';
+  import { dateLong, offsetLabel, timeHM, timeHMS } from '../lib/time-format';
+
+  type Lang = 'zh' | 'en';
+
+  const root = document.getElementById('country-page');
+  const messagesEl = document.getElementById('country-messages');
+
+  if (root && messagesEl) {
+    const messages: Record<string, string> = JSON.parse(messagesEl.textContent ?? '{}');
+    const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const primaryZone = root.dataset.primaryZone ?? 'UTC';
+
+    const q = <T extends HTMLElement>(name: string): T | null =>
+      root.querySelector<T>(`[data-live="${name}"]`);
+
+    const timeEl = q('time');
+    const dateEl = q('date');
+    const offsetEl = q('offset');
+    const dstChip = q('dst-chip');
+    const dstOnEl = q('dst-on');
+
+    /** 境内时区一览的每一行 */
+    const zoneRows = [...root.querySelectorAll<HTMLElement>('[data-zone-row]')].map((el) => ({
+      zone: el.dataset.zoneRow ?? '',
+      timeEl: el.querySelector<HTMLElement>('[data-live="zone-time"]'),
+      offsetEl: el.querySelector<HTMLElement>('[data-live="zone-offset"]'),
+    }));
+
+    /** 主要城市的每一行 */
+    const cityRows = [...root.querySelectorAll<HTMLElement>('[data-city-zone]')].map((el) => ({
+      zone: el.dataset.cityZone ?? '',
+      timeEl: el.querySelector<HTMLElement>('[data-live="city-time"]'),
+      offsetEl: el.querySelector<HTMLElement>('[data-live="city-offset"]'),
+    }));
+
+    const msg = (key: string, vars?: Record<string, string | number>): string => {
+      const raw = messages[key] ?? key;
+      if (!vars) return raw;
+      return raw.replace(/\{(\w+)\}/g, (whole, name: string) =>
+        name in vars ? String(vars[name]) : whole,
+      );
+    };
+
+    let timer = 0;
+
+    const tick = (): void => {
+      const now = nowInstant();
+      const primary = zonedAt(primaryZone, now);
+
+      if (timeEl) timeEl.textContent = timeHMS(lang, primaryZone, now);
+      if (dateEl) dateEl.textContent = dateLong(lang, primaryZone, now);
+      if (offsetEl) offsetEl.textContent = offsetLabel(primary.utcOffsetMinutes);
+      if (dstChip) {
+        dstChip.textContent = primary.isDST ? msg('citypage.chipDst') : msg('citypage.chipStd');
+      }
+
+      for (const row of zoneRows) {
+        if (!row.zone) continue;
+        if (row.timeEl) row.timeEl.textContent = timeHM(lang, row.zone, now);
+        if (row.offsetEl) row.offsetEl.textContent = offsetLabel(zonedAt(row.zone, now).utcOffsetMinutes);
+      }
+      for (const row of cityRows) {
+        if (!row.zone) continue;
+        if (row.timeEl) row.timeEl.textContent = timeHM(lang, row.zone, now);
+        if (row.offsetEl) row.offsetEl.textContent = offsetLabel(zonedAt(row.zone, now).utcOffsetMinutes);
+      }
+
+      // 「此刻有 N 个时区在实行夏令时」——N 会随切换日改变，所以每次重算。
+      // 统计口径与构建期一致：境内每个时区各算一次 zonedAt。
+      if (dstOnEl) {
+        const on = zoneRows.filter((row) => row.zone && zonedAt(row.zone, now).isDST).length;
+        dstOnEl.textContent = msg('countrypage.dstOn', { n: on });
+      }
+    };
+
+    tick();
+    timer = window.setInterval(tick, 1000);
+
+    // 页面隐藏时停表：标签页切走后每秒重算纯属浪费电
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        window.clearInterval(timer);
+      } else {
+        tick();
+        timer = window.setInterval(tick, 1000);
+      }
+    });
+  }
+</script>

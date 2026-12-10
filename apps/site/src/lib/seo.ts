@@ -12,10 +12,11 @@
  * 2. **不写 `@context` 在节点里**，只有最外层图写一次。
  * 3. **文本必须与页面可见文本一致**（FAQ 尤其如此）：参数从字典取，与组件同源。
  */
-import { listCities } from '@world-clock/tz-core';
+import { listCities, zoneSlug } from '@world-clock/tz-core';
 import { SITE_URL } from '../config';
 import { htmlLang, t, tf, type Lang } from '../i18n/ui';
 import type { CityPageModel } from './city-page';
+import type { CountryPageModel } from './country-page';
 import type { ZonePageModel } from './zone-page';
 
 export type LdNode = Record<string, unknown>;
@@ -237,6 +238,72 @@ export function zoneGraph(args: {
       { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
       { name: t(args.lang, 'zonepage.crumb'), path: args.lang === 'zh' ? '/zones/' : '/en/zones/' },
       { name: args.model.zone, path: args.url },
+    ]),
+  ]);
+}
+
+/**
+ * 国家页：WebSite + WebPage(about→Country) + Country + DefinedTermSet + Breadcrumb。
+ *
+ * 为什么用 `Country`（Place 子类）而时区页用 `DefinedTerm`：
+ * 国家**是**地点，塞 `Place` 是对的事实；时区不是地点，硬塞 `Place` 是错的事实。
+ * 同一个站点里两种主语用两种类型，是 ADR 0013 决策 3.5 的要求。
+ *
+ * 该国覆盖的时区用 `DefinedTerm` 表达，并归入一个 `DefinedTermSet`——
+ * 与时区页的时区词表是**两个不同的词表**（一个是「时区这个词表」，
+ * 一个是「这个国家覆盖的时区集合」），`@id` 各不相同。
+ *
+ * `geo` 只写**代表城市**的坐标，不写国家的中心点：
+ * 国家没有单一中心点，编一个出来就是编数据（铁律 1）。
+ * `addressCountry` 用 ISO 代码，展示用的名字退到 `name`（本地化），
+ * 两者不能混——`addressCountry` 必须是 `CN` 这样的代码。
+ */
+export function countryGraph(args: {
+  lang: Lang;
+  url: string;
+  title: string;
+  description: string;
+  model: CountryPageModel;
+}): string {
+  const placeId = `${abs(args.url)}#place`;
+  const crumbId = `${abs(args.url)}#breadcrumb`;
+  const setId = `${abs(args.url)}#termset`;
+  const anchor = args.model.zones.find((z) => z.zone === args.model.primaryZone);
+  return graph([
+    webSite(args.lang),
+    webPage({ ...args, type: 'WebPage', aboutId: placeId, breadcrumbId: crumbId }),
+    {
+      '@type': 'Country',
+      '@id': placeId,
+      name: args.model.country,
+      alternateName: args.model.country === args.model.countryEn ? undefined : args.model.countryEn,
+      address: { '@type': 'PostalAddress', addressCountry: args.model.countryCode },
+      geo: anchor
+        ? {
+            '@type': 'GeoCoordinates',
+            latitude: anchor.lat,
+            longitude: anchor.lng,
+          }
+        : undefined,
+    },
+    {
+      '@type': 'DefinedTermSet',
+      '@id': setId,
+      name: args.model.country,
+      url: abs(args.url),
+      inLanguage: htmlLang(args.lang),
+      hasDefinedTerm: args.model.zones.map((z) => ({
+        '@type': 'DefinedTerm',
+        '@id': `${abs(args.url)}#zone-${zoneSlug(z.zone)}`,
+        name: z.zone,
+        termCode: z.zone,
+        url: abs(`${args.lang === 'zh' ? '' : '/en'}/zone/${zoneSlug(z.zone)}/`),
+      })),
+    },
+    breadcrumb(args.url, [
+      { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
+      { name: t(args.lang, 'countrypage.crumb'), path: args.lang === 'zh' ? '/countries/' : '/en/countries/' },
+      { name: args.model.country, path: args.url },
     ]),
   ]);
 }

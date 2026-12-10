@@ -7,7 +7,7 @@
  * 换来完全可控的输出，比装一个插件再跟它的默认行为搏斗便宜。
  */
 import type { APIRoute } from 'astro';
-import { allCitySlugs, allZoneSlugs } from '@world-clock/tz-core';
+import { allCitySlugs, allCountrySlugs, allZoneSlugs } from '@world-clock/tz-core';
 import { guideSlugs } from '../lib/guides';
 import { SITE_URL } from '../config';
 
@@ -40,6 +40,7 @@ export const GET: APIRoute = async () => {
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
   pair('/guides/', '/en/guides/', '0.8', 'weekly');
   pair('/zones/', '/en/zones/', '0.8', 'weekly');
+  pair('/countries/', '/en/countries/', '0.8', 'weekly');
   for (const { slug } of allCitySlugs()) {
     pair(`/city/${slug}/`, `/en/city/${slug}/`, '0.6', 'daily');
   }
@@ -57,6 +58,20 @@ export const GET: APIRoute = async () => {
    */
   for (const { slug } of allZoneSlugs()) {
     pair(`/zone/${slug}/`, `/en/zone/${slug}/`, '0.55', 'weekly');
+  }
+
+  /**
+   * 国家页（ADR 0013）。
+   *
+   * 优先级给 `0.6`（与城市页同档，高于时区页的 0.55）：
+   * 「美国时间」这类查询的量级不比「东京几点」小，而国家页的内容
+   * （跨区时间差）比时区页更接近用户真正要找的东西。
+   *
+   * `changefreq` 给 `weekly`：国家页的结构（境内时区、代表城市、夏令时概况）
+   * 是稳的，变的只有「现在几点」——那是页面上的一行数字。
+   */
+  for (const { slug } of allCountrySlugs()) {
+    pair(`/country/${slug}/`, `/en/country/${slug}/`, '0.6', 'weekly');
   }
 
   /**

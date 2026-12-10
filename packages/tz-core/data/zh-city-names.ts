@@ -100,6 +100,7 @@ export const ZH_CITY_NAMES: Readonly<Record<string, string>> = {
   'Europe/Athens': '雅典',
   'Europe/Lisbon': '里斯本',
   'Europe/Kyiv': '基辅',
+  'Europe/Simferopol': '辛菲罗波尔',
   'Europe/Istanbul': '伊斯坦布尔',
   'Europe/Moscow': '莫斯科',
   'Europe/Bucharest': '布加勒斯特',

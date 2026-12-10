@@ -244,7 +244,7 @@ export const CITY_ROWS: readonly CityTuple[] = [
 ['Asia/Amman','Amman','JO',31.95,35.9333,1060000,'Az Zarqa|Irbid|As Salt|Al Aqabah','安曼'],
 ['Europe/Minsk','Minsk','BY',53.9,27.5666,1691069,'Homyel|Mahilyow|Vitsyebsk|Hrodna','明斯克'],
 ['Europe/Moscow','Moscow','RU',55.7522,37.6155,10452000,'St. Petersburg|Nizhny Novgorod|Rostov|Kazan','莫斯科'],
-['Europe/Simferopol','Sevastapol','UA',44.6,33.465,346833,'Simferopol|Kerch|Yevpatoriya|Yalta',''],
+['Europe/Simferopol','Sevastapol','UA',44.6,33.465,346833,'Simferopol|Kerch|Yevpatoriya|Yalta','辛菲罗波尔'],
 ['Asia/Damascus','Damascus','SY',33.5,36.3,2466000,'Aleppo|Hims|Hamah|Al Ladhiqiyah','大马士革'],
 ['Europe/Istanbul','Istanbul','TR',41.105,29.01,10003305,'Ankara|Izmir|Bursa|Adana','伊斯坦布尔'],
 ['Asia/Tehran','Tehran','IR',35.6719,51.4243,7513155,'Mashhad|Isfahan|Karaj|Tabriz','德黑兰'],
