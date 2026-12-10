@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { allCitySlugs, citySlug, citySlugOf, zoneBySlug } from '../src/index';
+import { citySlug } from '../src/index';
+// ADR 0017：扩展城也占用 slug 空间，重名/往返断言必须走全量入口（模块加载即注册）
+import { allCityEntries, citySlugOf, zoneBySlug } from '../src/all-cities';
 
 /**
  * slug 是**对外承诺的地址**，测试要钉的是「稳定」，不只是「能用」。
@@ -25,11 +27,14 @@ describe('citySlug：英文名 → URL 片段', () => {
 });
 
 describe('全部城市的 slug 索引', () => {
-  const entries = allCitySlugs();
+  // ADR 0017：slug 以城市为键，一个 zone 可有多城（深圳/北京同 zone 不同 slug）。
+  // 不变量改为：featured 每 zone 恰好一个 slug；全量 slug 仍然唯一。
+  const entries = allCityEntries();
 
-  it('每个时区恰好一个 slug', () => {
-    expect(entries.length).toBeGreaterThan(300);
-    expect(new Set(entries.map((e) => e.zone)).size).toBe(entries.length);
+  it('featured 每个时区恰好一个 slug，全量 slug 唯一', () => {
+    const featured = entries.filter((e) => e.featured);
+    expect(featured.length).toBeGreaterThan(300);
+    expect(new Set(featured.map((e) => e.zone)).size).toBe(featured.length);
     expect(new Set(entries.map((e) => e.slug)).size).toBe(entries.length);
   });
 
@@ -37,8 +42,8 @@ describe('全部城市的 slug 索引', () => {
     for (const e of entries) expect(e.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
   });
 
-  it('slug → zone → slug 可往返', () => {
-    for (const e of entries) {
+  it('featured 城 slug → zone → slug 可往返', () => {
+    for (const e of entries.filter((x) => x.featured)) {
       expect(zoneBySlug(e.slug)).toBe(e.zone);
       expect(citySlugOf(e.zone)).toBe(e.slug);
     }
@@ -53,11 +58,15 @@ describe('全部城市的 slug 索引', () => {
 describe('重名城市：干净地址给人多的那个', () => {
   // 这 4 组是 305 个城市里全部的重名。期望值是**产品决定**，不是巧合：
   // 智利的圣地亚哥、牙买加的金斯敦才是用户搜「Santiago」「Kingston」时要的那个。
+  // ADR 0017 后 slug 以城市为键；扩展城进入同一竞争池但永不挤占 featured 的干净地址。
+  // 变化：吉隆坡（zone 名城市优先修正）拿回 george-town？不——featured 恒赢，
+  // 开曼乔治敦保住干净地址，马来乔治敦成为扩展城 george-town-my；
+  // 玻利维亚圣克鲁斯同样降为扩展城 santa-cruz-bo。
   const pinned: [string, string, string][] = [
     ['santiago', 'America/Santiago', 'santiago-do'],
     ['kingston', 'America/Jamaica', 'kingston-nf'],
-    ['george-town', 'Asia/Kuala_Lumpur', 'george-town-ky'],
-    ['santa-cruz', 'America/La_Paz', 'santa-cruz-ec'],
+    ['george-town', 'America/Cayman', 'george-town-my'],
+    ['santa-cruz', 'Pacific/Galapagos', 'santa-cruz-bo'],
   ];
 
   for (const [slug, winner, runnerUp] of pinned) {
@@ -80,7 +89,8 @@ describe('分解不出来的字母', () => {
   });
 
   it('这些城市在真实数据里的 slug', () => {
-    expect(citySlugOf('Europe/Copenhagen')).toBe('kobenhavn');
+    // ADR 0017 代表城修正：København → Copenhagen（zone 名字面城市）
+    expect(citySlugOf('Europe/Copenhagen')).toBe('copenhagen');
     expect(citySlugOf('Europe/Oslo')).toBe('oslo');
   });
 });

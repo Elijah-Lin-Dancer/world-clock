@@ -37,6 +37,17 @@ export {
 export { CITY_TZDB_VERSION, FEATURED_ZONE_ORDER } from './generated/cities';
 export { listCities, searchCities, cityByZone } from './cities';
 export { citySlug, citySlugOf, zoneBySlug, allCitySlugs, type CitySlugEntry } from './slug';
+/**
+ * 城市级条目（ADR 0017）。未加载 `./all-cities` 时只有 featured 309 条；
+ * 城市页 / sitemap / 懒加载 picker 用 `@world-clock/tz-core/all-cities` 的同名导出。
+ */
+export {
+  allCityEntries,
+  cityEntryBySlug,
+  registerExtraCityRows,
+  slugOfCity,
+  type CityEntry,
+} from './slug';
 
 /**
  * 时区元数据（ADR 0012 决策 3.5）。

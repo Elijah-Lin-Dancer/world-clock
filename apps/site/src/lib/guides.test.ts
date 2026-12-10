@@ -170,8 +170,9 @@ describe('指南内容层 · 内容质量', () => {
   });
 
   it('relatedCities 里的城市 slug 真实存在', async () => {
-    const { allCitySlugs } = await import('@world-clock/tz-core');
-    const known = new Set(allCitySlugs().map((c) => c.slug));
+    // ADR 0017：城市页已含扩展城，存在性必须走全量入口（index 只有 featured 309）
+    const { allCityEntries } = await import('@world-clock/tz-core/all-cities');
+    const known = new Set(allCityEntries().map((c) => c.slug));
     for (const lang of ['zh', 'en'] as const) {
       for (const entry of toEntries(filterByLang(sortAll(docs), lang))) {
         for (const slug of entry.relatedCities) {

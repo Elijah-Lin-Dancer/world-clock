@@ -13,6 +13,7 @@
  * 3. **文本必须与页面可见文本一致**（FAQ 尤其如此）：参数从字典取，与组件同源。
  */
 import { listCities, zoneSlug } from '@world-clock/tz-core';
+import { allCities } from '@world-clock/tz-core/all-cities';
 import { SITE_URL } from '../config';
 import { htmlLang, t, tf, type Lang } from '../i18n/ui';
 import type { CityPageModel } from './city-page';
@@ -406,7 +407,7 @@ export function ogLocale(lang: Lang): { self: string; other: string } {
 
 /** FAQ 条目：文案来自字典，城市数从城市表取 —— 不写字面量 309。 */
 export function faqItems(lang: Lang): readonly { q: string; a: string }[] {
-  const n = listCities().length;
+  const n = allCities().length; // ADR 0017：全量城市数（923），不再写 309
   const pairs = [
     ['faq.q1', 'faq.a1'],
     ['faq.q2', 'faq.a2'],

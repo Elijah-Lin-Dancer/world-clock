@@ -19,7 +19,8 @@
  *    「先滚 300 条再找到北京」是 M1 的反例。
  */
 import { CITY_ROWS, FEATURED_ZONE_ORDER } from './generated/cities';
-import type { CityMeta, ZoneId } from './types';
+import { citySlugOf, slugOfCity } from './slug';
+import type { CityMeta } from './types';
 
 type Locale = 'zh' | 'en';
 
@@ -52,6 +53,50 @@ function countryName(code: string, locale: Locale): string {
 }
 
 const listCache = new Map<Locale, readonly CityMeta[]>();
+
+/**
+ * 任意城市行 → CityMeta（featured 与扩展城共用同一构造，字段口径不漂移）。
+ *
+ * 入参是解包后的字段而不是裸 tuple：core 表 8 列（带别名）、扩展表 7 列（无别名），
+ * 用对象承接让两种 tuple 在各自的 map 里解包，类型不用玩 union 花活。
+ */
+export interface CityRowLike {
+  readonly zone: string;
+  readonly cityEn: string;
+  readonly countryCode: string;
+  readonly lat: number;
+  readonly lng: number;
+  readonly population: number;
+  readonly aliasesRaw: string;
+  readonly zh: string;
+}
+
+export function cityMetaFromRow(row: CityRowLike, locale: Locale): CityMeta {
+  const { zone, cityEn, countryCode, lat, lng, population, aliasesRaw, zh } = row;
+  // slug 以城市为键（ADR 0017）：扩展城与 featured 城都按 zone+城市名查，
+  // 不能用 citySlugOf(zone)——那会拿到 zone 代表城的 slug，扩展城会张冠李戴
+  const slug = slugOfCity(zone, cityEn);
+  if (!slug) throw new Error(`cityMetaFromRow: ${zone}/${cityEn} 没有 slug`);
+  return {
+    zone: zone as CityMeta['zone'],
+    slug,
+    city: locale === 'zh' && zh !== '' ? zh : cityEn,
+    cityEn,
+    country: countryName(countryCode, locale),
+    countryCode,
+    lat,
+    lng,
+    population,
+    // 中文名同时进别名：英文界面下用中文搜索仍然要能命中（检索不分语言）
+    aliases: [
+      ...(aliasesRaw === '' ? [] : aliasesRaw.split('|')),
+      ...(zh !== '' && zh !== cityEn ? [zh] : []),
+    ],
+    // featured 是**城市身份**不是 zone 身份（ADR 0017）：深圳与北京同 zone，
+    // 北京是代表城、深圳是扩展城。判据 = 该城 slug 是否就是 zone 的代表 slug
+    featured: slug === citySlugOf(zone),
+  };
+}
 const indexCache = new Map<Locale, ReadonlyMap<string, CityMeta>>();
 
 /**
@@ -66,22 +111,10 @@ export function listCities(options?: { locale?: Locale }): readonly CityMeta[] {
 
   const built = CITY_ROWS.map((row): CityMeta => {
     const [zone, cityEn, countryCode, lat, lng, population, aliases, zh] = row;
-    return {
-      zone: zone as ZoneId,
-      city: locale === 'zh' && zh !== '' ? zh : cityEn,
-      cityEn,
-      country: countryName(countryCode, locale),
-      countryCode,
-      lat,
-      lng,
-      population,
-      // 中文名同时进别名：英文界面下用中文搜索仍然要能命中（检索不分语言）
-      aliases: [
-        ...(aliases === '' ? [] : aliases.split('|')),
-        ...(zh !== '' && zh !== cityEn ? [zh] : []),
-      ],
-      featured: featuredRank.has(zone),
-    };
+    return cityMetaFromRow(
+      { zone, cityEn, countryCode, lat, lng, population, aliasesRaw: aliases, zh },
+      locale,
+    );
   }).sort((a, b) => {
     const ra = featuredRank.get(a.zone) ?? Number.MAX_SAFE_INTEGER;
     const rb = featuredRank.get(b.zone) ?? Number.MAX_SAFE_INTEGER;
@@ -108,12 +141,15 @@ function fold(input: string): string {
     .replace(/[\s\-_/'.]/g, '');
 }
 
-/** 100 = 完全相同，80 = 前缀，55 = 词首，30 = 包含，0 = 不中。 */
+/**
+ * 打分：主字段（城市名/时区名）100 = 完全相同，80 = 前缀，55 = 词首，30 = 包含；
+ * 别名字段整体降一档（92/70/50/25）——**同名真实城市必须赢 zone 群别名**
+ * （ADR 0017：搜「深圳」要命中深圳市，而不是靠别名排在首位的北京代表城）。
+ * 别名降权不影响无竞争场景：没有真实城市时别名照样排第一。
+ */
 function scoreOf(city: CityMeta, query: string): number {
-  const fields = [city.cityEn, city.city, city.zone, ...city.aliases];
   let best = 0;
-
-  for (const field of fields) {
+  for (const field of [city.cityEn, city.city, city.zone]) {
     const value = fold(field);
     if (value === '') continue;
     if (value === query) best = Math.max(best, 100);
@@ -122,6 +158,17 @@ function scoreOf(city: CityMeta, query: string): number {
       // 命中词首比命中词中更可能是用户想要的（搜 "york" 时 New York 优于 Yorkshire）
       const atWordStart = /[\s\-_/'.]/.test(field[field.length - value.length - 1] ?? '');
       best = Math.max(best, atWordStart ? 55 : 30);
+    }
+  }
+
+  for (const field of city.aliases) {
+    const value = fold(field);
+    if (value === '') continue;
+    if (value === query) best = Math.max(best, 92);
+    else if (value.startsWith(query)) best = Math.max(best, 70);
+    else if (value.includes(query)) {
+      const atWordStart = /[\s\-_/'.]/.test(field[field.length - value.length - 1] ?? '');
+      best = Math.max(best, atWordStart ? 50 : 25);
     }
   }
 
@@ -139,9 +186,22 @@ export function searchCities(
   keyword: string,
   options?: { locale?: Locale; limit?: number },
 ): readonly CityMeta[] {
-  const locale = options?.locale ?? 'zh';
+  return searchWithin(listCities(options), keyword, options);
+}
+
+/**
+ * 在**给定城市集合**内搜索（ADR 0017）。
+ *
+ * `searchCities` 搜 core 表（309 代表城）；`all-cities` 入口把扩展城合并进集合后
+ * 调同一个函数——打分与排序只有一份实现，两层搜索结果不可能漂移。
+ */
+export function searchWithin(
+  metas: readonly CityMeta[],
+  keyword: string,
+  options?: { locale?: Locale; limit?: number },
+): readonly CityMeta[] {
   const limit = options?.limit ?? 8;
-  const all = listCities({ locale });
+  const all = metas;
   const query = fold(keyword.trim());
 
   if (query === '') {

@@ -42,6 +42,24 @@ import { zoneAliasTable } from '@world-clock/tz-core';
 /** Cloudflare 官方上限：每个 `_redirects` 文件 2000 条静态规则。 */
 const MAX_STATIC_RULES = 2000;
 
+/**
+ * 城市 slug 的人工重定向（ADR 0017）。
+ *
+ * 城市粒度升级修正「zone 名字面城市优先」后，6 个曾经的代表城（人口 < 50 万、
+ * 不进扩展表）退出了城市表——它们的页面随之消失，但 URL 可能已被搜索引擎收录。
+ * 一条 301 把旧地址引到同 zone 新代表城页，比 404 诚实。
+ *
+ * 维护纪律：只在生成器修正代表城、且旧城不满足扩展表门槛时新增；重跑 check:dist
+ * 会验证目标页存在。slug 规则本身单一真源在 tz-core `slug.ts`，此处只记历史 URL。
+ */
+const CITY_SLUG_REDIRECTS: readonly (readonly [from: string, to: string])[] = [
+  ['reynosa', 'matamoros'], // America/Matamoros 代表城修正
+  ['malakal', 'juba'], // Africa/Juba
+  ['brikama', 'banjul'], // Africa/Banjul
+  ['manzini', 'mbabane'], // Africa/Mbabane
+  ['sevastapol', 'simferopol'], // Europe/Simferopol
+];
+
 /** 每条重定向声明有 1000 字符上限。 */
 const MAX_LINE_LENGTH = 1000;
 
@@ -57,6 +75,10 @@ export default function redirects(): AstroIntegration {
           // 两语各一条：中文站 `/zone/…`、英文站 `/en/zone/…`
           rules.push(`/zone/${aliasSlug}/ /zone/${canonicalSlug}/ 301`);
           rules.push(`/en/zone/${aliasSlug}/ /en/zone/${canonicalSlug}/ 301`);
+        }
+        for (const [from, to] of CITY_SLUG_REDIRECTS) {
+          rules.push(`/city/${from}/ /city/${to}/ 301`);
+          rules.push(`/en/city/${from}/ /en/city/${to}/ 301`);
         }
 
         if (rules.length > MAX_STATIC_RULES) {
@@ -92,7 +114,9 @@ export default function redirects(): AstroIntegration {
         const filePath = decodeURIComponent(outFile.pathname);
         writeFileSync(filePath, body, 'utf8');
 
-        logger.info(`已生成 _redirects：${pairs.length} 个别名 → ${rules.length} 条 301 规则`);
+        logger.info(
+          `已生成 _redirects：${pairs.length} 个时区别名 + ${CITY_SLUG_REDIRECTS.length} 条城市修正 → ${rules.length} 条 301 规则`,
+        );
       },
     },
   };

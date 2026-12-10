@@ -155,29 +155,53 @@ const hours = [0, 6, 12, 18, 24];
     endEl.innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 18 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
 
     const MAX = 6;
-    let zones: string[] = [];
+    /* ── 全量城市（ADR 0017，懒加载）──────────────────────
+     * 与 Converter 同构：featured 选项 value 是 zone（URL 兼容），扩展城是 `~<slug>`。
+     * 状态存原始 value；计算用解析出的 zone，名字跟着用户选的城走。 */
+    let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
+    /** 各行的原始选项 value（zone 或 ~slug） */
+    let zoneValues: string[] = [];
     let icsText = '';
     let copyText = '';
     /** 推荐时段下标（null=未推荐）。来自 URL 的 pick 参数。 */
     let pick: number | null = null;
 
-    const opts = (sel: string): string => cityPairs.map(([z, n]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(z)}</option>`).join('');
+    /** 选项 value → { zone, name } */
+    function resolveValue(v: string): { zone: string; name: string } {
+      if (v.startsWith('~')) {
+        const meta = fullLib?.cityMetaBySlug(v.slice(1), { locale: lang });
+        if (meta) return { zone: meta.zone as string, name: meta.city };
+      }
+      return { zone: v, name: nameMap.get(v) ?? v };
+    }
+
+    const opts = (sel: string): string => {
+      const base = cityPairs.map(([z, n]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(z)}</option>`).join('');
+      const ext = fullLib
+        ? fullLib
+            .allCities({ locale: lang })
+            .filter((c) => !c.featured)
+            .map((c) => `<option value="${esc(`~${c.slug}`)}"${`~${c.slug}` === sel ? ' selected' : ''}>${esc(`${c.city} · ${c.cityEn}`)}</option>`)
+            .join('')
+        : '';
+      return base + ext;
+    };
     function renderCities(): void {
-      citiesEl.innerHTML = zones.map((z, i) => `<div class="flex items-center gap-2 mt-city" data-idx="${i}">
-        <select class="conv-select mt-city-sel min-w-0 flex-1" aria-label="${esc(tr('meeting.participant'))}">${opts(z)}</select>
-        <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint" aria-label="${esc(tr('meeting.remove'))} · ${esc(z)}">${esc(tr('meeting.remove'))}</button>
+      citiesEl.innerHTML = zoneValues.map((v, i) => `<div class="flex items-center gap-2 mt-city" data-idx="${i}">
+        <select class="conv-select mt-city-sel min-w-0 flex-1" aria-label="${esc(tr('meeting.participant'))}">${opts(v)}</select>
+        <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint" aria-label="${esc(tr('meeting.remove'))} · ${esc(v)}">${esc(tr('meeting.remove'))}</button>
       </div>`).join('');
     }
     function syncUrl(): void {
       const p = new URLSearchParams();
-      p.set('zones', zones.join(','));
+      p.set('zones', zoneValues.join(','));
       p.set('date', dateEl.value);
       p.set('work', `${startEl.value}-${endEl.value}`);
       if (pick !== null) p.set('pick', String(pick));
       history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
     }
     function render(): void {
-      if (zones.length < 2) {
+      if (zoneValues.length < 2) {
         slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.needTwo'))}</p>`;
         axisEl.innerHTML = '';
         visitorEl.innerHTML = '';
@@ -185,8 +209,14 @@ const hours = [0, 6, 12, 18, 24];
         return;
       }
       const work = { startMinute: Number(startEl.value) * 60, endMinute: Number(endEl.value) * 60 };
+      const resolved = zoneValues.map(resolveValue);
       const model = meetingModel({
-        zones, anchorZone: zones[0], date: dateEl.value, work, lang, names: zones.map(nameOf),
+        zones: resolved.map((r) => r.zone),
+        anchorZone: resolved[0]!.zone,
+        date: dateEl.value,
+        work,
+        lang,
+        names: resolved.map((r) => r.name),
       });
       axisEl.innerHTML = model.rows.map((row) => `<div class="flex items-center gap-3">
         <div class="w-25 shrink-0 truncate text-right text-xs text-ink-dim">${esc(row.name)}</div>
@@ -229,22 +259,26 @@ const hours = [0, 6, 12, 18, 24];
     }
 
     addBtn.addEventListener('click', () => {
-      if (zones.length >= MAX) return;
-      zones.push(zones.includes('Asia/Tokyo') ? 'Europe/London' : 'Asia/Tokyo');
+      if (zoneValues.length >= MAX) return;
+      zoneValues.push(zoneValues.includes('~osaka') || zonesIncludesRaw('Asia/Tokyo') ? 'Europe/London' : 'Asia/Tokyo');
       renderCities(); render();
     });
+    /** 原始 value 里是否已含某 zone（含扩展城展开后的 zone） */
+    function zonesIncludesRaw(zone: string): boolean {
+      return zoneValues.some((v) => resolveValue(v).zone === zone);
+    }
     citiesEl.addEventListener('change', (e) => {
       const sel = (e.target as HTMLElement).closest('.mt-city-sel') as HTMLSelectElement | null;
       if (!sel) return;
       const wrap = sel.closest('.mt-city') as HTMLElement;
-      zones[Number(wrap.dataset.idx)] = sel.value;
+      zoneValues[Number(wrap.dataset.idx)] = sel.value;
       render();
     });
     citiesEl.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('.conv-remove') as HTMLButtonElement | null;
       if (!btn) return;
       const wrap = btn.closest('.mt-city') as HTMLElement;
-      zones.splice(Number(wrap.dataset.idx), 1);
+      zoneValues.splice(Number(wrap.dataset.idx), 1);
       renderCities(); render();
     });
     dateEl.addEventListener('input', render);
@@ -276,7 +310,7 @@ const hours = [0, 6, 12, 18, 24];
       if (pick !== null) {
         const fresh = slotsEl.querySelector<HTMLButtonElement>('.mt-pick[data-i="' + i + '"]');
         const q = shareQuery({
-          zones, date: dateEl.value,
+          zones: zoneValues.map((v) => resolveValue(v).zone), date: dateEl.value,
           work: { startHour: Number(startEl.value), endHour: Number(endEl.value) },
           pick: pick!,
         });
@@ -292,24 +326,37 @@ const hours = [0, 6, 12, 18, 24];
       }
     });
 
-    // URL 还原；无参数用默认城市 + 浏览器 UTC 当天
+    // URL 还原；必须在全量库就绪后执行——`~slug` 选项要先可解析。
+    // 懒加载失败也不致命：裸 zone 值照常还原（core 309 城可用）。
     const p = new URLSearchParams(location.search);
-    const zs = p.get('zones');
-    if (zs) {
-      const parsed = zs.split(',').filter((z) => nameMap.has(z)).slice(0, MAX);
-      zones = parsed.length >= 2 ? parsed : JSON.parse(root.dataset.defaultZones!);
-    } else {
-      zones = JSON.parse(root.dataset.defaultZones!);
+    function restoreAndRender(): void {
+      const zs = p.get('zones');
+      const validValue = (v: string): boolean =>
+        nameMap.has(v) || (v.startsWith('~') && (fullLib?.cityMetaBySlug(v.slice(1)) !== undefined));
+      if (zs) {
+        const parsed = zs.split(',').filter(validValue).slice(0, MAX);
+        zoneValues = parsed.length >= 2 ? parsed : JSON.parse(root.dataset.defaultZones!);
+      } else {
+        zoneValues = JSON.parse(root.dataset.defaultZones!);
+      }
+      if (p.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(p.get('date')!)) dateEl.value = p.get('date')!;
+      else dateEl.value = new Date().toISOString().slice(0, 10);
+      const w = p.get('work');
+      if (w && /^\d{1,2}-\d{1,2}$/.test(w)) {
+        const [s, e] = w.split('-').map(Number);
+        startEl.value = String(s); endEl.value = String(e);
+      }
+      pick = parsePick(p.get('pick'), 99);
+      // opts() 在 fullLib 就绪后已包含扩展选项，不需要再追加
+      renderCities();
+      render();
     }
-    if (p.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(p.get('date')!)) dateEl.value = p.get('date')!;
-    else dateEl.value = new Date().toISOString().slice(0, 10);
-    const w = p.get('work');
-    if (w && /^\d{1,2}-\d{1,2}$/.test(w)) {
-      const [s, e] = w.split('-').map(Number);
-      startEl.value = String(s); endEl.value = String(e);
-    }
-    pick = parsePick(p.get('pick'), 99);
-    renderCities(); render();
+    void (async () => {
+      try {
+        fullLib = await import('@world-clock/tz-core/all-cities');
+      } catch { /* core 309 城照常可用 */ }
+      restoreAndRender();
+    })();
   }
   const el = document.getElementById('meeting-app');
   if (el) init(el);

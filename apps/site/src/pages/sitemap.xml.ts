@@ -8,6 +8,8 @@
  */
 import type { APIRoute } from 'astro';
 import { allCitySlugs, allCountrySlugs, allZoneSlugs } from '@world-clock/tz-core';
+// ADR 0017：城市条目要走全量入口（模块加载即注册扩展城），否则 sitemap 只有 309 城
+import '@world-clock/tz-core/all-cities';
 import { guideSlugs } from '../lib/guides';
 import { SITE_URL } from '../config';
 

@@ -28,8 +28,9 @@ const cityMapping = ctMod.cityMapping ?? ctMod.default?.cityMapping ?? [];
 
 const { ZH_CITY_NAMES } = await import('../data/zh-city-names.ts');
 const { EN_CITY_NAMES } = await import('../data/en-city-names.ts');
-const { PREFERRED_CITY, EXTRA_COORDS, EXTRA_ALIASES, SEARCH_ALIASES, NO_AUTO_ALIASES, FEATURED_ZONES, EXCLUDED_ZONES } =
+const { PREFERRED_CITY, EXTRA_COORDS, EXTRA_ALIASES, SEARCH_ALIASES, NO_AUTO_ALIASES, FEATURED_ZONES, EXCLUDED_ZONES, CITY_POP_FLOOR } =
   await import('../data/city-extras.ts');
+const { CITY_ZH, CITY_NAME_FIX } = await import('../data/country-cities.ts');
 
 /* ── 索引 city-timezones ──────────────────────────────── */
 
@@ -42,6 +43,9 @@ for (const c of cityMapping) {
   byZone.set(c.timezone, arr);
 }
 for (const arr of byZone.values()) arr.sort((a, b) => (b.pop ?? 0) - (a.pop ?? 0));
+
+/** city-timezones 全量城市平铺（含非 canonical zone，后面按 producedZones 过滤） */
+const allPoolCities = [...byZone.values()].flat();
 
 /** 名字归一化，用于 PREFERRED_CITY 查表（'New Delhi' vs 'New Delhi'、'Yaounde' vs 'Yaoundé'） */
 const norm = (s) =>
@@ -71,7 +75,14 @@ for (const tz of rawTimeZones) {
     city = pool.find((c) => norm(c.city) === want) ?? null;
     if (!city) warnings.push(`${tz.name}: 偏好城市 "${preferredName}" 在 city-timezones 里查不到`);
   }
-  if (!city && pool.length > 0) city = pool[0];
+  if (!city && pool.length > 0) {
+    // zone 名字面城市优先（ADR 0017 扫描发现的一类数据 bug）：
+    // Europe/Rome / Europe/Madrid / America/La_Paz 等 zone 名本身就是城市名，
+    // 而 city-timezones 里 Milan/Barcelona/Santa Cruz 人口更大——按人口取代表城
+    // 会产出「/city/barcelona/ 显示马德里」这种文不对题的页面。
+    const tail = norm(tz.name.split('/').pop().replace(/_/g, ' '));
+    city = pool.find((c) => norm(c.city) === tail) ?? pool[0];
+  }
 
   // 坐标优先级：人工补充 > city-timezones > 无
   let lat = null;
@@ -124,6 +135,53 @@ for (const tz of rawTimeZones) {
     zh: ZH_CITY_NAMES[tz.name] ?? null,
   });
 }
+
+/* ── 扩展城市（ADR 0017 城市粒度升级） ────────────────── */
+
+/** 中文名查找：`CC|原名` → 中文名，键按 norm 归一以容忍重音差异 */
+const zhByCcName = new Map(
+  Object.entries(CITY_ZH).map(([k, v]) => {
+    const [cc, ...rest] = k.split('|');
+    return [`${cc}|${norm(rest.join('|'))}`, v];
+  }),
+);
+const displayFix = new Map(
+  Object.entries(CITY_NAME_FIX).map(([k, v]) => {
+    const [cc, ...rest] = k.split('|');
+    return [`${cc}|${norm(rest.join('|'))}`, v];
+  }),
+);
+
+const featuredKey = new Set(rows.map((r) => `${r.zone}|${norm(r.city)}`));
+const producedZones = new Set(rows.map((r) => r.zone));
+const seenExt = new Set();
+const extRows = [];
+
+for (const c of allPoolCities) {
+  if (!producedZones.has(c.timezone)) continue;
+  if ((c.pop ?? 0) < CITY_POP_FLOOR) continue;
+  const key = `${c.timezone}|${norm(c.city)}`;
+  if (featuredKey.has(key) || seenExt.has(key)) continue;
+  seenExt.add(key);
+
+  // 显示名：通行写法修正（`Sao Paulo` → `São Paulo`），查找键仍是原名。
+  // 字段名是 `iso2`（city-timezones 没有 countryCode 字段）。
+  const cc = c.iso2 ?? '';
+  const cityDisplay = displayFix.get(`${cc}|${norm(c.city)}`) ?? c.city;
+  const zh = zhByCcName.get(`${cc}|${norm(c.city)}`) ?? '';
+
+  extRows.push({
+    zone: c.timezone,
+    city: cityDisplay,
+    cc,
+    lat: Math.round(c.lat * 1e4) / 1e4,
+    lng: Math.round(c.lng * 1e4) / 1e4,
+    pop: Math.round(c.pop ?? 0),
+    zh,
+  });
+}
+
+extRows.sort((a, b) => b.pop - a.pop || (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : 0) || (a.city < b.city ? -1 : 1));
 
 /* ── 校验 ─────────────────────────────────────────────── */
 
@@ -197,18 +255,84 @@ ${FEATURED_ZONES.map((z) => `  '${z}',`).join('\n')}
 `;
 const code = header + lines.join('\n') + '\n' + footer;
 
+/* ── 体积预算（先定义，core 与 full 共用） ─────────────── */
+
+const FULL_GZIP_BUDGET_KB = 20;
+const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+
+/* ── core 产物 cities.ts ─────────────────────────────── */
+
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, code, 'utf8');
 
 const rawBytes = Buffer.byteLength(code, 'utf8');
 const gzBytes = gzipSync(code, { level: 9 }).length;
-const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 
-console.log(`✓ ${rows.length} 城 → ${outFile}`);
+console.log(`✓ ${rows.length} 城（zone 代表城）→ ${outFile}`);
 console.log(`  原始 ${kb(rawBytes)} / gzip ${kb(gzBytes)}（ADR 0003 目标 ≤ 20 KB gzip）`);
 
 if (gzBytes > 20 * 1024) {
-  console.error('✗ 超过 20 KB gzip 上限，需要裁剪别名或坐标精度');
+  console.error('✗ core 表超过 20 KB gzip 上限，需要裁剪别名或坐标精度');
+  process.exit(1);
+}
+
+/* ── 扩展表产物 cities-full.ts ────────────────────────── */
+
+const fullOutFile = resolve(pkgRoot, 'src/generated/cities-full.ts');
+
+const fullHeader = `/**
+ * ⚠️ 自动生成，**勿手改**。改动请编辑 \`data/\` 下的源文件后重跑：
+ *
+ *     pnpm -F @world-clock/tz-core gen:cities
+ *
+ * 扩展城市表（ADR 0017 城市粒度升级）：pop ≥ ${CITY_POP_FLOOR.toLocaleString('en')} 的城市，
+ * **不含** 309 个 zone 代表城（那些在 cities.ts 里，两层在此互补、永不重叠）。
+ *
+ * 消费纪律：本文件**不许进首屏闭包** —— 构建期消费（城市页 / sitemap）没问题；
+ * 客户端只允许在 picker 打开后 \`await import('@world-clock/tz-core/all-cities')\` 懒加载。
+ * gzip 上限 ${FULL_GZIP_BUDGET_KB} KB。
+ *
+ * 结构：[zone, 城市显示名, 国家码, 纬度, 经度, 人口, 中文名（'' = 无，回退显示名）]
+ * 与 cities.ts 不同：**无别名列**（扩展城靠英文名/中文名搜索，别名表会翻倍体积）。
+ */
+
+export type CityFullTuple = readonly [
+  zone: string,
+  city: string,
+  countryCode: string,
+  lat: number,
+  lng: number,
+  population: number,
+  zh: string,
+];
+
+export const CITY_FULL_ROWS: readonly CityFullTuple[] = [
+`;
+
+const fullLines = extRows.map((r) => {
+  return `['${esc(r.zone)}','${esc(r.city)}','${r.cc}',${r.lat},${r.lng},${r.pop},'${esc(r.zh)}'],`;
+});
+
+const fullCode =
+  fullHeader +
+  fullLines.join('\n') +
+  `\n];\n\nexport const CITY_POP_FLOOR_USED = ${CITY_POP_FLOOR};\n`;
+
+const fullGz = gzipSync(fullCode, { level: 9 }).length;
+
+mkdirSync(dirname(fullOutFile), { recursive: true });
+writeFileSync(fullOutFile, fullCode, 'utf8');
+
+console.log(`✓ 扩展 ${extRows.length} 城（pop ≥ ${CITY_POP_FLOOR.toLocaleString('en')}）→ ${fullOutFile}`);
+console.log(`  扩展表原始 ${kb(Buffer.byteLength(fullCode, 'utf8'))} / gzip ${kb(fullGz)}（上限 ${FULL_GZIP_BUDGET_KB} KB）`);
+
+if (fullGz > FULL_GZIP_BUDGET_KB * 1024) {
+  console.error(`✗ 扩展表超过 ${FULL_GZIP_BUDGET_KB} KB gzip 上限，提高 CITY_POP_FLOOR 或裁剪`);
+  process.exit(1);
+}
+
+if (extRows.length < 400) {
+  console.error(`✗ 扩展城只有 ${extRows.length} 座，低于预期（应 ≥400，pop≥50万 约 614），生成逻辑可能出错`);
   process.exit(1);
 }
 
@@ -218,4 +342,5 @@ if (warnings.length > 0) {
 }
 
 const missingZh = rows.filter((r) => !r.zh).length;
-console.log(`  中文名覆盖 ${rows.length - missingZh}/${rows.length}，其余回退英文名`);
+const extZh = extRows.filter((r) => r.zh !== '').length;
+console.log(`  中文名覆盖：core ${rows.length - missingZh}/${rows.length}，扩展 ${extZh}/${extRows.length}，其余回退显示名`);

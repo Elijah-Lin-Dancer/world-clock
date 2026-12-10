@@ -97,6 +97,8 @@ export interface WorkSpan {
  */
 export interface CityMeta {
   readonly zone: ZoneId;
+  /** 城市页地址（ADR 0017：slug 以城市为键，一个 zone 可有多城）。展示与 URL 共用这一个键 */
+  readonly slug: string;
   readonly city: string;
   readonly cityEn: string;
   readonly country: string;

@@ -148,29 +148,67 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
     const copyBtn = root.querySelector<HTMLButtonElement>('#conv-copy')!;
     const tr = (k: string): string => msg[k] ?? k;
     const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-    const nameOf = (zone: string): string => nameMap.get(zone) ?? zone;
+    /* ── 全量城市（ADR 0017，懒加载）──────────────────────
+     * featured 选项的 value 仍是 zone（URL 兼容）；扩展城选项的 value 是 `~<slug>`。
+     * 状态存选项原始 value，用时经 resolveValue 解出 zone 与显示名——
+     * 同一 zone 里「深圳」和「北京」时间相同，但名字必须跟着用户选的那座城走。 */
+    let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
 
-    // URL 状态：?from=<zone>&to=<zone>,<zone>&at=<YYYY-MM-DDTHH:mm>（以源城墙上时间为准）
+    /** 扩展城选项（懒加载后才有内容；featured 选项由 SSR 直出） */
+    function extendedOpts(): { value: string; label: string }[] {
+      if (!fullLib) return [];
+      return fullLib
+        .allCities({ locale: lang })
+        .filter((c) => !c.featured)
+        .map((c) => ({ value: `~${c.slug}`, label: `${c.city} · ${c.cityEn}` }));
+    }
+
+    /** 选项 value → { zone, name }：`~slug` 是扩展城，裸 zone 是 featured（URL 兼容） */
+    function resolveValue(v: string): { zone: string; name: string } {
+      if (v.startsWith('~')) {
+        const meta = fullLib?.cityMetaBySlug(v.slice(1), { locale: lang });
+        if (meta) return { zone: meta.zone as string, name: meta.city };
+      }
+      return { zone: v, name: nameMap.get(v) ?? v };
+    }
+
+    function appendExtendedOptions(): void {
+      for (const o of extendedOpts()) {
+        fromSel.insertAdjacentHTML('beforeend', `<option value="${esc(o.value)}">${esc(o.label)}</option>`);
+      }
+    }
+
+    function optionsHtml(selected: string): string {
+      const base = cityPairs
+        .map(([z, name]) => `<option value="${esc(z)}"${z === selected ? ' selected' : ''}>${esc(name)} · ${esc(z)}</option>`)
+        .join('');
+      const ext = extendedOpts()
+        .map((o) => `<option value="${esc(o.value)}"${o.value === selected ? ' selected' : ''}>${esc(o.label)}</option>`)
+        .join('');
+      return base + ext;
+    }
+
+    // URL 状态：?from=<zone|~slug>&to=<...>&at=<YYYY-MM-DDTHH:mm>（以源城墙上时间为准）
     const params = new URLSearchParams(location.search);
     const MAX = 8;
-    let targetZones: string[] = [];
+    /** 各目标行的原始选项 value（zone 或 ~slug） */
+    let targetValues: string[] = [];
 
-    function targetRow(zone: string, idx: number): string {
-      const opts = cityPairs.map(([z, name]) => `<option value="${esc(z)}"${z === zone ? ' selected' : ''}>${esc(name)} · ${esc(z)}</option>`).join('');
+    function targetRow(value: string, idx: number): string {
       return `<div class="conv-target flex items-center gap-2" data-idx="${idx}">
-        <select class="conv-select conv-target-sel min-w-0 flex-1" aria-label="${esc(tr('converter.selectCity'))}">${opts}</select>
+        <select class="conv-select conv-target-sel min-w-0 flex-1" aria-label="${esc(tr('converter.selectCity'))}">${optionsHtml(value)}</select>
         <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint" aria-label="${esc(tr('converter.remove'))}">${esc(tr('converter.remove'))}</button>
       </div>`;
     }
 
     function renderTargets(): void {
-      targetsEl.innerHTML = targetZones.map(targetRow).join('');
+      targetsEl.innerHTML = targetValues.map(targetRow).join('');
     }
 
     function syncUrl(): void {
       const p = new URLSearchParams();
       p.set('from', fromSel.value);
-      p.set('to', targetZones.join(','));
+      p.set('to', targetValues.join(','));
       if (atInput.value) p.set('at', atInput.value);
       history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
     }
@@ -178,25 +216,33 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
     function render(): void {
       const local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
       if (!local) return;
+      const from = resolveValue(fromSel.value);
+      const targets = targetValues.map(resolveValue);
       const result = convertAt({
-        fromZone: fromSel.value,
+        fromZone: from.zone,
         local,
-        toZones: targetZones,
+        toZones: targets.map((t) => t.zone),
         lang,
-        fromName: nameOf(fromSel.value),
-        toNames: targetZones.map(nameOf),
+        fromName: from.name,
+        toNames: targets.map((t) => t.name),
       });
-      resultsEl.innerHTML = result.rows.map((r) => `
+      // 行与 target 按位置一一对应（convertAt 保序），名字跟着用户选的城走
+      resultsEl.innerHTML = result.rows
+        .map((r, i) => {
+          const name = targets[i]?.name ?? r.zone;
+          return `
         <div class="card flex items-center justify-between gap-3 p-3">
           <div class="min-w-0">
-            <div class="truncate text-sm font-medium">${esc(nameOf(r.zone))}</div>
+            <div class="truncate text-sm font-medium">${esc(name)}</div>
             <div class="text-xs text-ink-faint">${esc(r.date)}${r.dayDelta ? ` · ${esc(dayLabel(lang, r.dayDelta))}` : ''}</div>
           </div>
           <div class="text-right">
             <div class="text-xl font-semibold tabular-nums">${esc(r.time)}</div>
             <div class="text-xs text-ink-faint">${esc(r.abbreviation)}${r.isDST ? ` · ${esc(tr('converter.dstTag'))}` : ''}</div>
           </div>
-        </div>`).join('');
+        </div>`;
+        })
+        .join('');
 
       if (result.sourceResolution === 'gap') {
         noteEl.textContent = tr('converter.gapNote').replace('{n}', String(result.skippedMinutes));
@@ -212,8 +258,8 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
     }
 
     addBtn.addEventListener('click', () => {
-      if (targetZones.length >= MAX) return;
-      targetZones.push(fromSel.value === 'Asia/Tokyo' ? 'Europe/London' : 'Asia/Tokyo');
+      if (targetValues.length >= MAX) return;
+      targetValues.push(fromSel.value === 'Asia/Tokyo' ? 'Europe/London' : 'Asia/Tokyo');
       renderTargets();
       render();
     });
@@ -221,14 +267,14 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       const sel = (e.target as HTMLElement).closest('.conv-target-sel') as HTMLSelectElement | null;
       if (!sel) return;
       const wrap = sel.closest('.conv-target') as HTMLElement;
-      targetZones[Number(wrap.dataset.idx)] = sel.value;
+      targetValues[Number(wrap.dataset.idx)] = sel.value;
       render();
     });
     targetsEl.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('.conv-remove') as HTMLButtonElement | null;
       if (!btn) return;
       const wrap = btn.closest('.conv-target') as HTMLElement;
-      targetZones.splice(Number(wrap.dataset.idx), 1);
+      targetValues.splice(Number(wrap.dataset.idx), 1);
       renderTargets();
       render();
     });
@@ -245,27 +291,43 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       } catch { /* 无剪贴板权限时静默 */ }
     });
 
-    // 还原 URL 状态；无参数时用当前整点（以源城时区为准的墙上时间近似）
-    const fromUrl = params.get('from');
-    const toUrl = params.get('to');
-    const atUrl = params.get('at');
-    if (fromUrl && nameMap.has(fromUrl)) fromSel.value = fromUrl;
-    if (toUrl) {
-      const zs = toUrl.split(',').filter((z) => nameMap.has(z)).slice(0, MAX);
-      targetZones = zs.length ? zs : ['Asia/Tokyo', 'Europe/London', 'America/New_York'];
-    } else {
-      targetZones = JSON.parse(root.dataset.defaultTo!);
+    // 还原 URL 状态；必须在全量库就绪后执行——`~slug` 值的选项要先追加进 select 才能被选中。
+    // 懒加载失败也不致命：裸 zone 值照常解析（core 309 城可用）。
+    function restoreAndRender(): void {
+      const fromUrl = params.get('from');
+      const toUrl = params.get('to');
+      const atUrl = params.get('at');
+
+      appendExtendedOptions();
+
+      const validValue = (v: string): boolean =>
+        nameMap.has(v) || (v.startsWith('~') && (fullLib?.cityMetaBySlug(v.slice(1)) !== undefined));
+
+      if (fromUrl && validValue(fromUrl)) fromSel.value = fromUrl;
+      if (toUrl) {
+        const vs = toUrl.split(',').filter(validValue).slice(0, MAX);
+        targetValues = vs.length ? vs : ['Asia/Tokyo', 'Europe/London', 'America/New_York'];
+      } else {
+        targetValues = JSON.parse(root.dataset.defaultTo!);
+      }
+      if (atUrl && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(atUrl)) {
+        atInput.value = atUrl.slice(0, 16);
+      } else {
+        // 用 UTC 当前整点作为默认，避免静态构建时刻在用户访问时过期
+        const now = new Date();
+        now.setUTCMinutes(0, 0, 0);
+        atInput.value = now.toISOString().slice(0, 16);
+      }
+      renderTargets();
+      render();
     }
-    if (atUrl && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(atUrl)) {
-      atInput.value = atUrl.slice(0, 16);
-    } else {
-      // 用 UTC 当前整点作为默认，避免静态构建时刻在用户访问时过期
-      const now = new Date();
-      now.setUTCMinutes(0, 0, 0);
-      atInput.value = now.toISOString().slice(0, 16);
-    }
-    renderTargets();
-    render();
+
+    void (async () => {
+      try {
+        fullLib = await import('@world-clock/tz-core/all-cities');
+      } catch { /* core 309 城照常可用 */ }
+      restoreAndRender();
+    })();
   }
 
   const el = document.getElementById('converter-app');

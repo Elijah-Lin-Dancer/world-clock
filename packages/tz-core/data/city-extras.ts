@@ -236,3 +236,14 @@ export const EXCLUDED_ZONES: readonly string[] = [
   'Antarctica/DumontDUrville',
   'Antarctica/McMurdo',
 ];
+
+/**
+ * 扩展城市的**人口门槛**（ADR 0017）。
+ *
+ * 城市粒度升级后，城市页从「一 zone 一代表城」扩到「zone→多城市」：
+ * pop ≥ 本门槛的城市各建一页（309 代表城之外的新增 614 座，共 923 城）。
+ *
+ * 50 万是内容质量与工程成本的交点：30 万会再翻 1600 页且重名组暴涨，
+ * 100 万凑不齐「日本 20+ 城市」的内容目标。降门槛 = 改这一个数字重跑 `gen:cities`。
+ */
+export const CITY_POP_FLOOR = 500_000;

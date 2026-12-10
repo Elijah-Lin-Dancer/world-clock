@@ -341,21 +341,36 @@ const workEnd = 18;
     };
 
     const zones: string[] = JSON.parse(root.dataset.zones ?? '[]');
+    /**
+     * 各槽城市的 slug（ADR 0017）：时间计算以 zone 为键，**显示身份以城市为键**——
+     * 扩展城（如深圳）与 zone 代表城（北京）同 zone 不同城，只存 zone 会显示错城市。
+     * 未加载全量表前为 null，展示回退 zone 代表城。
+     */
+    const slotSlugs: (string | null)[] = zones.map((zone) => citySlugOf(zone) ?? null);
     /** 语言前缀。城市页链接与「回到首页」共用，避免两处各拼一遍 */
     const basePath = lang === 'zh' ? '' : '/en';
 
     // URL 里带状态（S5）：`?a=tokyo&b=berlin` 打开即还原同一组对比。
     // `?city=` 是城市页 CTA 的旧写法，保留为 `a` 的别名，不让老链接失效。
     // 只认 slug，不认识就静默忽略——URL 里带垃圾参数不该让整个应用挂掉。
+    // ADR 0017：扩展城 slug 只有全量入口的 zoneBySlug 认识（注册在懒加载模块里），
+    // 所以解析推迟到全量库就绪后（见下方 IIFE）；静态导入的 zoneBySlug 只认 featured。
     const params = new URLSearchParams(window.location.search);
     const wanted = [params.get('a') ?? params.get('city'), params.get('b')] as const;
-    wanted.forEach((slug, index) => {
-      if (!slug) return;
-      const zone = zoneBySlug(slug);
-      // 两槽填成同一座城没有意义（重叠区间的算法也要求至少 2 个时区）
-      if (zone && zones[index] !== zone) zones[index] = zone;
-    });
-    root.dataset.zones = JSON.stringify(zones);
+
+    function restoreFromUrl(lib: typeof import('@world-clock/tz-core/all-cities')): void {
+      wanted.forEach((slug, index) => {
+        if (!slug) return;
+        const zone = (lib ?? { zoneBySlug }).zoneBySlug(slug);
+        if (!zone) return;
+        // 两槽填成同一座城没有意义（重叠区间的算法也要求至少 2 个时区）
+        if (zones[index] !== zone) zones[index] = zone;
+        // slug 无条件记录——同 zone 不同城（深圳 vs 默认北京）时 zone 相等但身份不同，
+        // 这里不记，展示就会张冠李戴成代表城
+        slotSlugs[index] = slug;
+      });
+      root.dataset.zones = JSON.stringify(zones);
+    }
 
     // 首屏这两个城市也算「用过」——它们已经在对比里了。
     // 这里单独调一次，不依赖地球初始化：没有 WebGL 的用户同样在比较城市。
@@ -423,6 +438,42 @@ const workEnd = 18;
     let slot: OverlapSlot | null = null;
     let pasteText = '';
 
+    /* ── 全量城市（ADR 0017，懒加载） ────────────────────── */
+
+    /**
+     * 全量城市库。**不许静态 import**——15 KB 扩展表进首屏闭包就破了 LCP 预算。
+     * init 后异步加载，加载完成前一切照旧（core 309 城），完成后重渲染一次。
+     */
+    let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
+    void (async () => {
+      try {
+        fullLib = await import('@world-clock/tz-core/all-cities');
+      } catch {
+        // 加载失败不致命：core 309 城照常可用
+      }
+      // 全量库就绪后：① 还原 URL（扩展城 slug 这时才解析得了）②重渲染
+      restoreFromUrl(fullLib!);
+      render();
+      syncGlobe();
+    })();
+
+    /** 槽位城市元数据：优先按 slug（扩展城），回退 zone 代表城（全量表未就绪时） */
+    function cityMetaForSlot(index: number): CityMeta | undefined {
+      const slug = slotSlugs[index];
+      if (slug && fullLib) return fullLib.cityMetaBySlug(slug, { locale: lang });
+      return cityByZone(zones[index]!, { locale: lang });
+    }
+
+    /** 按 zone 找展示名（重叠时段的逐城行）：同名 zone 先查槽位身份再回退代表城 */
+    function cityMetaForZone(zone: string): CityMeta | undefined {
+      const index = zones.indexOf(zone);
+      if (index >= 0) {
+        const meta = cityMetaForSlot(index);
+        if (meta) return meta;
+      }
+      return cityByZone(zone, { locale: lang });
+    }
+
     /* ── 渲染：两个时钟 ─────────────────────────────────── */
 
     function renderClocks(now: Instant): void {
@@ -430,7 +481,7 @@ const workEnd = 18;
         const card = cards[index];
         if (!card) return;
         const at = zonedAt(zone, now);
-        const meta = cityByZone(zone, { locale: lang });
+        const meta = cityMetaForSlot(index);
 
         card.querySelector<HTMLElement>('[data-role="time"]')!.textContent = hhmm(at.local);
         card.querySelector<HTMLElement>('[data-role="city-name"]')!.textContent =
@@ -445,7 +496,7 @@ const workEnd = 18;
         // 没有 slug（理论上不会发生）就退回首页，绝不产出 `/city/` 这种 404 链接。
         const link = card.querySelector<HTMLAnchorElement>('[data-role="city-link"]');
         if (link) {
-          const slug = citySlugOf(zone);
+          const slug = slotSlugs[index] ?? citySlugOf(zone);
           link.href = slug ? `${basePath}/city/${slug}` : `${basePath}/`;
           const label = link.querySelector<HTMLElement>('[data-role="city-link-text"]');
           if (label) label.textContent = tr('citypage.open', { city: meta?.city ?? zone });
@@ -614,8 +665,8 @@ const workEnd = 18;
         // 之前这里直接取 `.instant`——在 ambiguous 分支上那个字段根本不存在，
         // 拿到的是 undefined，于是 zonedAt 收到非法输入、显示出一段乱码时间。
         const otherAt = zonedAt(otherZone, firstInstantOf(anchorNine));
-        const anchorCity = cityByZone(anchorZone, { locale: lang })?.city ?? anchorZone;
-        const otherCity = cityByZone(otherZone, { locale: lang })?.city ?? otherZone;
+        const anchorCity = cityMetaForZone(anchorZone)?.city ?? anchorZone;
+        const otherCity = cityMetaForZone(otherZone)?.city ?? otherZone;
         emptyHint.textContent = tr('overlap.gapWhy', {
           a: anchorCity,
           b: otherCity,
@@ -650,7 +701,7 @@ const workEnd = 18;
       slotDetail.innerHTML = found.slot.locals
         .map((item) => {
           const end = zonedAt(item.zone, found.slot.end).local;
-          const city = cityByZone(item.zone, { locale: lang })?.city ?? item.zone;
+          const city = cityMetaForZone(item.zone)?.city ?? item.zone;
           // 回拨区间里的时刻会走两遍，标个星号，由下面的提示说明按哪一次算
           const mark = item.dstAmbiguous ? '*' : '';
           return `<span>${escapeHtml(city)} ${hhmm(item.local)}–${hhmm(end)}${mark}</span>`;
@@ -729,7 +780,9 @@ const workEnd = 18;
     const resultList = overlay.querySelector<HTMLElement>('[data-role="results"]')!;
 
     function renderResults(keyword: string): void {
-      const hits = searchCities(keyword, { locale: lang, limit: 9 });
+      const hits = fullLib
+        ? fullLib.searchAllCities(keyword, { locale: lang, limit: 9 })
+        : searchCities(keyword, { locale: lang, limit: 9 });
       activeIndex = 0;
 
       // 打开时把「当前城市」钉在最前：featured 只列 16 个，当前城市很可能排在第 9 位之后，
@@ -788,6 +841,7 @@ const workEnd = 18;
       const city = results[activeIndex];
       if (!city || pickSlot === null) return;
       zones[pickSlot] = city.zone;
+      slotSlugs[pickSlot] = city.slug;
       closePicker();
       render();
       syncGlobe();
@@ -861,6 +915,7 @@ const workEnd = 18;
         const zone = globeZones.get(id);
         if (zone !== undefined && !zones.includes(zone)) {
           zones[lastTouchedSlot] = zone;
+          slotSlugs[lastTouchedSlot] = citySlugOf(zone) ?? null; // 地球上只有 featured 城
           closePicker();
           render();
           syncGlobe();
@@ -883,6 +938,7 @@ const workEnd = 18;
 
       if (target.closest('[data-role="swap"]')) {
         [zones[0], zones[1]] = [zones[1]!, zones[0]!];
+        [slotSlugs[0], slotSlugs[1]] = [slotSlugs[1]!, slotSlugs[0]!];
         closePicker();
         render();
         syncGlobe();
@@ -1134,8 +1190,8 @@ const workEnd = 18;
      * 写在 syncGlobe 里是因为它正好在「初始化 + 每次换城」之后被调用一次。
      */
     function markUnlocked(): void {
-      for (const zone of zones) {
-        const slug = citySlugOf(zone);
+      // ADR 0017：解锁记录按城市 slug（扩展城与代表城是不同的城）
+      for (const slug of slotSlugs) {
         if (slug) unlockInStorage(slug);
       }
     }
@@ -1147,7 +1203,9 @@ const workEnd = 18;
      * 不需要额外做一个「分享」按钮，浏览器本身就有复制链接的入口。
      */
     function syncUrl(): void {
-      const slugs = zones.map((zone) => citySlugOf(zone));
+      // ADR 0017：URL 以城市 slug 为准（深圳就是 shenzhen-cn?不——是深圳自己的 slug），
+      // 不再 zone→代表城。slotSlugs 没就绪时回退 zone 代表城 slug
+      const slugs = zones.map((zone, index) => slotSlugs[index] ?? citySlugOf(zone));
       if (slugs.some((slug) => !slug)) return;
       const url = new URL(window.location.href);
       url.searchParams.delete('city');

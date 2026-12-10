@@ -8,6 +8,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { cityIndex } from '../lib/city-page';
+import { allCities } from '@world-clock/tz-core/all-cities';
 import { collectionGraph } from '../lib/seo';
 import { offsetLabel } from '../lib/time-format';
 import { t, tf, type Lang, altPath } from '../i18n/ui';
@@ -20,8 +21,11 @@ const { lang } = Astro.props;
 const base = lang === 'zh' ? '' : '/en';
 const groups = cityIndex(lang);
 const total = groups.reduce((sum, g) => sum + g.cities.length, 0);
+// ADR 0017：城市页已扩到全量（featured 309 + 扩展城）；索引页展示的清单仍是代表城，
+// 但对外口径（description 与副标题）要如实报全量
+const totalCount = allCities().length;
 const title = `${t(lang, 'citypage.indexTitle')} — ${t(lang, 'site.title')}`;
-const description = tf(lang, 'citypage.indexDesc', { n: total });
+const description = tf(lang, 'citypage.indexDesc', { n: totalCount });
 const ld = collectionGraph({
   lang,
   url: Astro.url.pathname,
@@ -57,7 +61,7 @@ const ld = collectionGraph({
       <h1 class="mt-8 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
         {t(lang, 'citypage.indexTitle')}
       </h1>
-      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'citypage.indexDesc', { n: total })}</p>
+      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'citypage.indexDesc', { n: totalCount })}</p>
       {/* 已解锁数量：由 localStorage 读，没玩过的用户这里始终是空的（不显示 0 / 309 打击人） */}
       <p class="mt-1.5 hidden text-xs text-mint" data-role="unlocked"></p>
 

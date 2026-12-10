@@ -72,9 +72,27 @@ export interface CitySlugEntry {
   readonly zone: string;
 }
 
+/**
+ * 城市级条目（ADR 0017）：slug 以**城市**为键，一个 zone 可以有多个城市条目。
+ *
+ * `featured` 城是 zone 代表城（core 表），slug 与粒度升级前逐字一致；
+ * 非 featured 是扩展城（cities-full），slug 由避让算法认领，永不挤占 featured。
+ */
+export interface CityEntry {
+  readonly slug: string;
+  readonly zone: string;
+  readonly cityEn: string;
+  readonly featured: boolean;
+}
+
 let slugToZone: ReadonlyMap<string, string> | null = null;
 let zoneToSlug: ReadonlyMap<string, string> | null = null;
 let entries: readonly CitySlugEntry[] = [];
+
+/** slug → 城市条目（featured + 已注册的扩展城） */
+let slugToCity: ReadonlyMap<string, CityEntry> | null = null;
+/** 扩展城注册行（注册时机由 `all-cities` 入口控制，保持 slug.ts 零全量数据依赖） */
+let extraRows: readonly { zone: string; cityEn: string; countryCode: string; population: number }[] | null = null;
 
 /** zone 名的最后一段，`America/Argentina/Buenos_Aires` → `buenos-aires` */
 function zoneTail(zone: string): string {
@@ -89,13 +107,14 @@ function build(): void {
     base: string;
     population: number;
     countryCode: string;
+    cityEn: string;
   }
   const rows: Row[] = CITY_ROWS.map((r) => {
     const [zone, cityEn, countryCode, , , population] = r;
     const pinned = SLUG_PINNED[zone];
     // 没有英文名（数据缺）时退回 zone 尾段，总比空 slug 好——空 slug 会变成目录本身
     const base = pinned ?? (citySlug(cityEn) || zoneTail(zone) || citySlug(countryCode));
-    return { zone, base, population, countryCode };
+    return { zone, base, population, countryCode, cityEn };
   });
 
   const byBase = new Map<string, Row[]>();
@@ -107,9 +126,12 @@ function build(): void {
 
   const toZone = new Map<string, string>();
   const toSlug = new Map<string, string>();
+  /** slug → featured 城市条目（featured 阶段先占位，扩展阶段绝不覆盖） */
+  const cityMap = new Map<string, CityEntry>();
   const put = (slug: string, row: Row): void => {
     toZone.set(slug, row.zone);
     toSlug.set(row.zone, slug);
+    cityMap.set(slug, { slug, zone: row.zone, cityEn: row.cityEn, featured: true });
   };
 
   for (const [base, list] of byBase) {
@@ -132,18 +154,45 @@ function build(): void {
     }
   }
 
+  // ── 扩展阶段（ADR 0017）：featured slug 已冻结，扩展城只能认领空闲 slug ──
+  if (extraRows && extraRows.length > 0) {
+    const sorted = [...extraRows].sort(
+      (a, b) =>
+        b.population - a.population ||
+        (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : 0) ||
+        (a.cityEn < b.cityEn ? -1 : a.cityEn > b.cityEn ? 1 : 0),
+    );
+    for (const row of sorted) {
+      if (toSlug.has(row.zone) && cityMap.get(toSlug.get(row.zone)!)?.cityEn === row.cityEn) continue;
+      const base = citySlug(row.cityEn) || zoneTail(row.zone) || citySlug(row.countryCode);
+      if (!base) continue;
+      const cc = row.countryCode.toLowerCase();
+      const tail = zoneTail(row.zone);
+      // 候选序列：base → base-cc → base-cc-zonetail → base-cc-zonetail-N
+      const candidates = [base, `${base}-${cc}`, `${base}-${cc}-${tail}`];
+      for (let n = 2; n <= 9; n++) candidates.push(`${base}-${cc}-${tail}-${n}`);
+      for (const slug of candidates) {
+        if (cityMap.has(slug) || toZone.has(slug)) continue;
+        toZone.set(slug, row.zone);
+        cityMap.set(slug, { slug, zone: row.zone, cityEn: row.cityEn, featured: false });
+        break;
+      }
+    }
+  }
+
   slugToZone = toZone;
   zoneToSlug = toSlug;
+  slugToCity = cityMap;
   entries = [...toZone].map(([slug, zone]) => ({ slug, zone }));
 }
 
-/** 时区名 → slug。未知 zone 返回 `undefined`，调用方自行决定是 404 还是跳过 */
+/** 时区名 → slug（zone 代表城）。未知 zone 返回 `undefined`，调用方自行决定是 404 还是跳过 */
 export function citySlugOf(zone: string): string | undefined {
   build();
   return zoneToSlug!.get(zone);
 }
 
-/** slug → 时区名。城市页 `getStaticPaths` 与客户端跳转都用它 */
+/** slug → 时区名。城市页 `getStaticPaths` 与客户端跳转都用它（扩展城 slug 同样命中） */
 export function zoneBySlug(slug: string): string | undefined {
   build();
   return slugToZone!.get(slug);
@@ -153,4 +202,58 @@ export function zoneBySlug(slug: string): string | undefined {
 export function allCitySlugs(): readonly CitySlugEntry[] {
   build();
   return entries;
+}
+
+/**
+ * 注册扩展城市行（ADR 0017）。
+ *
+ * slug.ts 自己**不 import cities-full**——否则 12 KB 扩展表会被拖进所有引用 slug 的闭包
+ * （包括首屏）。注册由 `@world-clock/tz-core/all-cities` 入口在做任何查询前调用：
+ * 构建期（城市页 / sitemap）与 picker 打开后的懒加载都会经过那个入口。
+ *
+ * 幂等：传入相同数据重复注册无副作用；首次注册会重建缓存（featured slug 计算结果不变，
+ * 由测试钉住）。
+ */
+export function registerExtraCityRows(
+  rows: readonly { zone: string; cityEn: string; countryCode: string; population: number }[],
+): void {
+  const same =
+    extraRows !== null &&
+    extraRows.length === rows.length &&
+    extraRows.every((r, i) => r.zone === rows[i]!.zone && r.cityEn === rows[i]!.cityEn);
+  if (same) return;
+  extraRows = rows;
+  // 缓存全部作废，下次查询按「featured 冻结 + 扩展避让」重建
+  slugToZone = null;
+  zoneToSlug = null;
+  slugToCity = null;
+  entries = [];
+  zoneCityIndex = null;
+}
+
+/** slug → 城市条目。未注册扩展行时只有 featured 309 条 */
+export function cityEntryBySlug(slug: string): CityEntry | undefined {
+  build();
+  return slugToCity!.get(slug);
+}
+
+/** 全部城市条目（featured + 已注册扩展城），供城市页 getStaticPaths 与 sitemap */
+export function allCityEntries(): readonly CityEntry[] {
+  build();
+  return [...slugToCity!.values()];
+}
+
+/** 指定 zone 里的指定城市 → slug。featured 城走 zoneToSlug，扩展城走城市条目表 */
+export function slugOfCity(zone: string, cityEn: string): string | undefined {
+  build();
+  const entry = cityMapByZoneCity().get(`${zone}\u0000${cityEn}`);
+  return entry?.slug;
+}
+
+let zoneCityIndex: ReadonlyMap<string, CityEntry> | null = null;
+function cityMapByZoneCity(): ReadonlyMap<string, CityEntry> {
+  if (!zoneCityIndex) {
+    zoneCityIndex = new Map(allCityEntries().map((e) => [`${e.zone}\u0000${e.cityEn}`, e]));
+  }
+  return zoneCityIndex;
 }

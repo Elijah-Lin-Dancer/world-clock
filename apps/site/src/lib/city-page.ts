@@ -9,17 +9,18 @@
  * 如果在 618 个页面（309 城 × 2 语）的模板里各写一遍，改一个约定就是 618 处。这里收口，页面只消费结果。
  */
 import {
-  cityByZone,
   citySlugOf,
   listCities,
   nextTransition,
   nowInstant,
   sunTimes,
-  zoneBySlug,
   zonedAt,
+  type CityMeta,
   type LocalTime,
   type SunDayKind,
 } from '@world-clock/tz-core';
+// 全量城市入口（ADR 0017）：城市页是构建期消费，静态 import 没有首屏代价
+import { allCities, cityMetaBySlug } from '@world-clock/tz-core/all-cities';
 import { t, tf } from '../i18n/ui';
 
 type Lang = 'zh' | 'en';
@@ -78,9 +79,11 @@ export interface CityPageModel {
 }
 
 export function cityPageModel(slug: string, lang: Lang): CityPageModel | null {
-  const zone = zoneBySlug(slug);
-  if (!zone) return null;
-  return buildModel(zone, lang);
+  // ADR 0017：slug 以城市为键。扩展城与 featured 城都走 cityMetaBySlug；
+  // 只认 zone 会把深圳装配成北京（同 zone 代表城）。
+  const meta = cityMetaBySlug(slug, { locale: lang });
+  if (!meta) return null;
+  return buildModel(meta, lang);
 }
 
 /**
@@ -134,22 +137,22 @@ export function cityNameCollisions(lang: Lang): ReadonlySet<string> {
   const hit = collisionCache.get(lang);
   if (hit) return hit;
 
+  // 全量表（923 城）：扩展城与 featured 城同名时（如两个 Hyderabad）标题必须带国家
   const seen = new Map<string, number>();
-  for (const c of listCities({ locale: lang })) seen.set(c.city, (seen.get(c.city) ?? 0) + 1);
+  for (const c of allCities({ locale: lang })) seen.set(c.city, (seen.get(c.city) ?? 0) + 1);
   const set = new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
   collisionCache.set(lang, set);
   return set;
 }
 
-function buildModel(zone: string, lang: Lang): CityPageModel | null {
-  const meta = cityByZone(zone, { locale: lang });
+function buildModel(meta: CityMeta, lang: Lang): CityPageModel | null {
   if (!meta) return null;
+  const zone = meta.zone as string;
 
   const now = zonedAt(zone, BUILD_INSTANT);
   const sun = sunTimes(meta.lat, meta.lng, BUILD_INSTANT);
   const shift = nextTransition(zone, BUILD_INSTANT);
-  const slug = citySlugOf(zone);
-  if (!slug) return null;
+  const slug = meta.slug;
 
   // 邻居：偏移差 ≤3 小时，差的少的优先；同样接近时推荐城市与人口优先。
   // 一个「时区相近但离得远」的城市（比如同偏移的另一个洲）对排会的人最有用，
