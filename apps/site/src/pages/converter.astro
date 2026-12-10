@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ConverterApp from '../components/ConverterApp.astro';
+import { appGraph } from '../lib/seo';
+import { t, altPath } from '../i18n/ui';
+
+const lang = 'zh' as const;
+const altHref = altPath('en', Astro.url.pathname);
+const title = `${t(lang, 'converter.h1')} — ${t(lang, 'site.title')}`;
+const description = t(lang, 'converter.desc');
+const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <ConverterApp lang={lang} altHref={altHref} />
+</BaseLayout>

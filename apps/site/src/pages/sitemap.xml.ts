@@ -39,6 +39,8 @@ export const GET: APIRoute = async () => {
   pair('/', '/en/', '1.0', 'hourly');
   // 关于页（ADR 0015）：支撑页，优先级低于索引页与内容页；内容稳定，不装作天天更新。
   pair('/about/', '/en/about/', '0.5', 'monthly');
+  // 工具页：换算器。工具型页面优先级高于支撑页，但低于首页。
+  pair('/converter/', '/en/converter/', '0.7', 'monthly');
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
   pair('/guides/', '/en/guides/', '0.8', 'weekly');
   pair('/zones/', '/en/zones/', '0.8', 'weekly');

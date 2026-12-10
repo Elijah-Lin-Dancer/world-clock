@@ -190,5 +190,22 @@
   "about.lang.body": "中文在根路径，英文在 /en/。两种语言共用同一套页面与数据，语言切换时会停在当前这一页，不会把你送回首页。字典是唯一的文案出口，加第三门语言只需加内容目录与字典，不用改页面代码。",
   "about.scope.title": "几类页面各管什么",
   "about.scope.body": "城市页讲「这个地方现在怎么样」；时区页讲「这个时区是什么规则、切换过几次」；国家页讲「一个国家横跨几个时区、彼此差多久」；场景指南讲「具体场景里怎么用」。关于页只讲工具本身，不重复这些内容。",
-  "about.crumb": "关于本站"
+  "about.crumb": "关于本站",
+  "nav.converter": "时区换算",
+  "converter.h1": "时区换算器",
+  "converter.subtitle": "指定一个时刻，看看它在世界上另一个地方是几点。夏令时、半小时时区、跨日都算得准。",
+  "converter.desc": "输入任意日期时间，一键换算到多个城市。自动处理夏令时、半小时时区与跨日标注，结果可直接复制。",
+  "converter.fromLabel": "从这个城市的时间出发",
+  "converter.timeLabel": "日期与时间",
+  "converter.toLabel": "换算到这些城市",
+  "converter.addCity": "+ 添加一个城市",
+  "converter.remove": "移除",
+  "converter.copy": "复制结果",
+  "converter.copied": "已复制",
+  "converter.selectCity": "选择城市",
+  "converter.resultTitle": "换算结果",
+  "converter.gapNote": "这个时间在当地不存在（夏令时向前跳 {n} 分钟），已按跳变后的时间计算。",
+  "converter.ambiguousNote": "这个时间在当地出现两次（夏令时回拨），结果取较早的那一次。",
+  "converter.dstTag": "夏令时",
+  "converter.shareHint": "改动会自动写进网址，复制地址栏即可分享这组换算。"
 }

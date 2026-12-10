@@ -168,6 +168,24 @@ export function plainGraph(args: { lang: Lang; url: string; title: string; descr
   return graph([webSite(args.lang), webPage({ ...args, type: 'WebPage' })]);
 }
 
+/**
+ * 工具页但页面上**没有 FAQ** 的版本：WebSite + WebApplication。
+ *
+ * 与 `toolGraph` 的区别：后者会附带 FAQPage 节点，而 FAQPage 硬规矩是
+ * 「每条问答都必须在页面上可见」。换算器 / 会议规划器这类新工具页没有 FAQ
+ * 组件，就不能挂 FAQPage——否则等于给搜索引擎标注页面上看不见的内容。
+ */
+export function appGraph(args: { lang: Lang; url: string; title: string; description: string }): string {
+  return graph([
+    webSite(args.lang),
+    webPage({
+      ...args,
+      type: 'WebApplication',
+      app: { category: 'UtilitiesApplication', requirements: t(args.lang, 'footer.built') },
+    }),
+  ]);
+}
+
 /** 城市页：WebSite + WebPage(about→City) + City + Breadcrumb。 */
 export function cityGraph(args: {
   lang: Lang;

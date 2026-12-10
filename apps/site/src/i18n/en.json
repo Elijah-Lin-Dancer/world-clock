@@ -190,5 +190,22 @@
   "about.lang.body": "Chinese lives at the root, English under /en/. Both languages share the same pages and data, and switching language keeps you on the current page instead of sending you home. The dictionary is the single home for all interface text — adding a third language means adding a content directory and a dictionary, not rewriting pages.",
   "about.scope.title": "What each kind of page answers",
   "about.scope.body": "City pages answer \"what is it like here right now\"; time-zone pages answer \"what rules does this zone follow and how often do they change\"; country pages answer \"how many zones does one country span and how far apart are they\"; scenario guides answer \"how do I use this in a real situation\". This page only talks about the tool itself.",
-  "about.crumb": "About"
+  "about.crumb": "About",
+  "nav.converter": "Time converter",
+  "converter.h1": "Time zone converter",
+  "converter.subtitle": "Pick a moment and see what time it is somewhere else. Daylight saving, half-hour zones and day rollovers, all handled.",
+  "converter.desc": "Enter any date and time and convert it to multiple cities at once. Daylight saving, half-hour offsets and next/previous-day labels included, with copyable results.",
+  "converter.fromLabel": "Starting from this city's time",
+  "converter.timeLabel": "Date and time",
+  "converter.toLabel": "Convert to these cities",
+  "converter.addCity": "+ Add a city",
+  "converter.remove": "Remove",
+  "converter.copy": "Copy result",
+  "converter.copied": "Copied",
+  "converter.selectCity": "Select a city",
+  "converter.resultTitle": "Conversion result",
+  "converter.gapNote": "This time doesn't exist locally (clocks jumped forward {n} minutes for daylight saving); the time after the jump was used.",
+  "converter.ambiguousNote": "This time happens twice locally (daylight saving rollback); the earlier one was used.",
+  "converter.dstTag": "DST",
+  "converter.shareHint": "Changes are written to the URL automatically — copy the address bar to share this conversion."
 }

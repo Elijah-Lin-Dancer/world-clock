@@ -223,6 +223,11 @@ const workEnd = 18;
         {t(lang, 'nav.play')}
       </a>
       <span aria-hidden="true">·</span>
+      {/* 时区换算器入口：新工具页，与建页同批接上，避免成为孤岛。 */}
+      <a href={`${lang === 'zh' ? '' : '/en'}/converter`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'nav.converter')}
+      </a>
+      <span aria-hidden="true">·</span>
       {/* 关于页的入口（ADR 0015 决策 3.3）：M6-c 四类核心页的最后一个，
           与建页同批改接上，避免重蹈 ADR 0012 的孤岛覆辙。 */}
       <a href={`${lang === 'zh' ? '' : '/en'}/about`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
