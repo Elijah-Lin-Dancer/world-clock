@@ -27,8 +27,11 @@ import {
   zoneSlugOf,
   zonedAt,
   type LocalTime,
+  type SunDayKind,
   type ZoneId,
   type ZoneMeta,
+  cityByZone,
+  sunTimes,
 } from '@world-clock/tz-core';
 import { t, tf } from '../i18n/ui';
 
@@ -62,6 +65,16 @@ export interface ZoneDiffRow {
   readonly deltaMinutes: number;
 }
 
+/** 代表城市今天的日出日落（分钟数自当地午夜起） */
+export interface ZoneSun {
+  readonly sunrise: number | null;
+  readonly sunset: number | null;
+  readonly dayLengthMinutes: number;
+  readonly kind: SunDayKind;
+  /** 代表城市名（已按 locale 解析） */
+  readonly city: string;
+}
+
 export interface ZonePageModel {
   readonly slug: string;
   readonly zone: string;
@@ -75,6 +88,8 @@ export interface ZonePageModel {
   readonly transition: ZoneDstShift | null;
   /** 与主要城市的时差表 */
   readonly diffs: readonly ZoneDiffRow[];
+  /** 代表城市今天的日出日落（正文加深：偏移讲规则，日出日落讲体感） */
+  readonly sun: ZoneSun | null;
   /** 该时区内的代表城市（tzdb 的 mainCities），空数组表示 tzdb 没给出任何城市 */
   readonly mainCities: readonly string[];
   /** 指向本时区的其他 IANA 标识 */
@@ -173,6 +188,26 @@ function buildModel(meta: ZoneMeta, lang: Lang): ZonePageModel | null {
     });
   }
 
+  // 代表城市日出日落（正文加深）：复用城市页同款 sun.ts 计算。
+  // 代表城取城市表的 zone 代表（坐标齐全）；无代表城坐标时该块整体不渲染。
+  const rep = cityByZone(zone, { locale: lang });
+  let sun: ZoneSun | null = null;
+  if (rep) {
+    const s = sunTimes(rep.lat, rep.lng, BUILD_INSTANT);
+    const toMinutes = (instant: number | null): number | null => {
+      if (instant === null) return null;
+      const local = zonedAt(zone as ZoneId, instant).local;
+      return local.hour * 60 + local.minute;
+    };
+    sun = {
+      sunrise: toMinutes(s.sunrise),
+      sunset: toMinutes(s.sunset),
+      dayLengthMinutes: s.dayLengthMinutes,
+      kind: s.kind,
+      city: rep.city,
+    };
+  }
+
   return {
     slug,
     zone,
@@ -185,6 +220,7 @@ function buildModel(meta: ZoneMeta, lang: Lang): ZonePageModel | null {
     transition: shift
       ? { at: shift.at, offsetBefore: shift.offsetBefore, offsetAfter: shift.offsetAfter }
       : null,
+    sun,
     diffs,
     mainCities: meta.mainCities,
     aliases: meta.aliases,

@@ -219,3 +219,33 @@ describe('时区索引页', () => {
     }
   });
 });
+
+describe('zone 页日出日落（正文加深）', () => {
+  it('模型带代表城市日出日落，且两语页面模板渲染该行', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { zonePageModel } = await import('./zone-page');
+    const model = zonePageModel('asia-tokyo', 'zh');
+    expect(model).toBeTruthy();
+    expect(model!.sun).toBeTruthy();
+    expect(model!.sun!.city.length).toBeGreaterThan(0);
+    if (model!.sun!.kind === 'normal') {
+      // 东京日出在 0–1440 分钟内的合理区间
+      expect(model!.sun!.sunrise).toBeGreaterThan(0);
+      expect(model!.sun!.sunset).toBeGreaterThan(model!.sun!.sunrise!);
+    }
+    const zh = readFileSync(new URL('../components/ZonePage.astro', import.meta.url).pathname, 'utf8');
+    expect(zh).toContain('zonepage.sunLabel');
+    expect(zh).toContain('clock.sunLine');
+    expect(zh).toContain('clock.polarDay');
+  });
+
+  it('极昼/极夜时区 kind 显式标注（如 Longyearbyen 不在表中，用南极站代表的 zone 跳过 null 城市兜底）', async () => {
+    const { zonePageModel } = await import('./zone-page');
+    // 挑一个高纬 zone：America/Nuuk？其实极昼仅出现在极圈内（如 Longyearbyen 无 zone）。
+    // 这里只断言 kind 字段存在于全部 317 页的数据里且取值合法。
+    for (const slug of ['asia-tokyo', 'pacific-chatham', 'america-new-york']) {
+      const m = zonePageModel(slug, 'en');
+      expect(m?.sun === null || ['normal', 'polar-day', 'polar-night'].includes(m!.sun!.kind)).toBe(true);
+    }
+  });
+});

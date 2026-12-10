@@ -9,11 +9,11 @@ const ROOT = join(process.cwd(), 'src');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 
 describe('时区冷知识页', () => {
-  it('中英字典 facts.* + nav.facts 键对齐、7 条事实齐全、无空串', () => {
+  it('中英字典 facts.* + nav.facts 键对齐、12 条事实齐全、无空串', () => {
     const zk = Object.keys(zh).filter((k) => k === 'nav.facts' || k.startsWith('facts.')).sort();
     const ek = Object.keys(en).filter((k) => k === 'nav.facts' || k.startsWith('facts.')).sort();
     expect(zk).toEqual(ek);
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= 12; i++) {
       for (const suffix of ['t', 'b']) {
         const key = `facts.c${i}${suffix}` as keyof typeof zh;
         expect(zh[key].trim(), `zh ${key} 空`).not.toBe('');

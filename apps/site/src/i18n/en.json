@@ -279,5 +279,16 @@
   "play.difficulty": "Difficulty",
   "clock.sunLine": "↑ {sunrise} · ↓ {sunset} · {dayLength} daylight",
   "clock.polarDay": "Polar day",
-  "clock.polarNight": "Polar night"
+  "clock.polarNight": "Polar night",
+  "facts.c8t": "Nepal's +5:45: the world's only 15-minute offset",
+  "facts.c8b": "Zone offsets come in whole hours or half hours (India +5:30), occasionally 45 minutes (Newfoundland still runs +3:30). Nepal's UTC+5:45 is the only country that goes down to 15 minutes — set in 1986 because Kathmandu's solar noon sits 15 minutes ahead of Indian Standard Time. Converting from Kathmandu never lands on a whole hour.",
+  "facts.c9t": "Lord Howe Island: the only 30-minute DST on Earth",
+  "facts.c9b": "Daylight saving is almost always a full hour. But Lord Howe Island, Australia, runs just half an hour: +10:30 standard, +11:00 in summer. Nowhere else does this. With fewer than 400 residents, the island is living proof that DST does not have to be one hour — and a corner case our converter is explicitly tested against.",
+  "facts.c10t": "The country spanning the most time zones is France, not Russia",
+  "facts.c10b": "Russia proper covers 11 time zones, but count overseas territories and France spans 12: from UTC−10 in French Polynesia to UTC+12 in Wallis and Futuna, plus tiny Clipperton at UTC−8. The title is an artifact of colonial history — metropolitan France occupies just one of them.",
+  "facts.c11t": "Venezuela ran on +4:30 for a full decade",
+  "facts.c11b": "In 2007 Venezuela moved from UTC−4 to UTC−4:30 — a rare half-hour shift backwards — then reverted to UTC−4 in 2016. For ten years every calendar meeting with Caracas showed an odd 30-minute offset. A reminder that offsets are set by political and economic decisions, not just geography.",
+  "facts.c12t": "The day Samoa skipped",
+  "facts.c12b": "When 29 December 2011 ended in Samoa, 30 December never arrived. To align with its main trading partners, Samoa jumped from UTC−11 to UTC+13, crossing the International Date Line in the process. Samoans went to sleep on Thursday and woke up on Saturday — no Friday that week. Our converter labels \"next day\" shifts explicitly; losing an entire day happened exactly once in history.",
+  "zonepage.sunLabel": "Today in {city} (rep. city)"
 }

@@ -13,10 +13,14 @@ const { lang } = Astro.props;
 const titles = [
   t(lang, 'facts.c1t'), t(lang, 'facts.c2t'), t(lang, 'facts.c3t'), t(lang, 'facts.c4t'),
   t(lang, 'facts.c5t'), t(lang, 'facts.c6t'), t(lang, 'facts.c7t'),
+  t(lang, 'facts.c8t'), t(lang, 'facts.c9t'), t(lang, 'facts.c10t'),
+  t(lang, 'facts.c11t'), t(lang, 'facts.c12t'),
 ];
 const bodies = [
   t(lang, 'facts.c1b'), t(lang, 'facts.c2b'), t(lang, 'facts.c3b'), t(lang, 'facts.c4b'),
   t(lang, 'facts.c5b'), t(lang, 'facts.c6b'), t(lang, 'facts.c7b'),
+  t(lang, 'facts.c8b'), t(lang, 'facts.c9b'), t(lang, 'facts.c10b'),
+  t(lang, 'facts.c11b'), t(lang, 'facts.c12b'),
 ];
 const items = titles.map((title, i) => ({ n: i + 1, title, body: bodies[i] }));
 ---

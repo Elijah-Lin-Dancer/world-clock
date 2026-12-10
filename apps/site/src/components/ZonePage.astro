@@ -39,6 +39,12 @@ const colon = lang === 'zh' ? '：' : ': ';
  */
 const dstDelta = model.transition ? model.transition.offsetAfter - model.transition.offsetBefore : 0;
 const dstHours = Math.abs(dstDelta) / 60;
+// 日出日落行的小格式化：分钟数 → HH:mm；昼长 → zh 时分 / en h/m
+const hmOfMinutes = (mins: number | null): string =>
+  mins === null ? '—' : `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+const dayLengthText = (mins: number): string =>
+  lang === 'zh' ? `${Math.floor(mins / 60)}时${mins % 60}分` : `${Math.floor(mins / 60)}h${mins % 60}m`;
+
 const dstJump = model.transition
   ? tf(lang, dstDelta > 0 ? 'zonepage.dstForward' : 'zonepage.dstBackward', { h: dstHours })
   : '';
@@ -138,6 +144,23 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
               : t(lang, 'citypage.chipStd')}
         </span>
       </div>
+
+      {/* 代表城市日出日落（构建期算好写进 HTML；一天内不变，不需要 data-live） */}
+      {model.sun && (
+        <div class="mt-2 text-xs text-ink-faint">
+          {tf(lang, 'zonepage.sunLabel', { city: model.sun.city })}
+          {' · '}
+          {model.sun.kind === 'polar-day'
+            ? t(lang, 'clock.polarDay')
+            : model.sun.kind === 'polar-night'
+              ? t(lang, 'clock.polarNight')
+              : tf(lang, 'clock.sunLine', {
+                  sunrise: hmOfMinutes(model.sun.sunrise),
+                  sunset: hmOfMinutes(model.sun.sunset),
+                  dayLength: dayLengthText(model.sun.dayLengthMinutes),
+                })}
+        </div>
+      )}
     </section>
 
     <section class="card mt-3 p-5" aria-labelledby="offset-label">
