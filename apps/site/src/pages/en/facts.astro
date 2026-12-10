@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import FactsPage from '../../components/FactsPage.astro';
+import { plainGraph } from '../../lib/seo';
+import { t } from '../../i18n/ui';
+
+const lang = 'en' as const;
+const title = `${t(lang, 'facts.h1')} — ${t(lang, 'site.title')}`;
+const description = t(lang, 'facts.desc');
+const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <FactsPage lang={lang} />
+</BaseLayout>

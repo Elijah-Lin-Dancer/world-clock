@@ -1,0 +1,54 @@
+---
+title: DST rollback — does your meeting repeat?
+description: On rollback day the 01:00–02:00 hour happens twice. Using London and New York, learn whether meetings shift and which week the overlap window changes.
+lang: en
+slug: dst-rollback-week
+published: '2026-12-10'
+category: Daylight saving
+relatedCities:
+  - london
+  - new-york
+faq:
+  - q: What actually happens on daylight saving rollback
+    a: In autumn clocks go back one hour, so a point like 02:00 becomes 01:00 and the 01:00–02:00 hour happens twice. Spring forward does the opposite, skipping 02:00–03:00 entirely.
+  - q: Will my meeting move automatically
+    a: Most calendars store meetings as an absolute instant, so after rollback the local clock time shifts by an hour while the instant stays the same. Only meetings inside the repeated early-morning hour need extra care.
+  - q: Do London and New York switch together
+    a: No. The US rolls back on the first Sunday in November, the UK on the last Sunday in October. Weeks apart, so for a while one is on standard time and the other still on daylight saving, briefly changing the gap.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+On rollback day one early-morning hour happens twice. If I have a meeting then, does the time get confused?
+
+## The answer
+
+**For almost all daytime meetings, no — but the overlap window does change that week.**
+
+- A meeting in the morning or afternoon is unaffected: rollback changes the clock display, not the absolute instant, so the other side sees nothing unusual.
+- Only a meeting inside the repeated hour (typically 01:00–02:00, varying by place) needs you to specify "the first one" or "the second one".
+
+The London–New York work overlap falls in the European afternoon and American morning — both daytime — so rollback week itself does not affect it. The real change comes from the two sides being **out of sync**: the US rolls back on the first Sunday of November, the UK on the last Sunday of October, weeks apart.
+
+<OverlapTable lang="en" a="Europe/London" b="America/New_York" />
+
+## Why
+
+Daylight saving means moving the clock forward or back by an hour: forward in spring (skipping a stretch of early morning), back in autumn (repeating a stretch). It is the **clock face** that moves, not absolute time.
+
+Modern calendars store meetings as an absolute instant (say "14:00 UTC") and convert to local clock time for display. After rollback, the same instant shows an hour earlier on the local clock — that is normal, not the meeting "moving". Only times that land inside the repeated or skipped hour cause real trouble: they are either ambiguous or nonexistent.
+
+## What to do
+
+1. **Keep daytime meetings as normal.** As long as it is not inside the repeated hour, the absolute instant is unchanged.
+2. **Write the zone or the absolute time in the invite.** "14:00 London / 09:00 EST" is safer than a single local time.
+3. **Avoid meetings at 01:00–02:00.** That window can repeat or not exist on changeover day — a genuine trap.
+4. **Recheck the window those weeks.** When the US and UK switch at different times, the gap moves from five hours to four and back, so the overlap in the table shifts accordingly.
+
+## Edge cases
+
+- **Changeover dates vary by year.** The rules above (last/first Sunday of a month) are stable, but the exact date changes annually.
+- **Not everywhere uses daylight saving.** China, Japan and India do not, so their gap only changes when the other side switches.
+- **Two cities only.** With three cities on different switch schedules, the changes get more complex.

@@ -1,0 +1,54 @@
+---
+title: Why meetings with India land on the half hour
+description: India uses UTC+5:30, not a whole-hour offset. Learn where the half hour comes from, when Beijing and India can meet, and how half-hour offsets affect day labels.
+lang: en
+slug: india-half-hour-offset
+published: '2026-12-10'
+category: Cross-timezone meetings
+relatedCities:
+  - beijing
+  - new-delhi
+faq:
+  - q: Why is India's time on the half hour
+    a: India Standard Time is UTC+5:30, half an hour off the whole hour. This is not daylight saving but a permanent, year-round offset.
+  - q: How far apart are Beijing and India
+    a: Beijing is UTC+8 and India UTC+5:30, so Beijing is 2 hours 30 minutes ahead. India 09:00 is 11:30 in Beijing, not 11:00 or 12:00.
+  - q: What other half-hour zones exist
+    a: Myanmar UTC+6:30, Afghanistan UTC+4:30, Newfoundland UTC−3:30, and central Australia UTC+9:30. The Chatham Islands even use UTC+12:45, a 45-minute offset.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Why do meetings with Indian colleagues always carry a ":30"? How far apart are Beijing and India, really?
+
+## The answer
+
+**Beijing is 2 hours 30 minutes ahead of India.** India Standard Time is UTC+5:30, not a whole-hour offset.
+
+- India starts work at 09:30, which is 12:00 in Beijing
+- Beijing starts at 09:00, which is 06:30 in India — before work there
+
+So the 09:00–18:00 workdays overlap for a full **six hours: 12:00–18:00 in Beijing / 09:30–15:30 in India**. Easy to schedule — as long as you remember the half hour.
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="Asia/Kolkata" />
+
+## Why
+
+India adopted UTC+5:30 in 1906, half an hour off both UTC+5 and UTC+6. It is a **permanent standard offset** with no daylight saving, so it stays +5:30 all year.
+
+Half-hour zones are not rare. Myanmar (UTC+6:30), Afghanistan (UTC+4:30), Canada's Newfoundland (UTC−3:30), and central Australia (UTC+9:30) all use them. The extreme case is New Zealand's Chatham Islands at UTC+12:45 — a 45-minute offset. None of these come from daylight saving; they are the legally defined standard time.
+
+## What to do
+
+1. **Do not round the half hour.** India 09:30 is 09:30, neither 09:00 nor 10:00. Write "09:30 India time" in the invite.
+2. **Write both times.** "12:00 Beijing / 09:30 India" saves more confusion than a single number.
+3. **Use a tool, not mental math.** Half-hour offsets are easiest to get wrong when combined with day rollovers or daylight saving — let a tool check.
+4. **Watch the day label.** Places west of India can combine a half-hour offset with a day change, showing something like "previous day 22:30" — do not miss the "previous day" part.
+
+## Edge cases
+
+- **This assumes UTC+5:30 year-round.** Indian states have debated changing time zones; if that happens, the window shifts.
+- **No public holidays.** Only time intervals are considered.
+- **Two cities only.** With more cities carrying half-hour offsets, the intersection must be recomputed for each.

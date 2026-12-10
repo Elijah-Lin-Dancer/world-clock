@@ -214,9 +214,14 @@ const workEnd = 18;
         {t(lang, 'countrypage.indexTitle')}
       </a>
       <span aria-hidden="true">·</span>
-      {/* 场景指南的入口：3 篇指南的索引（ADR 0011） */}
+      {/* 场景指南的入口：场景指南索引（ADR 0011） */}
       <a href={`${lang === 'zh' ? '' : '/en'}/guides`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
         {t(lang, 'guide.indexTitle')}
+      </a>
+      <span aria-hidden="true">·</span>
+      {/* 时区冷知识入口：内容页，与建页同批接上。 */}
+      <a href={`${lang === 'zh' ? '' : '/en'}/facts`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'nav.facts')}
       </a>
       <span aria-hidden="true">·</span>
       <a href={`${lang === 'zh' ? '' : '/en'}/play`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">

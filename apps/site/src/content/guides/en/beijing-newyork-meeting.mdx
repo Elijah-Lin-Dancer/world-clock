@@ -1,0 +1,55 @@
+---
+title: Beijing & New York — why work hours never overlap
+description: Beijing and New York are 12 or 13 hours apart, so their 9:00–18:00 workdays never overlap. Learn why they miss each other and where the real alternative window is.
+lang: en
+slug: beijing-newyork-meeting
+published: '2026-12-10'
+category: Cross-timezone meetings
+relatedCities:
+  - beijing
+  - new-york
+faq:
+  - q: How many hours apart are Beijing and New York
+    a: Thirteen hours on standard time (Beijing UTC+8, New York UTC−5), or twelve while New York observes daylight saving. Beijing is roughly half a day ahead.
+  - q: Why don't their work hours overlap at all
+    a: At 9:00 in Beijing it is 20:00 or 21:00 the previous day in New York, long after work. At 9:00 in New York it is 22:00 or 23:00 in Beijing. The two nine-hour workdays sit about twelve hours apart on the timeline with no intersection.
+  - q: What can we do instead
+    a: Let one side take an early or late slot, such as 21:00–23:00 in Beijing or 07:00–09:00 in New York. Both are still reasonable waking hours, just outside standard work time.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Both Beijing and New York work 9:00–18:00. Is there even a single minute when they are both at work?
+
+## The answer
+
+**No. On a 9:00–18:00 schedule the two workdays do not overlap at all.**
+
+- When Beijing starts at 9:00, it is 20:00 or 21:00 the previous day in New York — long after work.
+- When New York starts at 9:00, it is 22:00 or 23:00 in Beijing — also after hours.
+
+The table below is computed the moment you open this page, so it follows whether New York is on daylight saving time. Either way, there is no overlap within work hours.
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="America/New_York" />
+
+## Why
+
+Beijing is UTC+8 year-round with no daylight saving. New York is UTC−5 on standard time and UTC−4 on daylight saving. The gap is **thirteen hours in winter or twelve in summer** — almost exactly half a day.
+
+Each workday is nine hours, so the two spans add up to eighteen hours. That sounds like it should fit in a 24-hour day, but their **positions** are about twelve hours apart: one sits in the first half of the axis, the other in the second, separated by the other's deep night. The intersection is empty. That is not a calculation error — it is geography.
+
+## What to do
+
+1. **Accept an early or late slot for one side.** The workable window is Beijing **21:00–23:00** (08:00–10:00 the previous day in New York) or New York **07:00–09:00** (20:00–22:00 in Beijing). Both sides are still awake, just outside standard hours.
+2. **Go asynchronous.** A recorded video or a written document beats a meeting that keeps one person up past midnight.
+3. **Take turns.** Let Beijing choose one time and New York the next, so the same person is not always the one staying late.
+4. **Stop forcing 9:00–18:00.** Widen the window to something like 07:00–23:00 — hours when people are generally awake — and a slot appears.
+
+## Edge cases
+
+- **The 9:00–18:00 assumption is just that.** Flexible schedules and night shifts move the window.
+- **Daylight saving changeover weeks shift things.** The US switches in March and November; the gap flips between thirteen and twelve hours and the window moves by an hour.
+- **No public holidays.** Only time intervals are considered; whether a day is a holiday is not checked.
+- **Two cities only.** Add a third and even the "both awake" window usually disappears.

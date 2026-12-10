@@ -44,6 +44,8 @@ export const GET: APIRoute = async () => {
   pair('/meeting/', '/en/meeting/', '0.7', 'monthly');
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
   pair('/guides/', '/en/guides/', '0.8', 'weekly');
+  // 时区冷知识：内容页，优先级同指南但更新少。
+  pair('/facts/', '/en/facts/', '0.6', 'monthly');
   pair('/zones/', '/en/zones/', '0.8', 'weekly');
   pair('/countries/', '/en/countries/', '0.8', 'weekly');
   for (const { slug } of allCitySlugs()) {
