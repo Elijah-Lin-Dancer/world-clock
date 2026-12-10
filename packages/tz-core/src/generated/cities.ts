@@ -129,7 +129,7 @@ export const CITY_ROWS: readonly CityTuple[] = [
 ['Africa/Bissau','Bissau','GW',11.865,-15.5984,395684,'Bafata|Gabu|Cacheu|Catio','比绍'],
 ['Africa/Conakry','Conakry','GN',9.5315,-13.6802,1494000,'Gueckedou|Nzerekore|Boke|Kankan','科纳克里'],
 ['Africa/Dakar','Dakar','SN',14.7158,-17.4731,2540200,'Thies|Kaolack|Saint-Louis|Ziguinchor','达喀尔'],
-['America/Danmarkshavn','Ittoqqortoormiit','GL',70.4834,-21.9667,469,'',''],
+['America/Danmarkshavn','Ittoqqortoormiit','GL',70.4834,-21.9667,469,'','丹马克斯港'],
 ['Africa/Freetown','Freetown','SL',8.47,-13.2342,420384,'Bo|Kenema|Makeni|Koidu','弗里敦'],
 ['Atlantic/St_Helena','Jamestown','SH',-15.9387,-5.7168,4500,'','詹姆斯敦'],
 ['Africa/Accra','Accra','GH',5.55,-0.2167,2042132,'Kumasi|Tamale|Sekondi|Tema','阿克拉'],

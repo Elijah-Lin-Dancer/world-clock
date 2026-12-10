@@ -211,6 +211,7 @@ export const ZH_CITY_NAMES: Readonly<Record<string, string>> = {
   'America/St_Barthelemy': '古斯塔维亚',
   'America/Thule': '图勒',
   'America/Nuuk': '努克',
+  'America/Danmarkshavn': '丹马克斯港',
 
   /* ── 南美 ─────────────────────────────────────── */
   'America/Bogota': '波哥大',

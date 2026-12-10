@@ -236,7 +236,7 @@ describe('夏令时概况', () => {
 });
 
 describe('description 必须全站唯一（check-seo.mjs 判据 1）', () => {
-  it('12 个国家的 description 两两不同', () => {
+  it('18 个国家的 description 两两不同', () => {
     const descs = slugs.map((slug) => countryPageDescription(countryPageModel(slug, 'zh')!, 'zh'));
     expect(new Set(descs).size, '有国家的 description 重复了').toBe(descs.length);
   });
@@ -254,9 +254,9 @@ describe('description 必须全站唯一（check-seo.mjs 判据 1）', () => {
 });
 
 describe('国家索引页', () => {
-  it('列出全部 12 个国家，按时区数降序', () => {
+  it('列出全部 18 个国家，按时区数降序', () => {
     const rows = countryIndex('zh');
-    expect(rows.length).toBe(12);
+    expect(rows.length).toBe(18);
     const counts = rows.map((r) => r.zoneCount);
     expect(counts).toEqual([...counts].sort((a, b) => b - a));
   });

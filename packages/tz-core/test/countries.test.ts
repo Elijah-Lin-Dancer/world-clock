@@ -23,11 +23,11 @@ import { listZones } from '../src/index';
  * - 跨区时间差必须能用运行时偏移算出来（决策 3.3）
  */
 describe('listCountries', () => {
-  it('恰好 12 个国家，与 ADR 0013 决策 3.1 的名单一致', () => {
+  it('恰好 18 个国家，与 ADR 0013 决策 3.1 v2 的名单一致', () => {
     const codes = listCountries().map((c) => c.countryCode);
-    expect(codes.length).toBe(12);
+    expect(codes.length).toBe(18);
     expect([...codes].sort()).toEqual(
-      ['AU', 'BR', 'CA', 'CD', 'CL', 'CN', 'ES', 'ID', 'MX', 'RU', 'UA', 'US'].sort(),
+      ['AU', 'BR', 'CA', 'CD', 'CL', 'CN', 'EC', 'ES', 'GL', 'ID', 'MN', 'MX', 'NZ', 'PG', 'PT', 'RU', 'UA', 'US'].sort(),
     );
   });
 
@@ -76,9 +76,9 @@ describe('时区集合与 tzdb 归组完全一致（ADR 0013 验收判据 4）',
     }
   });
 
-  it('12 国合计覆盖 62 个 canonical 时区', () => {
+  it('18 国合计覆盖 75 个 canonical 时区', () => {
     const total = listCountries().reduce((s, c) => s + c.zones.length, 0);
-    expect(total).toBe(62);
+    expect(total).toBe(75);
   });
 
   it('代表时区必定属于该国', () => {
@@ -210,7 +210,7 @@ describe('跨区时间差（ADR 0013 验收判据 5 · 国家页的独占内容�
 describe('国家 slug（第三条 slug 空间）', () => {
   it('slug 唯一且双向可逆', () => {
     const entries = allCountrySlugs();
-    expect(entries.length).toBe(12);
+    expect(entries.length).toBe(18);
     const slugs = entries.map((e) => e.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     for (const { slug, countryCode } of entries) {
@@ -232,7 +232,7 @@ describe('国家 slug（第三条 slug 空间）', () => {
   });
 
   it('人工覆盖只影响它自己那一个国家（其余仍按规则现算）', () => {
-    // 刚果（金）的 slug 是人工定的短名，其余 11 国走默认规则
+    // 刚果（金）的 slug 是人工定的短名，其余 17 国走默认规则
     expect(countryByCode('CD')?.slug).toBe('dr-congo');
     expect(countrySlug('Democratic Republic of the Congo')).toBe('democratic-republic-of-the-congo');
     for (const c of listCountries()) {

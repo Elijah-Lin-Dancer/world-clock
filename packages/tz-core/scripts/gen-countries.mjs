@@ -14,15 +14,15 @@
  *
  * 四条铁律：
  * 1. **不含任何 UTC 偏移**（铁律 3）。偏移一律运行时问 `Intl`。
- * 2. **入选可复算**：多时区国家按 `city-timezones` 总人口降序取前 12，
- *    规则写死在本文件里，任何人重跑都得同一份名单。
+ * 2. **入选可复算**：多时区且境内有 ≥12 座带中文名城市的国家，按
+ *    `city-timezones` 总人口降序取前 18，规则写死在本文件里，任何人重跑都得同一份名单。
  * 3. **不猜数据**：没有时区的城市直接丢弃（实测 48 条）；
  *    归一后仍属别国的时区由人工表定夺（实测 8 条，见 `data/country-cities.ts`）。
  * 4. **城市必须有中文名**：没给中文名的城市不进「主要城市」清单
  *    （宁可少一座，也不在中文页上显示英文地名）。
  *
  * **时区的代表城市不取自 `city-timezones`，而取自现有的 309 城市表**
- * （`src/generated/cities.ts`）。实测那 309 条**已覆盖本批 62 个时区**，
+ * （`src/generated/cities.ts`）。实测那 309 条**已覆盖本批 75 个时区**，
  * 且城市名与中文名都经过人工核对（`data/zh-city-names.ts` 等）。
  * 从 `city-timezones` 重建等于把已核对过的东西重做一遍，还会引入
  * `Shenyeng`（沈阳）、`Xian`（西安）、`Washington, D.C.` 这类错拼。
@@ -56,8 +56,19 @@ const { resolveCountrySlug } = await import('../src/country-slug.ts');
 /** 现有 309 城市表 —— 提供每个时区的代表城市（名字/中文名/坐标都核对过）。 */
 const { CITY_ROWS } = await import('../src/generated/cities.ts');
 
-/** 做国家页的数量。规则见 ADR 0013 决策 3.1。 */
-const COUNTRY_COUNT = 12;
+/** 做国家页的数量。规则见 ADR 0013 决策 3.1（v2：18 国）。 */
+const COUNTRY_COUNT = 18;
+
+/**
+ * 入选的第二个硬门槛（v2，ADR 0013 决策 3.1 修订）：
+ * 境内还要有 ≥12 座「带人工中文名 + 归属可解析」的城市，才能凑满主要城市清单。
+ *
+ * 为什么加这一条：一些多时区国家（南极 AQ、美属小岛 UM、法属波利尼西亚 PF、
+ * 基里巴斯 KI、密克罗尼西亚 FM）在 `city-timezones` 里人口够大但城市记录极少
+ * （PF/KI/FM 各只有 1 座），没有 12 座带中文名的城市可做清单。用这条**数据门槛**
+ * 而不是人工黑名单来排除，规则才可复算——任何人重跑都得到同一份 18 国名单。
+ */
+const MIN_MAJOR_CITIES = 12;
 
 /** 每国「主要城市」清单最多列几座。 */
 const MAJOR_CITY_LIMIT = 12;
@@ -94,7 +105,7 @@ for (const z of rawTimeZones) {
  * 人口用 `city-timezones` 的 `pop` 字段汇总。
  *
  * 这个口径是**估算值**（约 2015 年前后），所以它只用来**排序**——
- * 决定「多时区国家里哪 12 个先做」。**页面上不写人口数字**
+ * 决定「多时区国家里哪 18 个先做」。**页面上不写人口数字**
  * （ADR 0013 第四节风险条），避免拿旧估算当事实说。
  */
 const popByCountry = new Map();
@@ -104,17 +115,18 @@ for (const c of cityMapping) {
 }
 
 /**
- * 入选：境内 ≥2 个 canonical 时区的多时区国家，按人口降序取前 12。
+ * 候选池：境内 ≥2 个 canonical 时区的多时区国家，按人口降序。
  *
  * 为什么是「多时区」：单时区国家的内容与时区页重叠过高（ADR 0013 第 2.5 节），
  * 做成国家页就是重复内容。
+ *
+ * 从候选池到最终名单还要过一道「≥12 座带中文名城市」的数据门槛，
+ * 那一步依赖 `resolveZone`，放在函数定义之后（见下方 selected）。
  */
 const multiZone = [...zonesByCountry.entries()]
   .filter(([, zones]) => zones.length >= 2)
   .map(([cc, zones]) => ({ cc, zones, population: popByCountry.get(cc) ?? 0 }))
   .sort((a, b) => b.population - a.population || (a.cc < b.cc ? -1 : 1));
-
-const selected = multiZone.slice(0, COUNTRY_COUNT);
 
 /* ── 现有 309 城市表：zone → 代表城市 ───────────────────────────── */
 
@@ -158,6 +170,36 @@ function resolveZone(countryCode, record) {
   return aliasToCanonical.get(record.timezone) ?? null;
 }
 
+/**
+ * 一个国家能凑出几座「合格主要城市」：有人工中文名、时区可解析且仍属该国、
+ * 去重后计数。与下面组装 majorCities 用的是同一套规则，这里只是先数一遍做门槛。
+ */
+function eligibleCityCount(cc, zoneNames) {
+  const seen = new Set();
+  for (const c of cityMapping) {
+    if (c.iso2 !== cc || !c.timezone) continue;
+    if (!CITY_ZH[`${cc}|${c.city}`]) continue;
+    const z = resolveZone(cc, c);
+    // zoneNames 就是该国的 canonical zone 集合，includes 已确保「z 仍属该国」
+    if (!z || !zoneNames.includes(z)) continue;
+    const key = `${z}|${norm(c.city)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+  }
+  return seen.size;
+}
+
+/**
+ * 最终名单：候选池里过「≥12 座合格城市」门槛的，按人口降序取前 COUNTRY_COUNT。
+ *
+ * 这条数据门槛取代人工黑名单：PF/KI/FM/AQ/UM 等城市记录太少的国家自动出局，
+ * 任何人用同一份数据重跑都得到同一份名单（ADR 0013 决策 3.1 v2）。
+ */
+const qualified = multiZone.filter((m) =>
+  eligibleCityCount(m.cc, m.zones.map((z) => z.name)) >= MIN_MAJOR_CITIES,
+);
+const selected = qualified.slice(0, COUNTRY_COUNT);
+
 /* ── 组装 ──────────────────────────────────────────────────────── */
 
 const rows = [];
@@ -172,7 +214,7 @@ for (const country of selected) {
   for (const zone of zoneNames) {
     const anchor = anchorByZone.get(zone);
     if (!anchor) {
-      // 309 城市表没覆盖这个时区（实测本批 62 个时区全部被覆盖，
+      // 309 城市表没覆盖这个时区（实测本批 75 个时区全部被覆盖，
       // 所以这条是兜底告警而不是常规路径）。时区仍然要出现在页面上，
       // 只是没有代表城市可显示。
       warnings.push(`${cc} / ${zone}: 现有城市表没有这个时区的代表城市`);
@@ -255,7 +297,10 @@ for (const r of rows) {
 }
 
 // 名单必须与 ADR 0013 决策 3.1 一致。名单变了要改 ADR，不是改这个数组。
-const EXPECTED = ['CN', 'US', 'BR', 'RU', 'MX', 'ID', 'CA', 'AU', 'UA', 'ES', 'CD', 'CL'];
+const EXPECTED = [
+  'CN', 'US', 'BR', 'RU', 'MX', 'ID', 'CA', 'AU', 'UA', 'ES', 'CD', 'CL',
+  'EC', 'PT', 'NZ', 'MN', 'PG', 'GL',
+];
 const actual = rows.map((r) => r.cc);
 if (actual.join(',') !== EXPECTED.join(',')) {
   throw new Error(
@@ -274,7 +319,7 @@ for (const r of rows) {
   }
   // 代表时区必须属于该国
   if (!own.has(r.primaryZone)) throw new Error(`${r.cc}: 代表时区 ${r.primaryZone} 不属于该国`);
-  // 每个时区都要有代表城市（本批 62 个时区实测全覆盖，缺一个就是回归）
+  // 每个时区都要有代表城市（本批 75 个时区实测全覆盖，缺一个就是回归）
   for (const [index, zone] of r.zones.entries()) {
     const anchor = r.anchors[index];
     if (!anchor) throw new Error(`${r.cc}: 时区 ${zone} 没有代表城市`);
@@ -313,7 +358,7 @@ const code = `/**
  *     pnpm -F @world-clock/tz-core gen:countries
  *
  * 源：@vvo/tzdb@${tzdbVersion}（${rawTimeZones.length} zone） × city-timezones@${ctMod.default?.version ?? '1.3.4'}（${cityMapping.length} 城）
- * 规则：境内 ≥2 个 canonical 时区的国家，按 city-timezones 总人口降序取前 ${COUNTRY_COUNT}（ADR 0013 决策 3.1）
+ * 规则：多时区且境内有 ≥12 座带中文名城市的国家，按 city-timezones 总人口降序取前 ${COUNTRY_COUNT}（ADR 0013 决策 3.1 v2）
  * 人工资产：data/country-cities.ts（时区错配修正 / 中文名 / 显示名修正）
  * 代表城市：取自现有 309 城市表（\`src/generated/cities.ts\`），不另行重建
  *
