@@ -15,6 +15,7 @@
  * 3. 每页都有出口（回到时区索引、走到同国城市）
  */
 import { ZONE_TZDB_VERSION } from '@world-clock/tz-core/time';
+import ThemeToggle from './ThemeToggle.astro';
 import { zonePageHeading, type ZonePageModel } from '../lib/zone-page';
 import { dateLong, deltaLabel, offsetLabel, timeHM, timeHMS } from '../lib/time-format';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
@@ -84,6 +85,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>
+    <div class="flex items-center gap-2">
     <a
       href={altHref}
       class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -91,6 +93,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     >
       {t(lang, 'nav.switch')}
     </a>
+  <ThemeToggle lang={lang} />
+    </div>
   </header>
 
   <main class="flex-1">

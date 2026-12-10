@@ -10,6 +10,7 @@
  * 第二眼是「重叠时段」，第三眼是「复制按钮」——不需要滚动，不需要读说明。
  */
 import { cityByZone, citySlugOf } from '@world-clock/tz-core';
+import ThemeToggle from './ThemeToggle.astro';
 import GlobePanel from './GlobePanel.astro';
 import FaqSection from './FaqSection.astro';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
@@ -49,6 +50,7 @@ const workEnd = 18;
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>
+    <div class="flex items-center gap-2">
     <a
       href={altHref}
       class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -56,6 +58,8 @@ const workEnd = 18;
     >
       {t(lang, 'nav.switch')}
     </a>
+  <ThemeToggle lang={lang} />
+    </div>
   </header>
 
   <main class="flex-1 lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] lg:items-start lg:gap-10 xl:gap-14">

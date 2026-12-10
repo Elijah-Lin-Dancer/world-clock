@@ -13,6 +13,7 @@
  *    309 个页面若是死胡同，对人和爬虫都是负担。
  */
 import { daylightPhase, sunAltitude } from '@world-clock/tz-core/time';
+import ThemeToggle from './ThemeToggle.astro';
 import { cityPageHeading, type CityPageModel } from '../lib/city-page';
 import { dateLong, deltaLabel, offsetLabel, splitHours, timeHM, timeHMS, wallDateTimeShort, wallHM } from '../lib/time-format';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
@@ -102,6 +103,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>
+    <div class="flex items-center gap-2">
     <a
       href={altHref}
       class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -109,6 +111,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     >
       {t(lang, 'nav.switch')}
     </a>
+  <ThemeToggle lang={lang} />
+    </div>
   </header>
 
   <main class="flex-1">

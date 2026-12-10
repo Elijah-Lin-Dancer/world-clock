@@ -1,0 +1,76 @@
+---
+/**
+ * 主题切换按钮（S3 浅色主题）。
+ *
+ * 为什么只放一个按钮而不是三态选择器：用户的决策只有「这个底色不舒服，换一个」，
+ * 两态循环 + 系统偏好兜底已经覆盖；三态（浅/深/跟随系统）会让大多数用户
+ * 面对一个不知道该选什么的问题。
+ *
+ * 实现约定：
+ * - html[data-theme] 是唯一事实来源，CSS 变量与图标都跟着它走；
+ * - 首次访问跟随系统（prefers-color-scheme），点过一次后写 localStorage；
+ * - 状态脚本在 BaseLayout 的 head 里同步执行（防白闪），这里只负责交互。
+ */
+import { t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const toLight = t(lang, 'theme.toLight');
+const toDark = t(lang, 'theme.toDark');
+---
+
+<button
+  type="button"
+  class="theme-toggle grid size-8 place-items-center rounded-full border border-line text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+  aria-label={toLight}
+  title={toLight}
+  data-to-light={toLight}
+  data-to-dark={toDark}
+>
+  <svg viewBox="0 0 24 24" class="i-sun size-4" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+    <circle cx="12" cy="12" r="4" />
+    <path
+      d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"
+      stroke-linecap="round"
+    />
+  </svg>
+  <svg viewBox="0 0 24 24" class="i-moon size-4" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+    <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" stroke-linejoin="round" />
+  </svg>
+</button>
+
+<script>
+  const KEY = 'wc-theme';
+
+  /** 按钮 label 必须描述「点了会发生什么」，所以始终指向切换后的那一态 */
+  function applyLabel(btn: HTMLElement): void {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    const label = next === 'light' ? btn.dataset.toLight : btn.dataset.toDark;
+    if (label) {
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+  }
+
+  function syncAll(): void {
+    document.querySelectorAll<HTMLElement>('.theme-toggle').forEach(applyLabel);
+  }
+
+  document.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('.theme-toggle');
+    if (!btn) return;
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(KEY, next);
+    } catch {
+      /* 隐私模式下写入失败：本次会话跟随切换即可，不提示 */
+    }
+    syncAll();
+  });
+
+  syncAll();
+</script>

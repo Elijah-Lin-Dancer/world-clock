@@ -116,13 +116,19 @@ const diffText =
   <p class="guide-note">{t(lang, 'guide.note')}</p>
 </div>
 
-<style>
+<style is:global>
+  /*
+   * is:global（S3 复核时发现）：这个组件的列表/色带/表格由客户端脚本用
+   * innerHTML 重建，重建出的节点没有 data-astro-cid，scoped 规则全部不匹配——
+   * 色带、换算器下拉、重叠窗口的背景一直是透明的（深浅主题下都如此）。
+   * 改为全局作用域；类名都是组件专属前缀，不会与其它样式冲突。
+   */
   .guide-table {
     margin: 1.5rem 0;
     padding: 1rem 1.125rem;
     border: 1px solid var(--color-line);
     border-radius: 14px;
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.012));
+    background: linear-gradient(180deg, var(--wc-sheen-a), var(--wc-sheen-b));
   }
 
   .guide-clocks {
@@ -179,7 +185,7 @@ const diffText =
     padding: 0.4375rem 0.625rem;
     border: 1px solid color-mix(in srgb, var(--color-mint) 26%, var(--color-line));
     border-radius: 9px;
-    background: rgb(46 230 197 / 0.07);
+    background: color-mix(in srgb, var(--color-mint) 7%, transparent);
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     line-height: 1.6;

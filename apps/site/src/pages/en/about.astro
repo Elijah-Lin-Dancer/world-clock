@@ -7,6 +7,7 @@
  * pages. Language is fixed by route: this file is English, under the /en prefix.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import ThemeToggle from '../../components/ThemeToggle.astro';
 import { plainGraph } from '../../lib/seo';
 import { t, tf, altPath } from '../../i18n/ui';
 import { COUNTRY_TZDB_VERSION } from '@world-clock/tz-core/time';
@@ -25,6 +26,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {site}
       </a>
+      <div class="flex items-center gap-2">
       <a
         href={altPath('zh', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -32,6 +34,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       >
         {t(lang, 'nav.switch')}
       </a>
+    <ThemeToggle lang={lang} />
+      </div>
     </header>
 
     <main class="flex-1">

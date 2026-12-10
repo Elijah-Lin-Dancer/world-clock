@@ -11,6 +11,7 @@
  * （ADR 0013 决策 3.6）。
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import ThemeToggle from './ThemeToggle.astro';
 import { countryIndex } from '../lib/country-page';
 import { collectionGraph } from '../lib/seo';
 import { t, tf, type Lang, altPath } from '../i18n/ui';
@@ -43,6 +44,7 @@ const ld = collectionGraph({
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {t(lang, 'site.title')}
       </a>
+      <div class="flex items-center gap-2">
       <a
         href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -50,6 +52,8 @@ const ld = collectionGraph({
       >
         {t(lang, 'nav.switch')}
       </a>
+    <ThemeToggle lang={lang} />
+      </div>
     </header>
 
     <main class="flex-1">

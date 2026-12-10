@@ -6,6 +6,7 @@
  * 索引数据来自 `lib/guides.ts` 的同一个函数，两语不可能不一致。
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ThemeToggle from '../../../components/ThemeToggle.astro';
 import { guideEntries, guidesIndexTitle, guidesIndexDescription } from '../../../lib/guides';
 import { collectionGraph } from '../../../lib/seo';
 import { t, altPath } from '../../../i18n/ui';
@@ -41,6 +42,7 @@ const ld = collectionGraph({
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {t(lang, 'site.title')}
       </a>
+      <div class="flex items-center gap-2">
       <a
         href={altPath('zh', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -48,6 +50,8 @@ const ld = collectionGraph({
       >
         {t(lang, 'nav.switch')}
       </a>
+    <ThemeToggle lang={lang} />
+      </div>
     </header>
 
     <main class="flex-1">

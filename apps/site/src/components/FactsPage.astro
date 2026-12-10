@@ -4,6 +4,7 @@
  * 纯静态、无客户端脚本——它是内容页，不是工具页。
  */
 import { t, altPath, type Lang } from '../i18n/ui';
+import ThemeToggle from './ThemeToggle.astro';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -26,9 +27,12 @@ const items = titles.map((title, i) => ({ n: i + 1, title, body: bodies[i] }));
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>
+    <div class="flex items-center gap-2">
     <a href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
       class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
       hreflang={lang === 'zh' ? 'en' : 'zh-CN'}>{t(lang, 'nav.switch')}</a>
+  <ThemeToggle lang={lang} />
+    </div>
   </header>
 
   <main class="flex-1">

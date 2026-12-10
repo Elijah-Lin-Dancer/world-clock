@@ -9,6 +9,6 @@ const title = `${t(lang, 'earth.h1')} — ${t(lang, 'site.title')}`;
 const description = t(lang, 'earth.subtitle');
 const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
 ---
-<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+<BaseLayout darkPage lang={lang} title={title} description={description} ld={ld}>
   <EarthApp lang={lang} altHref={altPath('en', Astro.url.pathname)} />
 </BaseLayout>

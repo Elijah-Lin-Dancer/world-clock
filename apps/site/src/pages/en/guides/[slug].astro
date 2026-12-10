@@ -6,6 +6,7 @@
  * 数据来自 `lib/guides.ts` 的同一组函数，只有 `lang` 不同。
  */
 import { cityByZone, zoneBySlug } from '@world-clock/tz-core';
+import ThemeToggle from '../../../components/ThemeToggle.astro';
 import { guideBySlug, guideSlugs, guideTitle, renderGuide } from '../../../lib/guides';
 import { articleGraph } from '../../../lib/seo';
 import { t, altPath } from '../../../i18n/ui';
@@ -56,6 +57,7 @@ const ld = articleGraph({
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {t(lang, 'site.title')}
       </a>
+      <div class="flex items-center gap-2">
       <a
         href={altHref}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -63,6 +65,8 @@ const ld = articleGraph({
       >
         {t(lang, 'nav.switch')}
       </a>
+    <ThemeToggle lang={lang} />
+      </div>
     </header>
 
     <nav class="mt-6 text-xs text-ink-faint" aria-label="Breadcrumb">
@@ -169,7 +173,7 @@ const ld = articleGraph({
   .guide-body :global(th) {
     color: var(--color-ink);
     font-weight: 600;
-    background: rgb(255 255 255 / 0.03);
+    background: var(--wc-hover);
   }
 
   .guide-body :global(td) {
@@ -179,7 +183,7 @@ const ld = articleGraph({
   .guide-body :global(code) {
     padding: 0.0625rem 0.3125rem;
     border-radius: 5px;
-    background: rgb(255 255 255 / 0.06);
+    background: var(--wc-chip);
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     color: var(--color-ink);

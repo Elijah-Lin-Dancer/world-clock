@@ -18,9 +18,15 @@ interface Props {
    */
   ld: string;
   ogType?: 'website' | 'article';
+  /**
+   * 整页强制深色（S3）：地球页的球体、晨昏线、色带只按深色调过，
+   * 浅色变量渗进去点与文字都会糊掉。设为 true 时忽略用户的主题选择，
+   * head 脚本直接把 html 锁在深色作用域 —— 首屏之前生效，不会闪。
+   */
+  darkPage?: boolean;
 }
 
-const { lang, title, description, noindex = false, ld, ogType = 'website' } = Astro.props;
+const { lang, title, description, noindex = false, ld, ogType = 'website', darkPage = false } = Astro.props;
 const pathname = Astro.url.pathname;
 
 const absolute = (p: string) => new URL(p, SITE_URL).href;
@@ -76,6 +82,38 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     <meta name="twitter:image" content={ogImage} />
 
     <script type="application/ld+json" set:html={ld} />
+
+    {/*
+      主题必须在首屏渲染**之前**定下来（S3）。
+      首次访问跟随系统；点过切换按钮的用户按 localStorage 回放选择。
+      放 head 同步执行：等 body 渲染完再切主题就是一次可见的白闪/黑闪。
+      默认（无 JS、无系统偏好信号）按深色渲染 —— 深色是品牌底色。
+    */}
+    <script is:inline define:vars={{ forceDark: darkPage }}>
+      (function () {
+        var t;
+        if (forceDark) {
+          t = 'dark';
+        } else {
+          try {
+            t = localStorage.getItem('wc-theme');
+          } catch (e) {
+            /* 隐私模式可能拒绝读 localStorage */
+          }
+          if (t !== 'light' && t !== 'dark') {
+            try {
+              t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+            } catch (e) {
+              t = 'dark';
+            }
+          }
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
+
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#06090f" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f5f9" />
 
     {/*
       有没有 WebGL，必须在首屏渲染**之前**定下来。

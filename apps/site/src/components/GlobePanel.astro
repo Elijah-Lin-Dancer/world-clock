@@ -17,7 +17,12 @@ interface Props {
 const { lang } = Astro.props;
 ---
 
-<div class="globe-stage" data-role="globe-stage">
+<div class="globe-stage" data-role="globe-stage" data-theme="dark">
+  <!--
+    data-theme="dark"（S3）：地球面板在浅色页面里局部恢复深色作用域。
+    球体、晨昏线、标签配色只按深色调过，浅色变量一旦渗进来，点与文字都会糊掉。
+    CSS 变量按最近祖先的 [data-theme] 解析，所以这里一个属性就把整个面板拉回深色。
+  -->
   <canvas data-role="globe-canvas" role="img" aria-label={t(lang, 'globe.alt')}></canvas>
   <p class="globe-hint" data-role="globe-hint">
     <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">

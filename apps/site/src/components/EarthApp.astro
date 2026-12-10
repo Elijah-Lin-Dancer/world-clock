@@ -21,7 +21,11 @@ const earthCities = listCities({ locale: lang })
 ---
 
 <div id="earth-app" class="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-5 pb-8 pt-6 sm:px-8"
-  data-lang={lang}>
+  data-lang={lang} data-theme="dark">
+  <!--
+    data-theme="dark"（S3）：地球页整页保持深色作用域。
+    与首页的 3D 面板同理——点阵球、晨昏线、色带的配色只按深色调过。
+  -->
   <header class="flex items-center justify-between">
     <a href={lang === 'zh' ? '/' : '/en/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>

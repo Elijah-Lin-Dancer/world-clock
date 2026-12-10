@@ -7,6 +7,7 @@
  * 所以爬虫看到的结构与用户看到的结构一致。
  */
 import { listCities } from '@world-clock/tz-core';
+import ThemeToggle from './ThemeToggle.astro';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 import { convertAt, dayLabel, instantToInputValue } from '../lib/converter';
 import { BUILD_INSTANT } from '../lib/zone-page';
@@ -57,6 +58,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>
+    <div class="flex items-center gap-2">
     <a
       href={altHref}
       class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -64,6 +66,8 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
     >
       {t(lang, 'nav.switch')}
     </a>
+  <ThemeToggle lang={lang} />
+    </div>
   </header>
 
   <main class="mt-8">
@@ -268,7 +272,13 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
   if (el) init(el);
 </script>
 
-<style>
+<style is:global>
+  /*
+   * is:global（S3 复核时发现）：这个组件的列表/色带/表格由客户端脚本用
+   * innerHTML 重建，重建出的节点没有 data-astro-cid，scoped 规则全部不匹配——
+   * 色带、换算器下拉、重叠窗口的背景一直是透明的（深浅主题下都如此）。
+   * 改为全局作用域；类名都是组件专属前缀，不会与其它样式冲突。
+   */
   .conv-select, .conv-input {
     font-size: 1rem; /* 16px，防 iOS Safari 聚焦缩放 */
     background: var(--color-card);

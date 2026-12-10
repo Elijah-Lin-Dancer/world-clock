@@ -16,6 +16,7 @@
  * 3. 每页都有出口（回到国家索引、走到该国的时区页）
  */
 import { COUNTRY_TZDB_VERSION } from '@world-clock/tz-core/time';
+import ThemeToggle from './ThemeToggle.astro';
 import { BUILD_INSTANT } from '../lib/zone-page';
 import { countryPageHeading, type CountryPageModel } from '../lib/country-page';
 import { dateLong, offsetLabel, splitHours, timeHMS } from '../lib/time-format';
@@ -78,6 +79,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>
+    <div class="flex items-center gap-2">
     <a
       href={altHref}
       class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -85,6 +87,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     >
       {t(lang, 'nav.switch')}
     </a>
+  <ThemeToggle lang={lang} />
+    </div>
   </header>
 
   <main class="flex-1">

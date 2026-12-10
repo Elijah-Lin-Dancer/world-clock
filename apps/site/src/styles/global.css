@@ -1,34 +1,111 @@
 @import "tailwindcss";
 
 /*
- * 设计令牌 —— 深空底色 + 青绿强调。
+ * 设计令牌 —— 深浅两套主题（S3）。
  *
- * 为什么是深色：产品下一步是 3D 地球（D2），地球只能在深色背景上成立；
- * 现在就把底色定下来，地球页接进来时不用重做视觉。
+ * 结构：@theme 里的 Tailwind token 只是「转发」——真正的值放在
+ * [data-theme="dark"] / [data-theme="light"] 两个作用域块里。
+ * 这样所有工具类（bg-void、text-ink-dim……）与 color-mix() 都自动跟随主题，
+ * 组件里不需要出现任何「if 浅色」的分支。
+ *
+ * 为什么默认深色：3D 地球只能在深色背景上成立，深色是品牌底色；
+ * 没跑 JS 之前（以及 prefers-color-scheme 不支持时）都按深色渲染，不会白闪。
  *
  * 为什么时间用 tabular-nums：数字等宽，秒级刷新时不会左右抖动 ——
  * 时钟工具的数字跳动是本产品最显眼的动效，抖一下就显得廉价。
  */
 @theme {
-  --color-void: #06090f;
-  --color-panel: #0d131f;
-  --color-line: #1b2433;
-  --color-ink: #e8eef7;
-  --color-ink-dim: #8695ab;
-  /* 4.6:1 on void —— 装饰性小字也不能低于 AA，否则移动端阳光下看不见 */
-  --color-ink-faint: #6b7a92;
-  --color-mint: #2ee6c5;
-  --color-mint-dim: #16a58d;
-  --color-amber: #ffb454;
+  --color-void: var(--wc-void);
+  --color-panel: var(--wc-panel);
+  --color-line: var(--wc-line);
+  --color-ink: var(--wc-ink);
+  --color-ink-dim: var(--wc-ink-dim);
+  --color-ink-faint: var(--wc-ink-faint);
+  --color-mint: var(--wc-mint);
+  --color-mint-dim: var(--wc-mint-dim);
+  --color-amber: var(--wc-amber);
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 }
 
+/*
+ * 深色（默认）。这些值同时被 [data-theme="dark"] 选择器复用 ——
+ * 地球面板在浅色页面里靠它局部恢复深色（球面配色不能跟主题走）。
+ *
+ * --wc-glow-*   背景光晕（body::before）
+ * --wc-sheen-*  卡片顶部高光（.card / .city-card::before）
+ * --wc-on-*     彩色底上的文字色
+ * --wc-field    输入框 / 复制预览的凹陷底
+ * --wc-hover    列表行悬停底
+ * --wc-overlay  模态遮罩
+ * --wc-shadow   浮层投影
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --wc-void: #06090f;
+  --wc-panel: #0d131f;
+  --wc-line: #1b2433;
+  --wc-ink: #e8eef7;
+  --wc-ink-dim: #8695ab;
+  /* 4.6:1 on void —— 装饰性小字也不能低于 AA，否则移动端阳光下看不见 */
+  --wc-ink-faint: #6b7a92;
+  --wc-mint: #2ee6c5;
+  --wc-mint-dim: #16a58d;
+  --wc-amber: #ffb454;
+
+  --wc-glow-1: rgb(46 230 197 / 0.07);
+  --wc-glow-2: rgb(255 180 84 / 0.05);
+  --wc-sheen-a: rgb(255 255 255 / 0.035);
+  --wc-sheen-b: rgb(255 255 255 / 0.012);
+  --wc-on-mint: #04120f;
+  --wc-mint-hover: #58f0d4;
+  --wc-field: rgb(0 0 0 / 0.35);
+  --wc-field-focus: rgb(0 0 0 / 0.5);
+  --wc-hover: rgb(255 255 255 / 0.05);
+  --wc-chip: rgb(255 255 255 / 0.06);
+  --wc-chip-hover: rgb(255 255 255 / 0.12);
+  --wc-overlay: rgb(3 6 11 / 0.72);
+  --wc-shadow: 0 32px 80px rgb(0 0 0 / 0.6);
+}
+
+/*
+ * 浅色。同样满足 AA：
+ *   ink-faint #5d6f86 on void ≈ 4.8:1；mint #0a7a66 作正文色 ≈ 5.1:1。
+ * mint 在这里必须是「深青绿」——亮青色（#2ee6c5）在白底上做文字对比度只有 ~1.8:1。
+ * 按钮底用的也是这枚深青绿，配浅字（--wc-on-mint）而不是深字。
+ */
+[data-theme="light"] {
+  color-scheme: light;
+  --wc-void: #f2f5f9;
+  --wc-panel: #ffffff;
+  --wc-line: #d7dfe9;
+  --wc-ink: #16202d;
+  --wc-ink-dim: #46566b;
+  --wc-ink-faint: #5d6f86;
+  --wc-mint: #0a7a66;
+  --wc-mint-dim: #08604f;
+  --wc-amber: #8a5300;
+
+  --wc-glow-1: rgb(10 122 102 / 0.06);
+  --wc-glow-2: rgb(138 83 0 / 0.05);
+  --wc-sheen-a: rgb(13 32 56 / 0.022);
+  --wc-sheen-b: rgb(13 32 56 / 0.007);
+  --wc-on-mint: #f2fbf8;
+  --wc-mint-hover: #0c8f78;
+  --wc-field: rgb(13 32 56 / 0.05);
+  --wc-field-focus: rgb(13 32 56 / 0.08);
+  --wc-hover: rgb(13 32 56 / 0.06);
+  --wc-chip: rgb(13 32 56 / 0.06);
+  --wc-chip-hover: rgb(13 32 56 / 0.12);
+  --wc-overlay: rgb(15 26 42 / 0.45);
+  --wc-shadow: 0 32px 80px rgb(22 39 66 / 0.18);
+}
+
 html {
   background: var(--color-void);
-  color-scheme: dark;
 }
 
 body {
@@ -42,7 +119,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* 背景：两团极淡的光晕，给纯黑底一点深度。不引图片，0 请求。 */
+/* 背景：两团极淡的光晕，给底色一点深度。不引图片，0 请求。 */
 body::before {
   content: "";
   position: fixed;
@@ -50,8 +127,8 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60rem 40rem at 18% -10%, rgb(46 230 197 / 0.07), transparent 60%),
-    radial-gradient(50rem 36rem at 96% 6%, rgb(255 180 84 / 0.05), transparent 62%);
+    radial-gradient(60rem 40rem at 18% -10%, var(--wc-glow-1), transparent 60%),
+    radial-gradient(50rem 36rem at 96% 6%, var(--wc-glow-2), transparent 62%);
 }
 
 /* 焦点环统一，键盘用户必须看得见（M3 无障碍判据） */
@@ -62,8 +139,15 @@ body::before {
 }
 
 ::selection {
-  background: rgb(46 230 197 / 0.25);
+  background: color-mix(in srgb, var(--color-mint) 25%, transparent);
 }
+
+/* ── 主题切换按钮（S3）──────────────────────────────────
+ * 图标由 html[data-theme] 切换，JS 只改属性，不碰 DOM 结构。
+ */
+.theme-toggle .i-moon { display: none; }
+[data-theme="light"] .theme-toggle .i-moon { display: block; }
+[data-theme="light"] .theme-toggle .i-sun { display: none; }
 
 /* 尊重系统的减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
@@ -83,8 +167,7 @@ body::before {
   .card {
     border: 1px solid var(--color-line);
     border-radius: 16px;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.012));
+    background: linear-gradient(180deg, var(--wc-sheen-a), var(--wc-sheen-b));
   }
 
   .label {
@@ -112,13 +195,13 @@ body::before {
     border: 0;
     border-radius: 12px;
     background: var(--color-mint);
-    color: #04120f;
+    color: var(--wc-on-mint);
     font-size: 0.9375rem;
     font-weight: 650;
     cursor: pointer;
     transition: background-color 140ms ease, transform 140ms ease;
   }
-  .btn-primary:hover { background: #58f0d4; }
+  .btn-primary:hover { background: var(--wc-mint-hover); }
   .btn-primary:active { transform: translateY(1px); }
   .btn-primary[data-state="done"] { background: var(--color-amber); }
   .btn-primary[data-state="failed"] { background: #ff7a7a; color: #1a0505; }
@@ -138,7 +221,7 @@ body::before {
     position: absolute;
     inset: 0 0 auto;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgb(46 230 197 / 0.45), transparent);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-mint) 45%, transparent), transparent);
     opacity: 0.7;
   }
 
@@ -181,7 +264,7 @@ body::before {
     justify-content: center;
     align-items: flex-start;
     padding: 12vh 1rem 1rem;
-    background: rgb(3 6 11 / 0.72);
+    background: var(--wc-overlay);
     backdrop-filter: blur(6px);
   }
   .picker-overlay[hidden] { display: none; }
@@ -195,7 +278,7 @@ body::before {
     border: 1px solid color-mix(in srgb, var(--color-mint) 22%, var(--color-line));
     border-radius: 18px;
     background: var(--color-panel);
-    box-shadow: 0 32px 80px rgb(0 0 0 / 0.6);
+    box-shadow: var(--wc-shadow);
   }
 
   .picker-close {
@@ -205,18 +288,18 @@ body::before {
     height: 1.75rem;
     border: 0;
     border-radius: 999px;
-    background: rgb(255 255 255 / 0.06);
+    background: var(--wc-chip);
     color: var(--color-ink-dim);
     cursor: pointer;
   }
-  .picker-close:hover { color: var(--color-ink); background: rgb(255 255 255 / 0.12); }
+  .picker-close:hover { color: var(--color-ink); background: var(--wc-chip-hover); }
 
   .picker-input {
     width: 100%;
     padding: 0.625rem 0.75rem;
     border: 1px solid var(--color-line);
     border-radius: 10px;
-    background: rgb(0 0 0 / 0.35);
+    background: var(--wc-field);
     color: var(--color-ink);
     font: inherit;
     /* iOS Safari 对字号 <16px 的 input 会在聚焦时自动放大整页（S6 #14）。
@@ -224,7 +307,7 @@ body::before {
     font-size: 1rem;
   }
   .picker-input::placeholder { color: var(--color-ink-faint); }
-  .picker-input:focus { border-color: color-mix(in srgb, var(--color-mint) 34%, transparent); background: rgb(0 0 0 / 0.5); }
+  .picker-input:focus { border-color: color-mix(in srgb, var(--color-mint) 34%, transparent); background: var(--wc-field-focus); }
   /* 输入框靠边框变色表达焦点就够了，再叠一圈 2px 描边太吵 */
   .picker-input:focus-visible { outline: none; }
 
@@ -258,8 +341,8 @@ body::before {
     color: var(--color-ink-faint);
     white-space: nowrap;
   }
-  .picker-item[data-active="true"] { background: rgb(46 230 197 / 0.13); }
-  .picker-item:hover { background: rgb(255 255 255 / 0.05); }
+  .picker-item[data-active="true"] { background: color-mix(in srgb, var(--color-mint) 13%, transparent); }
+  .picker-item:hover { background: var(--wc-hover); }
 
   .picker-empty {
     padding: 0.75rem 0.625rem;
@@ -281,7 +364,7 @@ body::before {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--color-line);
   border-radius: 8px;
-  background: rgb(0 0 0 / 0.35);
+  background: var(--wc-field);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -611,6 +694,8 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
  *
  * 颜色写死是有意的：兜底代码只服务不更新的浏览器，
  * 它不该跟着设计令牌每天变——真变了，老设备上也不会有人发现。
+ * 兜底一律按**深色**写：这些内核拿到浅色主题时仍是深色观感，
+ * 比拿到一堆失效的半透明色（裸字压底色）好得多。
  * ═══════════════════════════════════════════════════════════════════ */
 
 /* 1. 半透明青绿：color-mix(mint N%, transparent) 的静态等价物 */

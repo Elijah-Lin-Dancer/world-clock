@@ -6,6 +6,7 @@
  * 这一页把整张网收成一个入口，人和爬虫都能从一处走遍全站。
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import ThemeToggle from './ThemeToggle.astro';
 import { cityIndex } from '../lib/city-page';
 import { collectionGraph } from '../lib/seo';
 import { offsetLabel } from '../lib/time-format';
@@ -40,6 +41,7 @@ const ld = collectionGraph({
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {t(lang, 'site.title')}
       </a>
+      <div class="flex items-center gap-2">
       <a
         href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -47,6 +49,8 @@ const ld = collectionGraph({
       >
         {t(lang, 'nav.switch')}
       </a>
+    <ThemeToggle lang={lang} />
+      </div>
     </header>
 
     <main class="flex-1">
@@ -113,7 +117,7 @@ const ld = collectionGraph({
   /* 解锁过的城市：边框与文字转成薄荷色，左上角一颗小点。
      用属性选择器而不是在脚本里拼类名 —— 拼错了不会报错，只会静默不生效。 */
   [data-slug][data-unlocked='1'] {
-    border-color: rgb(46 230 197 / 0.45);
+    border-color: color-mix(in srgb, var(--color-mint) 45%, transparent);
     color: var(--color-mint);
   }
   [data-slug][data-unlocked='1']::before {

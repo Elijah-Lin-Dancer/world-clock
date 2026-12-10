@@ -13,6 +13,7 @@
  * 页面标记 noindex，别让 309 个城市页的 SEO 预算被一页游戏稀释。
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import ThemeToggle from './ThemeToggle.astro';
 import { allCitySlugs } from '@world-clock/tz-core';
 import { plainGraph } from '../lib/seo';
 import { t, tf, messagesFor, type Lang, altPath } from '../i18n/ui';
@@ -62,6 +63,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {t(lang, 'site.title')}
       </a>
+      <div class="flex items-center gap-2">
       <a
         href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
@@ -69,6 +71,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       >
         {t(lang, 'nav.switch')}
       </a>
+    <ThemeToggle lang={lang} />
+      </div>
     </header>
 
     <main class="flex-1">
@@ -349,23 +353,23 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     min-height: 3rem;
     border: 1px solid var(--color-line);
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.02);
+    background: var(--wc-hover);
     color: var(--color-ink);
     cursor: pointer;
     transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
   }
   .option:hover:not(:disabled) {
-    border-color: rgb(46 230 197 / 0.45);
+    border-color: color-mix(in srgb, var(--color-mint) 45%, transparent);
     color: var(--color-mint);
   }
   .option[data-state='right'] {
     border-color: var(--color-mint);
-    background: rgb(46 230 197 / 0.12);
+    background: color-mix(in srgb, var(--color-mint) 12%, transparent);
     color: var(--color-mint);
   }
   .option[data-state='wrong'] {
-    border-color: rgb(255 180 84 / 0.7);
-    background: rgb(255 180 84 / 0.1);
+    border-color: color-mix(in srgb, var(--color-amber) 70%, transparent);
+    background: color-mix(in srgb, var(--color-amber) 10%, transparent);
     color: var(--color-amber);
   }
   .option:disabled {
