@@ -1,0 +1,268 @@
+---
+/**
+ * 会议时段规划器的交互面板。
+ *
+ * 服务端用构建当天渲染默认时间轴（SEO 可读、无 JS 也有内容），客户端按输入重算。
+ * 两者共用 `lib/meeting.ts` 的 `meetingModel`，重叠窗口由 tz-core 的 findOverlap 算，
+ * 规划器只负责投影到时间轴与导出，不重算重叠语义。
+ */
+import { listCities } from '@world-clock/tz-core';
+import { t, messagesFor, type Lang } from '../i18n/ui';
+import { meetingModel } from '../lib/meeting';
+import { BUILD_INSTANT } from '../lib/zone-page';
+import { zonedAt } from '@world-clock/tz-core';
+
+interface Props { lang: Lang; altHref: string }
+const { lang, altHref } = Astro.props;
+const messages = messagesFor(lang);
+
+const cities = listCities({ locale: lang });
+const cityOptions = [...cities]
+  .sort((a, b) => (a.city < b.city ? -1 : a.city > b.city ? 1 : 0))
+  .map((c) => ({ zone: c.zone as string, city: c.city, country: c.country }));
+const nameOf = (z: string): string => cities.find((c) => (c.zone as string) === z)?.city ?? z;
+
+// 默认三城：北京 × 新加坡 × 迪拜——跨亚洲与中东三个时区，却有 5 小时重叠，
+// 首屏第一眼就能看到「多城也能约上」的结果（避免像首页最初那样第一眼是「无重叠」）。
+const defaultZones = ['Asia/Shanghai', 'Asia/Singapore', 'Asia/Dubai'];
+const anchorLocal = zonedAt('Asia/Shanghai', BUILD_INSTANT).local;
+const ymd = `${anchorLocal.year}-${String(anchorLocal.month).padStart(2, '0')}-${String(anchorLocal.day).padStart(2, '0')}`;
+const work = { startMinute: 540, endMinute: 1080 }; // 09:00–18:00
+const initial = meetingModel({
+  zones: defaultZones, anchorZone: defaultZones[0], date: ymd, work, lang,
+  names: defaultZones.map(nameOf),
+});
+const hours = [0, 6, 12, 18, 24];
+---
+
+<div id="meeting-app" class="mx-auto w-full max-w-4xl px-5 pb-10 pt-6 sm:px-8"
+  data-lang={lang}
+  data-default-zones={JSON.stringify(defaultZones)}
+  data-default-date={ymd}
+>
+  <header class="flex items-center justify-between">
+    <a href={lang === 'zh' ? '/' : '/en/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+      {t(lang, 'site.title')}
+    </a>
+    <a href={altHref} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}>{t(lang, 'nav.switch')}</a>
+  </header>
+
+  <main class="mt-8">
+    <p class="label">{t(lang, 'nav.meeting')}</p>
+    <h1 class="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{t(lang, 'meeting.h1')}</h1>
+    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-dim">{t(lang, 'meeting.subtitle')}</p>
+
+    <section class="card mt-7 p-4 sm:p-5">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <label class="block">
+          <span class="label">{t(lang, 'meeting.dateLabel')}</span>
+          <input id="mt-date" type="date" value={ymd} class="conv-input mt-1.5 w-full" />
+        </label>
+        <label class="block">
+          <span class="label">{t(lang, 'meeting.workStart')}</span>
+          <select id="mt-start" class="conv-select mt-1.5 w-full"></select>
+        </label>
+        <label class="block">
+          <span class="label">{t(lang, 'meeting.workEnd')}</span>
+          <select id="mt-end" class="conv-select mt-1.5 w-full"></select>
+        </label>
+      </div>
+      <div class="mt-5">
+        <span class="label">{t(lang, 'meeting.citiesLabel')}</span>
+        <div id="mt-cities" class="mt-1.5 space-y-2"></div>
+        <button id="mt-add" type="button" class="mt-2 text-sm text-mint underline decoration-line underline-offset-4">{t(lang, 'meeting.addCity')}</button>
+      </div>
+    </section>
+
+    <section class="mt-8" aria-label={t(lang, 'meeting.axisTitle')}>
+      <h2 class="text-base font-semibold">{t(lang, 'meeting.axisTitle')}</h2>
+      <!-- 刻度 -->
+      <div class="mt-3 pl-28 pr-1">
+        <div class="axis-ticks relative h-5 text-[0.65rem] text-ink-faint">
+          {hours.map((h) => <span class="absolute -translate-x-1/2" style={`left:${(h / 24) * 100}%`}>{h}</span>)}
+        </div>
+      </div>
+      <div id="mt-axis" class="mt-1 space-y-2">
+        {initial.rows.map((row) => (
+          <div class="flex items-center gap-3">
+            <div class="w-25 shrink-0 truncate text-right text-xs text-ink-dim">{row.name}</div>
+            <div class="axis-track relative h-8 flex-1">
+              {row.bands.map((b) => (
+                <div class="axis-band absolute top-1 h-6 rounded" style={`left:${b.startPct}%;width:${Math.max(0.5, b.endPct - b.startPct)}%`} title={b.label}></div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p class="mt-2 text-xs text-ink-faint">{t(lang, 'meeting.workBand')}</p>
+    </section>
+
+    <section class="mt-8" aria-label={t(lang, 'meeting.overlapTitle')}>
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold">{t(lang, 'meeting.overlapTitle')}</h2>
+        <div class="flex gap-2">
+          <button id="mt-copy" type="button" class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">{t(lang, 'meeting.copy')}</button>
+          <button id="mt-ics" type="button" class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">{t(lang, 'meeting.ics')}</button>
+        </div>
+      </div>
+      <div id="mt-slots" class="mt-3 space-y-2">
+        {initial.slots.map((s) => (
+          <div class="card p-3 text-sm leading-relaxed">{s.text}</div>
+        ))}
+        {initial.slots.length === 0 && <p class="text-sm text-ink-dim">{t(lang, 'meeting.noOverlap')}</p>}
+      </div>
+    </section>
+  </main>
+</div>
+
+<script type="application/json" id="meeting-messages" set:html={JSON.stringify(messages)} />
+<script type="application/json" id="meeting-cities" set:html={JSON.stringify(cityOptions.map((c) => [c.zone, c.city]))} />
+
+<script>
+  import { meetingModel } from '../lib/meeting';
+
+  function init(root: HTMLElement): void {
+    const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
+    const msg = JSON.parse(document.getElementById('meeting-messages')!.textContent!) as Record<string, string>;
+    const cityPairs = JSON.parse(document.getElementById('meeting-cities')!.textContent!) as [string, string][];
+    const nameMap = new Map(cityPairs);
+    const nameOf = (z: string): string => nameMap.get(z) ?? z;
+    const tr = (k: string): string => msg[k] ?? k;
+    const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+    const dateEl = root.querySelector<HTMLInputElement>('#mt-date')!;
+    const startEl = root.querySelector<HTMLSelectElement>('#mt-start')!;
+    const endEl = root.querySelector<HTMLSelectElement>('#mt-end')!;
+    const citiesEl = root.querySelector<HTMLElement>('#mt-cities')!;
+    const addBtn = root.querySelector<HTMLButtonElement>('#mt-add')!;
+    const axisEl = root.querySelector<HTMLElement>('#mt-axis')!;
+    const slotsEl = root.querySelector<HTMLElement>('#mt-slots')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#mt-copy')!;
+    const icsBtn = root.querySelector<HTMLButtonElement>('#mt-ics')!;
+
+    const hourOpts = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 9 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+    startEl.innerHTML = hourOpts;
+    endEl.innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 18 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+
+    const MAX = 6;
+    let zones: string[] = [];
+    let icsText = '';
+    let copyText = '';
+
+    const opts = (sel: string): string => cityPairs.map(([z, n]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(z)}</option>`).join('');
+    function renderCities(): void {
+      citiesEl.innerHTML = zones.map((z, i) => `<div class="flex items-center gap-2 mt-city" data-idx="${i}">
+        <select class="conv-select mt-city-sel min-w-0 flex-1">${opts(z)}</select>
+        <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint">${esc(tr('meeting.remove'))}</button>
+      </div>`).join('');
+    }
+    function syncUrl(): void {
+      const p = new URLSearchParams();
+      p.set('zones', zones.join(','));
+      p.set('date', dateEl.value);
+      p.set('work', `${startEl.value}-${endEl.value}`);
+      history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
+    }
+    function render(): void {
+      if (zones.length < 2) {
+        slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.needTwo'))}</p>`;
+        axisEl.innerHTML = '';
+        syncUrl();
+        return;
+      }
+      const work = { startMinute: Number(startEl.value) * 60, endMinute: Number(endEl.value) * 60 };
+      const model = meetingModel({
+        zones, anchorZone: zones[0], date: dateEl.value, work, lang, names: zones.map(nameOf),
+      });
+      axisEl.innerHTML = model.rows.map((row) => `<div class="flex items-center gap-3">
+        <div class="w-25 shrink-0 truncate text-right text-xs text-ink-dim">${esc(row.name)}</div>
+        <div class="axis-track relative h-8 flex-1">
+          ${row.bands.map((b) => `<div class="axis-band absolute top-1 h-6 rounded" style="left:${b.startPct}%;width:${Math.max(0.5, b.endPct - b.startPct)}%" title="${esc(b.label)}"></div>`).join('')}
+        </div>
+      </div>`).join('');
+      slotsEl.innerHTML = model.slots.length
+        ? model.slots.map((s) => `<div class="card p-3 text-sm leading-relaxed">${esc(s.text)}</div>`).join('')
+        : `<p class="text-sm text-ink-dim">${esc(tr('meeting.noOverlap'))}</p>`;
+      copyText = model.slots.map((s) => s.text).join('\n\n');
+      icsText = model.ics;
+      syncUrl();
+    }
+
+    addBtn.addEventListener('click', () => {
+      if (zones.length >= MAX) return;
+      zones.push(zones.includes('Asia/Tokyo') ? 'Europe/London' : 'Asia/Tokyo');
+      renderCities(); render();
+    });
+    citiesEl.addEventListener('change', (e) => {
+      const sel = (e.target as HTMLElement).closest('.mt-city-sel') as HTMLSelectElement | null;
+      if (!sel) return;
+      const wrap = sel.closest('.mt-city') as HTMLElement;
+      zones[Number(wrap.dataset.idx)] = sel.value;
+      render();
+    });
+    citiesEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('.conv-remove') as HTMLButtonElement | null;
+      if (!btn) return;
+      const wrap = btn.closest('.mt-city') as HTMLElement;
+      zones.splice(Number(wrap.dataset.idx), 1);
+      renderCities(); render();
+    });
+    dateEl.addEventListener('input', render);
+    startEl.addEventListener('change', render);
+    endEl.addEventListener('change', render);
+    copyBtn.addEventListener('click', async () => {
+      if (!copyText) return;
+      try {
+        await navigator.clipboard.writeText(copyText);
+        const old = copyBtn.textContent; copyBtn.textContent = tr('meeting.copied');
+        setTimeout(() => { copyBtn.textContent = old; }, 1500);
+      } catch { /* 无权限静默 */ }
+    });
+    icsBtn.addEventListener('click', () => {
+      if (!icsText) return;
+      const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'meeting.ics'; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // URL 还原；无参数用默认城市 + 浏览器 UTC 当天
+    const p = new URLSearchParams(location.search);
+    const zs = p.get('zones');
+    if (zs) {
+      const parsed = zs.split(',').filter((z) => nameMap.has(z)).slice(0, MAX);
+      zones = parsed.length >= 2 ? parsed : JSON.parse(root.dataset.defaultZones!);
+    } else {
+      zones = JSON.parse(root.dataset.defaultZones!);
+    }
+    if (p.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(p.get('date')!)) dateEl.value = p.get('date')!;
+    else dateEl.value = new Date().toISOString().slice(0, 10);
+    const w = p.get('work');
+    if (w && /^\d{1,2}-\d{1,2}$/.test(w)) {
+      const [s, e] = w.split('-').map(Number);
+      startEl.value = String(s); endEl.value = String(e);
+    }
+    renderCities(); render();
+  }
+  const el = document.getElementById('meeting-app');
+  if (el) init(el);
+</script>
+
+<style>
+  .conv-select, .conv-input {
+    font-size: 1rem; /* 16px 防 iOS 聚焦缩放 */
+    background: var(--color-void); color: var(--color-ink);
+    border: 1px solid var(--color-line); border-radius: 0.6rem;
+    padding: 0.5rem 0.7rem; line-height: 1.4;
+  }
+  .conv-select:focus, .conv-input:focus { outline: 2px solid var(--color-mint); outline-offset: 1px; }
+  .axis-ticks span { top: 0; }
+  .axis-track { background: color-mix(in srgb, var(--color-line) 55%, transparent); border-radius: 0.3rem; }
+  .axis-band { background: var(--color-mint-dim); border: 1px solid var(--color-mint); }
+  @supports not (color-mix(in srgb, red, blue)) {
+    .axis-track { background: #1b2433; }
+  }
+</style>

@@ -1,0 +1,112 @@
+/**
+ * 会议规划器数据层测试。
+ *
+ * 重叠窗口的正确性由 tz-core 的 findOverlap 测试保证；这里测的是**规划器自己加的那层**：
+ * 时间轴投影（工作段落在 0–100 的正确位置）、跨日城市、可复制文本、.ics 格式。
+ * 期望值用独立算的绝对时刻，不抄 model 自己的输出。
+ */
+import { describe, expect, it } from 'vitest';
+import { meetingModel, buildIcs } from './meeting';
+import { findOverlap } from '@world-clock/tz-core';
+
+const work = { startMinute: 9 * 60, endMinute: 18 * 60 };
+
+describe('meetingModel：时间轴与重叠', () => {
+  it('轴 = 锚点城当日 00:00–次日 00:00（绝对 24h）', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'],
+      anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'zh',
+    });
+    // 北京 01-15 00:00 = UTC 01-14 16:00
+    expect(m.axisStart).toBe(Date.UTC(2026, 0, 14, 16, 0));
+    expect(m.axisEnd - m.axisStart).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it('北京 9–18 点投影到 37.5%–75%', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'],
+      anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'zh',
+    });
+    const bj = m.rows[0];
+    expect(bj.name).toBe('Asia/Shanghai');
+    expect(bj.bands.length).toBe(1);
+    expect(bj.bands[0].startPct).toBeCloseTo(37.5, 1); // 09:00 / 24h
+    expect(bj.bands[0].endPct).toBeCloseTo(75, 1);      // 18:00 / 24h
+    expect(bj.bands[0].label).toContain('09:00');
+    expect(bj.bands[0].label).toContain('18:00');
+  });
+
+  it('伦敦工作段投影正确（UTC 0 时区，冬季 9–18）', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'],
+      anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'en',
+      names: ['Beijing', 'London'],
+    });
+    const ld = m.rows[1];
+    expect(ld.name).toBe('London');
+    // 伦敦当天 09:00 UTC = 北京 17:00 → (17/24)=70.83%。
+    // （轴上伦敦还跨了前一天，会多出一段 0–8.3%，所以取 startPct 最大的那段。）
+    const todayBand = ld.bands.reduce((a, b) => (b.startPct > a.startPct ? b : a));
+    expect(todayBand.startPct).toBeCloseTo((17 / 24) * 100, 0);
+  });
+
+  it('重叠窗口带可复制文本，且与 findOverlap 独立算的一致', () => {
+    const zones = ['Asia/Shanghai', 'Europe/London'];
+    const m = meetingModel({ zones, anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'zh' });
+    const raw = findOverlap({ zones, date: '2026-01-15', anchorZone: 'Asia/Shanghai', work });
+    expect(m.slots.length).toBe(raw.length);
+    expect(raw.length).toBeGreaterThan(0);
+    for (let i = 0; i < raw.length; i++) {
+      expect(m.slots[i].minutes).toBe(raw[i].minutes);
+      expect(m.slots[i].text).toContain('重叠');
+      expect(m.slots[i].text).toContain('北京');
+      expect(m.slots[i].text).toContain('伦敦');
+    }
+  });
+
+  it('跨日城市：北京 × 檀香山有工作段且投影到轴上', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Pacific/Honolulu'],
+      anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'zh',
+    });
+    // 檀香山工作段落在锚点轴上的某处（前一天下午的部分投影到 0–X%）
+    const hi = m.rows[1];
+    expect(hi.bands.length).toBeGreaterThan(0);
+    for (const b of hi.bands) {
+      expect(b.startPct).toBeGreaterThanOrEqual(0);
+      expect(b.endPct).toBeLessThanOrEqual(100);
+      expect(b.startPct).toBeLessThan(b.endPct);
+    }
+  });
+
+  it('只有一座城时不产生重叠窗口', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai'], anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'zh',
+    });
+    expect(m.slots).toEqual([]);
+  });
+});
+
+describe('.ics 导出', () => {
+  it('每个重叠窗口生成一个 VEVENT，UTC 时间与标题正确', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'], anchorZone: 'Asia/Shanghai',
+      date: '2026-01-15', work, lang: 'zh', names: ['北京', '伦敦'],
+    });
+    expect(m.ics).toContain('BEGIN:VCALENDAR');
+    expect(m.ics).toContain('VERSION:2.0');
+    expect(m.ics).toContain('BEGIN:VEVENT');
+    expect(m.ics).toContain('SUMMARY:北京 × 伦敦 重叠工作时段');
+    expect(m.ics).toContain('DTSTART:');
+    expect(m.ics).toContain('DTEND:');
+    expect(m.ics.endsWith('END:VCALENDAR')).toBe(true);
+    // 时间用 Z（UTC）结尾
+    expect(m.ics).toMatch(/DTSTART:\d{8}T\d{6}Z/);
+  });
+
+  it('空窗口只出空日历（无 VEVENT）', () => {
+    const ics = buildIcs([], ['北京', '伦敦']);
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).not.toContain('VEVENT');
+  });
+});

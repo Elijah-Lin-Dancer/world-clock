@@ -228,6 +228,11 @@ const workEnd = 18;
         {t(lang, 'nav.converter')}
       </a>
       <span aria-hidden="true">·</span>
+      {/* 会议规划器入口：旗舰工具页，与建页同批接上。 */}
+      <a href={`${lang === 'zh' ? '' : '/en'}/meeting`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+        {t(lang, 'nav.meeting')}
+      </a>
+      <span aria-hidden="true">·</span>
       {/* 关于页的入口（ADR 0015 决策 3.3）：M6-c 四类核心页的最后一个，
           与建页同批改接上，避免重蹈 ADR 0012 的孤岛覆辙。 */}
       <a href={`${lang === 'zh' ? '' : '/en'}/about`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">

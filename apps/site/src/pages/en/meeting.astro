@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import MeetingApp from '../../components/MeetingApp.astro';
+import { appGraph } from '../../lib/seo';
+import { t, altPath } from '../../i18n/ui';
+
+const lang = 'en' as const;
+const altHref = altPath('zh', Astro.url.pathname);
+const title = `${t(lang, 'meeting.h1')} — ${t(lang, 'site.title')}`;
+const description = t(lang, 'meeting.desc');
+const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <MeetingApp lang={lang} altHref={altHref} />
+</BaseLayout>
