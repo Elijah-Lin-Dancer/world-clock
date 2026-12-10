@@ -202,6 +202,36 @@ for (const k of deadEn) failures.d.push({ key: k, why: 'en 字典里没有代码
 for (const k of missingEn) failures.d.push({ key: k, why: 'zh 有这个键，en 缺' });
 for (const k of missingZh) failures.d.push({ key: k, why: 'en 有这个键，zh 缺' });
 
+/* ── e：必需页存在性 ─────────────────────────────────
+ *
+ * 为什么加这条（#044 欠账）：c 只查「成对比例」，缺的是「成对缺失」的盲区——
+ * 中英都不存在某页时，既不进分子也不进分母，全绿照样过。M6-c 的语义是
+ * 「v1.0 的 100% 双语核心页」，这些页必须**存在**，而不只是「存在的都成对」。
+ * 清单与总计划 v1.1 的双语核心页集合一致；每加一个新核心页，同步补这里。
+ */
+const REQUIRED_PAGES = [
+  '/',
+  '/guides/',
+  '/cities/',
+  '/zones/',
+  '/countries/',
+  '/play/',
+  '/about/',
+  '/facts/',
+  '/converter/',
+  '/meeting/',
+  '/earth/',
+];
+
+failures.e = [];
+for (const bare of REQUIRED_PAGES) {
+  const zhPath = bare;
+  const enPath = bare === '/' ? '/en/' : `/en${bare}`;
+  for (const p of [zhPath, enPath]) {
+    if (!pages.has(p)) failures.e.push({ url: p, why: '双语核心页缺失' });
+  }
+}
+
 /* ── 报告 ─────────────────────────────────────────── */
 const ok = (n) => failures[n].length === 0;
 const report = {
@@ -212,6 +242,7 @@ const report = {
   b: { pass: ok('b'), failures: failures.b.slice(0, 40), count: failures.b.length },
   c: { pass: ok('c'), pairs, coverage: Number(coverage.toFixed(4)), failures: failures.c },
   d: { pass: ok('d'), failures: failures.d.slice(0, 40), count: failures.d.length },
+  e: { pass: ok('e'), failures: failures.e.slice(0, 40), count: failures.e.length },
 };
 
 if (AS_JSON) {
@@ -230,7 +261,10 @@ if (AS_JSON) {
   line('M6-d', '字典无死键、两语齐平', ok('d'),
     failures.d.length ? `${failures.d.length} 处` : `${Object.keys(dictZh).length} 键全部在用`);
   for (const f of report.d.failures) console.log(`     ${f.key}  ${f.why}`);
+  line('M6-e', '双语核心页存在性', ok('e'),
+    failures.e.length ? `${failures.e.length} 处缺失` : `${REQUIRED_PAGES.length} 页 × 2 语全在`);
+  for (const f of report.e.failures) console.log(`     ${f.url}  ${f.why}`);
   console.log();
 }
 
-process.exit(ok('a') && ok('b') && ok('c') && ok('d') ? 0 : 1);
+process.exit(ok('a') && ok('b') && ok('c') && ok('d') && ok('e') ? 0 : 1);
