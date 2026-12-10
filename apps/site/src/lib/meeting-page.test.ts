@@ -14,6 +14,9 @@ const KEYS = [
   'meeting.workStart', 'meeting.workEnd', 'meeting.axisTitle', 'meeting.workBand',
   'meeting.overlapTitle', 'meeting.noOverlap', 'meeting.copy', 'meeting.copied',
   'meeting.ics', 'meeting.needTwo', 'meeting.hourMark',
+  'meeting.recommend', 'meeting.recommended', 'meeting.visitorTitle', 'meeting.visitorNote',
+  'meeting.yourZone', 'meeting.withinWork', 'meeting.earlyNote', 'meeting.lateNote',
+  'meeting.prevDay', 'meeting.nextDay', 'meeting.inviteCopied', 'meeting.inviteHint',
 ] as const;
 
 describe('会议规划器页的接线约束', () => {
@@ -59,5 +62,15 @@ describe('会议规划器页的接线约束', () => {
 
   it('输入控件字号 ≥16px', () => {
     expect(/\.conv-select, \.conv-input \{[^}]*font-size:\s*1rem/.exec(read('components/MeetingApp.astro'))).not.toBeNull();
+  });
+
+  it('共享层接线：组件 import meeting-share 并处理 pick 参数（M4①）', () => {
+    const comp = read('components/MeetingApp.astro');
+    expect(comp).toContain("from '../lib/meeting-share'");
+    expect(comp).toContain('detectVisitorZone');
+    expect(comp).toContain('visitorView');
+    expect(comp).toContain("parsePick(p.get('pick')");
+    // 死键防护：shareQuery / parsePick 必须被组件真实引用（新键 visitorNote 等在 KEYS 已查）
+    expect(comp).toContain('shareQuery');
   });
 });

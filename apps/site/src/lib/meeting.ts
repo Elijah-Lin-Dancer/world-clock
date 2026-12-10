@@ -70,6 +70,9 @@ export interface MeetingSlot {
   readonly text: string;
   readonly startPct: number;
   readonly endPct: number;
+  /** 起止绝对时刻（毫秒）——访客本地视图（meeting-share）要用它投影 */
+  readonly start: number;
+  readonly end: number;
 }
 
 export interface MeetingModel {
@@ -144,6 +147,8 @@ export function meetingModel(args: {
     text: formatSlot(slot, { locale: lang, style: 'paste' }),
     startPct: pct(slot.start),
     endPct: pct(slot.end),
+    start: slot.start,
+    end: slot.end,
   }));
 
   return {

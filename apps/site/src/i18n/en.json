@@ -260,5 +260,17 @@
   "earth.time": "Time (UTC)",
   "earth.12hAgo": "-12h",
   "earth.now": "Now",
-  "earth.hint": "Drag to rotate · time slider moves the sun · lit side is day, warm band is the terminator · no WebGL needed"
+  "earth.hint": "Drag to rotate · time slider moves the sun · lit side is day, warm band is the terminator · no WebGL needed",
+  "meeting.recommend": "Recommend this slot",
+  "meeting.recommended": "★ Recommended",
+  "meeting.visitorTitle": "In your local time (time zone auto-detected)",
+  "meeting.visitorNote": "The planner recommends this slot. Here is what it means in your own time zone.",
+  "meeting.yourZone": "Your time zone",
+  "meeting.withinWork": "✅ Falls within your work hours (assumed 9:00–18:00)",
+  "meeting.earlyNote": "Earlier than your usual work start (assumed 9:00–18:00)",
+  "meeting.lateNote": "Later than your usual work end (assumed 9:00–18:00)",
+  "meeting.prevDay": "previous day",
+  "meeting.nextDay": "next day",
+  "meeting.inviteCopied": "Invitation copied (with link)",
+  "meeting.inviteHint": "Clicking Recommend copies the slot table plus a link — whoever opens it sees the conversion to their own time zone, no back-and-forth needed."
 }

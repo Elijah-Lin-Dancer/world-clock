@@ -107,12 +107,14 @@ const hours = [0, 6, 12, 18, 24];
           <button id="mt-ics" type="button" class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">{t(lang, 'meeting.ics')}</button>
         </div>
       </div>
+      <div id="mt-visitor" class="mt-3"></div>
       <div id="mt-slots" class="mt-3 space-y-2">
         {initial.slots.map((s) => (
           <div class="card p-3 text-sm leading-relaxed">{s.text}</div>
         ))}
         {initial.slots.length === 0 && <p class="text-sm text-ink-dim">{t(lang, 'meeting.noOverlap')}</p>}
       </div>
+      <p class="mt-3 text-xs leading-relaxed text-ink-faint">{t(lang, 'meeting.inviteHint')}</p>
     </section>
   </main>
 </div>
@@ -122,6 +124,7 @@ const hours = [0, 6, 12, 18, 24];
 
 <script>
   import { meetingModel } from '../lib/meeting';
+  import { detectVisitorZone, parsePick, shareQuery, visitorView } from '../lib/meeting-share';
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
@@ -141,6 +144,7 @@ const hours = [0, 6, 12, 18, 24];
     const slotsEl = root.querySelector<HTMLElement>('#mt-slots')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#mt-copy')!;
     const icsBtn = root.querySelector<HTMLButtonElement>('#mt-ics')!;
+    const visitorEl = root.querySelector<HTMLElement>('#mt-visitor')!;
 
     const hourOpts = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 9 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     startEl.innerHTML = hourOpts;
@@ -150,6 +154,8 @@ const hours = [0, 6, 12, 18, 24];
     let zones: string[] = [];
     let icsText = '';
     let copyText = '';
+    /** 推荐时段下标（null=未推荐）。来自 URL 的 pick 参数。 */
+    let pick: number | null = null;
 
     const opts = (sel: string): string => cityPairs.map(([z, n]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(z)}</option>`).join('');
     function renderCities(): void {
@@ -163,12 +169,14 @@ const hours = [0, 6, 12, 18, 24];
       p.set('zones', zones.join(','));
       p.set('date', dateEl.value);
       p.set('work', `${startEl.value}-${endEl.value}`);
+      if (pick !== null) p.set('pick', String(pick));
       history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
     }
     function render(): void {
       if (zones.length < 2) {
         slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.needTwo'))}</p>`;
         axisEl.innerHTML = '';
+        visitorEl.innerHTML = '';
         syncUrl();
         return;
       }
@@ -183,11 +191,37 @@ const hours = [0, 6, 12, 18, 24];
         </div>
       </div>`).join('');
       slotsEl.innerHTML = model.slots.length
-        ? model.slots.map((s) => `<div class="card p-3 text-sm leading-relaxed">${esc(s.text)}</div>`).join('')
+        ? model.slots.map((s, i) => `<div class="card p-3 text-sm leading-relaxed${pick === i ? ' mt-slot-picked' : ''}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">${esc(s.text)}</div>
+              <button type="button" class="mt-pick shrink-0 rounded-full border px-3 py-1 text-xs ${pick === i ? 'border-mint text-mint' : 'border-line text-ink-dim hover:border-mint/50 hover:text-mint'}" data-i="${i}">${esc(pick === i ? tr('meeting.recommended') : tr('meeting.recommend'))}</button>
+            </div>
+          </div>`).join('')
         : `<p class="text-sm text-ink-dim">${esc(tr('meeting.noOverlap'))}</p>`;
       copyText = model.slots.map((s) => s.text).join('\n\n');
       icsText = model.ics;
+      renderVisitor(model.slots);
       syncUrl();
+    }
+
+    /**
+     * 访客视图：URL 带 pick 时显示「对你当地是几点」。
+     * 访客时区由 Intl 自动检测，工作时段按 9–18 估算（对方真实习惯未知）。
+     */
+    function renderVisitor(slots: readonly { readonly start: number; readonly end: number }[]): void {
+      if (pick === null || !slots[pick]) { visitorEl.innerHTML = ''; return; }
+      const v = visitorView(slots[pick]!, detectVisitorZone(), { startMinute: 540, endMinute: 1080 });
+      const crossed = v.startDate !== v.endDate;
+      const verdict = v.verdict === 'ok' ? tr('meeting.withinWork')
+        : v.verdict === 'early' ? tr('meeting.earlyNote') : tr('meeting.lateNote');
+      const endTxt = `${v.endHM}${crossed ? ` · ${tr('meeting.nextDay')}` : ''}`;
+      visitorEl.innerHTML = `<div class="card border-mint/60 p-3 text-sm leading-relaxed">
+        <p class="label">${esc(tr('meeting.visitorTitle'))}</p>
+        <p class="mt-1.5">${esc(tr('meeting.visitorNote'))}</p>
+        <p class="mt-2 text-base font-semibold tabular-nums">${esc(v.startHM)} – ${esc(endTxt)} <span class="text-xs font-normal text-ink-faint">${esc(v.startDate)}</span></p>
+        <p class="mt-1 text-xs text-ink-dim">${esc(tr('meeting.yourZone'))}: ${esc(v.zone)}</p>
+        <p class="mt-1 ${v.verdict === 'ok' ? 'text-mint' : 'text-ink-dim'}">${esc(verdict)}</p>
+      </div>`;
     }
 
     addBtn.addEventListener('click', () => {
@@ -228,6 +262,31 @@ const hours = [0, 6, 12, 18, 24];
       a.href = url; a.download = 'meeting.ics'; a.click();
       URL.revokeObjectURL(url);
     });
+    // 推荐时段：标记 pick + 复制「时段表 + 链接」的邀请文本；再点一次取消推荐
+    slotsEl.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest('.mt-pick') as HTMLButtonElement | null;
+      if (!btn) return;
+      const i = Number(btn.dataset.i);
+      pick = pick === i ? null : i;
+      render();
+      if (pick !== null) {
+        const fresh = slotsEl.querySelector<HTMLButtonElement>('.mt-pick[data-i="' + i + '"]');
+        const q = shareQuery({
+          zones, date: dateEl.value,
+          work: { startHour: Number(startEl.value), endHour: Number(endEl.value) },
+          pick: pick!,
+        });
+        const invite = `${copyText}\n\n${location.origin}${location.pathname}?${q}`;
+        try {
+          await navigator.clipboard.writeText(invite);
+          if (fresh) {
+            const old = fresh.textContent;
+            fresh.textContent = tr('meeting.inviteCopied');
+            setTimeout(() => { if (fresh.isConnected) fresh.textContent = old; }, 1800);
+          }
+        } catch { /* 无权限静默：链接已在地址栏，仍可手动分享 */ }
+      }
+    });
 
     // URL 还原；无参数用默认城市 + 浏览器 UTC 当天
     const p = new URLSearchParams(location.search);
@@ -245,6 +304,7 @@ const hours = [0, 6, 12, 18, 24];
       const [s, e] = w.split('-').map(Number);
       startEl.value = String(s); endEl.value = String(e);
     }
+    pick = parsePick(p.get('pick'), 99);
     renderCities(); render();
   }
   const el = document.getElementById('meeting-app');
@@ -260,6 +320,7 @@ const hours = [0, 6, 12, 18, 24];
   }
   .conv-select:focus, .conv-input:focus { outline: 2px solid var(--color-mint); outline-offset: 1px; }
   .axis-ticks span { top: 0; }
+  .mt-slot-picked { border-color: var(--color-mint); }
   .axis-track { background: color-mix(in srgb, var(--color-line) 55%, transparent); border-radius: 0.3rem; }
   .axis-band { background: var(--color-mint-dim); border: 1px solid var(--color-mint); }
   @supports not (color-mix(in srgb, red, blue)) {

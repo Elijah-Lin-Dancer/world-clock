@@ -260,5 +260,17 @@
   "earth.time": "时间（UTC）",
   "earth.12hAgo": "−12 小时",
   "earth.now": "现在",
-  "earth.hint": "拖动旋转 · 时间滑块改变太阳位置 · 亮面是白天、暖色窄带是晨昏线 · 无需 WebGL"
+  "earth.hint": "拖动旋转 · 时间滑块改变太阳位置 · 亮面是白天、暖色窄带是晨昏线 · 无需 WebGL",
+  "meeting.recommend": "推荐这个时段",
+  "meeting.recommended": "★ 已推荐",
+  "meeting.visitorTitle": "对你当地的时间（自动检测时区）",
+  "meeting.visitorNote": "分享者推荐了这个时段。下面是它换算到你所在时区的结果。",
+  "meeting.yourZone": "你的时区",
+  "meeting.withinWork": "✅ 落在你的工作时段内（按 9:00–18:00 估算）",
+  "meeting.earlyNote": "早于你的上班时间（按 9:00–18:00 估算）",
+  "meeting.lateNote": "晚于你的下班时间（按 9:00–18:00 估算）",
+  "meeting.prevDay": "前一天",
+  "meeting.nextDay": "次日",
+  "meeting.inviteCopied": "已复制邀请（含链接）",
+  "meeting.inviteHint": "点「推荐」后，时段表和链接会一起复制——对方打开链接就能看到自己当地的对照，不用再来回对时差。"
 }
