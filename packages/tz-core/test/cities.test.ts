@@ -112,6 +112,43 @@ describe('searchCities · 边界与排序', () => {
   });
 });
 
+
+describe('searchCities · S1 判据：拼音与常用缩写（SEARCH_ALIASES）', () => {
+  const zones = (kw: string) => searchCities(kw).map((c) => c.zone as string);
+
+  it('拼音：niuyue → 纽约、dongjing → 东京、lundun → 伦敦', () => {
+    expect(zones('niuyue')[0]).toBe('America/New_York');
+    expect(zones('dongjing')[0]).toBe('Asia/Tokyo');
+    expect(zones('lundun')[0]).toBe('Europe/London');
+  });
+
+  it('拼音：xianggang → 香港、xini → 悉尼、dibai → 迪拜', () => {
+    expect(zones('xianggang')[0]).toBe('Asia/Hong_Kong');
+    expect(zones('xini')[0]).toBe('Australia/Sydney');
+    expect(zones('dibai')[0]).toBe('Asia/Dubai');
+  });
+
+  it('缩写：NYC / LA / SF / HK 命中对应城市，且歧义项排不出头', () => {
+    expect(zones('NYC')[0]).toBe('America/New_York');
+    expect(zones('LA')[0]).toBe('America/Los_Angeles');
+    // 「LA」先前被 Lagos 的词首命中抢走（55 分）；别名全等 100 分后 Lagos 只能排后面
+    expect(zones('SF')[0]).toBe('America/Los_Angeles');
+    expect(zones('HK')[0]).toBe('Asia/Hong_Kong');
+  });
+
+  it('缩写大小写不敏感：nyc / la / hk 同样命中', () => {
+    expect(zones('nyc')[0]).toBe('America/New_York');
+    expect(zones('la')[0]).toBe('America/Los_Angeles');
+    expect(zones('hk')[0]).toBe('Asia/Hong_Kong');
+  });
+
+  it('手写别名不再被截断：上海群的「佛山」「无锡」「宁波」（原排 8 条之外）搜得到', () => {
+    expect(zones('佛山')[0]).toBe('Asia/Shanghai');
+    expect(zones('无锡')[0]).toBe('Asia/Shanghai');
+    expect(zones('宁波')[0]).toBe('Asia/Shanghai');
+  });
+});
+
 describe('cityByZone', () => {
   it('存在时返回元数据，不存在返回 undefined 而不是抛错', () => {
     expect(cityByZone('Asia/Tokyo')?.city).toBe('东京');

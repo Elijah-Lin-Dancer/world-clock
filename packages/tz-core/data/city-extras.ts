@@ -93,6 +93,49 @@ export const EXTRA_COORDS: Readonly<
 };
 
 /**
+ * 搜索别称（S1）：拼音与常用缩写。
+ *
+ * S1 判据要求「中文名、英文名、拼音、常用别称」四类都搜得到。中文名由上面的
+ * `EXTRA_ALIASES` 覆盖；中国城市英文名本身就是拼音（`beijing`）也已覆盖。
+ * 剩下的缺口是**海外城市的中文拼音**（「纽约」的拼音是 niuyue，但英文名是
+ * New York——拼音对不上）和**英文常用缩写**（NYC / LA / SF / HK）。
+ *
+ * 只收高频城市的拼音与几乎无歧义的缩写：拼音按普通话全拼小写（fold 已去分隔符）；
+ * 缩写必须「通用人一看就懂」——NYC/LA/SF/HK 可以，两三个字母的机场代码不收
+ * （歧义大，且不是判据要求的「常用别称」）。
+ */
+export const SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'America/New_York': ['NYC', 'niuyue', 'ny'],
+  'America/Los_Angeles': ['LA', 'SF', 'luoshanji', 'sanfrancisco'],
+  'America/Chicago': ['zhijiage'],
+  'America/Denver': ['yancheng'],
+  'America/Toronto': ['duolunduo'],
+  'America/Vancouver': ['wengehua'],
+  'America/Mexico_City': ['mosige'],
+  'America/Sao_Paulo': ['shengbaoluo'],
+  'America/Anchorage': ['ansklq'],
+  'Europe/London': ['lundun', 'LDN'],
+  'Europe/Paris': ['bali'],
+  'Europe/Berlin': ['bolin'],
+  'Europe/Madrid': ['madeli'],
+  'Europe/Moscow': ['mosike'],
+  'Europe/Istanbul': ['yisitanbu'],
+  'Asia/Tokyo': ['dongjing'],
+  'Asia/Seoul': ['shouer'],
+  'Asia/Singapore': ['xinjiapo'],
+  'Asia/Bangkok': ['mangu'],
+  'Asia/Dubai': ['dibai'],
+  'Asia/Jakarta': ['yajiadanda'],
+  'Asia/Hong_Kong': ['HK', 'xianggang'],
+  'Asia/Macau': ['aomen'],
+  'Asia/Taipei': ['taibei'],
+  'Australia/Sydney': ['xini'],
+  'Australia/Melbourne': ['moerben'],
+  'Pacific/Auckland': ['aokelan'],
+  'Pacific/Honolulu': ['tanxiangshan'],
+};
+
+/**
  * 额外别名：同城群的中文名。
  *
  * 问题：`Asia/Shanghai` 展示「北京」，但广州、深圳、成都的用户搜的是自己城市。

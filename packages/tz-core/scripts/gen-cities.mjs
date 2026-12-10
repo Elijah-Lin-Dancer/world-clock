@@ -28,7 +28,7 @@ const cityMapping = ctMod.cityMapping ?? ctMod.default?.cityMapping ?? [];
 
 const { ZH_CITY_NAMES } = await import('../data/zh-city-names.ts');
 const { EN_CITY_NAMES } = await import('../data/en-city-names.ts');
-const { PREFERRED_CITY, EXTRA_COORDS, EXTRA_ALIASES, NO_AUTO_ALIASES, FEATURED_ZONES, EXCLUDED_ZONES } =
+const { PREFERRED_CITY, EXTRA_COORDS, EXTRA_ALIASES, SEARCH_ALIASES, NO_AUTO_ALIASES, FEATURED_ZONES, EXCLUDED_ZONES } =
   await import('../data/city-extras.ts');
 
 /* ── 索引 city-timezones ──────────────────────────────── */
@@ -101,15 +101,17 @@ for (const tz of rawTimeZones) {
     tz.mainCities[0] ??
     tz.name.split('/').pop().replace(/_/g, ' ');
 
-  // 别名：同 zone 人口前 4 的城市 + 人工中文别名，去重、去自身
+  // 别名：同城群自动别名 + 人工中文别名（EXTRA_ALIASES）+ 拼音/缩写（SEARCH_ALIASES）。
+  // 手写别名**全量保留**（此前 slice(0,8) 把上海群 40 条中文别名静默截到 8 条，
+  // 「无锡」「宁波」等搜不到——真 bug），自动别名补足到上限。
   const autoAliases = noAuto.has(tz.name)
     ? []
     : pool
         .slice(0, 5)
         .map((c) => c.city)
         .filter((n) => norm(n) !== norm(cityName));
-  const manualAliases = EXTRA_ALIASES[tz.name] ?? [];
-  const aliases = [...new Set([...manualAliases, ...autoAliases])].slice(0, 8);
+  const manualAliases = [...(EXTRA_ALIASES[tz.name] ?? []), ...(SEARCH_ALIASES[tz.name] ?? [])];
+  const aliases = [...new Set([...manualAliases, ...autoAliases])].slice(0, 64);
 
   rows.push({
     zone: tz.name,
