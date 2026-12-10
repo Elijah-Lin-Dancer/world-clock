@@ -219,7 +219,9 @@ body::before {
     background: rgb(0 0 0 / 0.35);
     color: var(--color-ink);
     font: inherit;
-    font-size: 0.9375rem;
+    /* iOS Safari 对字号 <16px 的 input 会在聚焦时自动放大整页（S6 #14）。
+       0.9375rem = 15px 会触发，必须用 1rem。别为了视觉再调小回去。 */
+    font-size: 1rem;
   }
   .picker-input::placeholder { color: var(--color-ink-faint); }
   .picker-input:focus { border-color: color-mix(in srgb, var(--color-mint) 34%, transparent); background: rgb(0 0 0 / 0.5); }
