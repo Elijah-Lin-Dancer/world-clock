@@ -280,8 +280,13 @@ const workEnd = 18;
         spellcheck="false"
         placeholder={t(lang, 'city.searchPlaceholder')}
         data-role="search"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="picker-results"
+        aria-autocomplete="list"
+        aria-activedescendant=""
       />
-      <ul class="picker-list" data-role="results" role="listbox" aria-labelledby="picker-title"></ul>
+      <ul class="picker-list" data-role="results" id="picker-results" role="listbox" aria-labelledby="picker-title"></ul>
     </div>
   </div>
 </div>
@@ -749,7 +754,7 @@ const workEnd = 18;
       resultList.innerHTML = results
         .map((city, i) => {
           const isCurrent = city.zone === currentZone;
-          return `<li role="option" aria-selected="${i === activeIndex}">
+          return `<li role="option" id="picker-opt-${i}" aria-selected="${i === activeIndex}">
             <button type="button" class="picker-item" data-index="${i}" data-active="${i === activeIndex}">
               <span>${escapeHtml(city.city)}${isCurrent ? ` <span class="text-[0.6875rem] text-mint">${escapeHtml(tr('city.current'))}</span>` : ''}</span>
               <span class="meta">${escapeHtml(city.country)} ${escapeHtml(offsetLabel(zonedAt(city.zone, nowInstant()).utcOffsetMinutes))}</span>
@@ -757,6 +762,9 @@ const workEnd = 18;
           </li>`;
         })
         .join('');
+      // S2：焦点留在输入框上，读屏靠 aria-activedescendant 念出当前高亮项。
+      // 没有它，方向键移动时读屏用户听不到任何反馈。
+      searchInput.setAttribute('aria-activedescendant', `picker-opt-${activeIndex}`);
     }
 
     function openPicker(index: number): void {
@@ -797,6 +805,35 @@ const workEnd = 18;
       resultList
         .querySelectorAll<HTMLElement>('.picker-item')
         [activeIndex]?.scrollIntoView({ block: 'nearest' });
+      searchInput.setAttribute('aria-activedescendant', `picker-opt-${activeIndex}`);
+    }
+
+    /**
+     * 焦点陷阱（S2）：dialog 打开期间 Tab 必须在面板内循环。
+     * aria-modal="true" 只对读屏生效，视觉焦点仍会被 Tab 送出遮罩——
+     * 用户面对变暗的背景却看不到焦点去了哪，等于键盘出了门就没回来。
+     * 只拦 Tab 本身：Shift+Tab 也走同一循环，其余按键不碰。
+     */
+    function trapTab(event: KeyboardEvent): void {
+      // 按 DOM 顺序收集（关闭钮在面板顶部，先于输入框）
+      const focusables = [
+        ...overlay.querySelectorAll<HTMLElement>('.picker-close, .picker-input, .picker-item'),
+      ].filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const current = document.activeElement as HTMLElement | null;
+      if (!current || !overlay.contains(current)) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+        return;
+      }
+      const atStart = current === first && event.shiftKey;
+      const atEnd = current === last && !event.shiftKey;
+      if (atStart || atEnd) {
+        event.preventDefault();
+        (atStart ? last : first).focus({ preventScroll: true });
+      }
     }
 
     /* ── 事件绑定 ───────────────────────────────────────── */
@@ -891,7 +928,12 @@ const workEnd = 18;
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && pickSlot !== null) closePicker();
+      if (pickSlot === null) return;
+      if (event.key === 'Escape') {
+        closePicker();
+        return;
+      }
+      if (event.key === 'Tab') trapTab(event);
     });
 
     /* ── 主循环 ─────────────────────────────────────────── */

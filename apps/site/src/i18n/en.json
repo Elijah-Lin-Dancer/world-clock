@@ -199,6 +199,7 @@
   "meeting.nextDay": "next day",
   "meeting.noOverlap": "No shared work window on this day. Try another date or adjust work hours.",
   "meeting.overlapTitle": "Overlapping windows",
+  "meeting.participant": "Participant city",
   "meeting.prevDay": "previous day",
   "meeting.recommend": "Recommend this slot",
   "meeting.recommended": "★ Recommended",

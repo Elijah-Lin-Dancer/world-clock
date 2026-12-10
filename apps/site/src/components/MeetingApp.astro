@@ -164,8 +164,8 @@ const hours = [0, 6, 12, 18, 24];
     const opts = (sel: string): string => cityPairs.map(([z, n]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(z)}</option>`).join('');
     function renderCities(): void {
       citiesEl.innerHTML = zones.map((z, i) => `<div class="flex items-center gap-2 mt-city" data-idx="${i}">
-        <select class="conv-select mt-city-sel min-w-0 flex-1">${opts(z)}</select>
-        <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint">${esc(tr('meeting.remove'))}</button>
+        <select class="conv-select mt-city-sel min-w-0 flex-1" aria-label="${esc(tr('meeting.participant'))}">${opts(z)}</select>
+        <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint" aria-label="${esc(tr('meeting.remove'))} · ${esc(z)}">${esc(tr('meeting.remove'))}</button>
       </div>`).join('');
     }
     function syncUrl(): void {
