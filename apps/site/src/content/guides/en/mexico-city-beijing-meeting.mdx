@@ -1,0 +1,54 @@
+---
+title: Scheduling Mexico City and Beijing meetings
+description: Fourteen hours apart with almost no shared daylight. The narrow windows at dawn and dusk that work, and how to split the pain.
+lang: en
+slug: mexico-city-beijing-meeting
+published: '2026-12-23'
+category: Cross-timezone meetings
+relatedCities:
+  - mexico-city
+  - beijing
+faq:
+  - q: How far is Mexico City from Beijing
+    a: Fourteen hours behind, fixed all year on both sides.
+  - q: Why can we never meet 9 to 18
+    a: Daytime barely overlaps. When Beijing clocks out at 18:00 it is 04:00 in Mexico City.
+  - q: Which slots work
+    a: Beijing 22:00-23:00 against Mexico City 8:00-9:00, or Beijing 7:00 against Mexico City 17:00 the day before.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Mexico City runs UTC-6 against Beijing UTC+8, fourteen hours behind. At 15:00 in Beijing it is 01:00 in Mexico City. Do the workdays ever touch?
+
+## The answer
+
+**Not inside work hours. The usable seams are dawn and dusk: Beijing 23:00-24:00 against Mexico City 9:00-10:00, or Beijing 7:00-9:00 against Mexico City 17:00-19:00 the previous evening.**
+
+- A 14-hour gap passes the halfway mark of the 26-hour theoretical maximum
+- Beijing 21:00 equals Mexico City 7:00 the same morning; 22:00 equals 8:00
+- Mexico dropped DST in 2022 and Beijing is fixed, so the gap never moves
+- Best single point: Beijing 23:00 against Mexico City 9:00
+
+<OverlapTable lang="en" a="America/Mexico_City" b="Asia/Shanghai" />
+
+## Why
+
+
+Fourteen hours is nearly a mirror: daytime barely overlaps, leaving narrow dawn-and-dusk seams. China-Mexico trade lives on the compromise of late-night Beijing against early-morning Mexico, or a 7:00 Beijing call that lands at 17:00 the previous evening in Mexico City.
+
+Since Mexico abolished DST in 2022 the line is constant, so a negotiated slot stays put forever.
+
+## What to do
+
+1. **Aim for Beijing 22:00-23:00** That is 8:00-9:00 in Mexico City, the least-painful pairing.
+2. **Rotate the late night** Alternating who takes the odd hour beats a permanently sacrificed side.
+3. **Prefer async** Documents beat meetings jammed into mirror seams.
+4. **Double-check the dates** At 14 hours, today differs constantly; invites must carry both dates.
+
+## Limits
+
+- Mexico City is UTC-6 year-round since 2022; border cities like Tijuana still follow US DST and differ.
+- Holiday shifts are out of scope.

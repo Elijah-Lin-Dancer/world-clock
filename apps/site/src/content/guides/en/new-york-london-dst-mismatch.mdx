@@ -1,0 +1,54 @@
+---
+title: Why the New York to London time gap drifts
+description: New York and London sit five hours apart, yet twice a year the gap shrinks to four. How mismatched DST switch dates create the drift and how to survive it.
+lang: en
+slug: new-york-london-dst-mismatch
+published: '2026-12-16'
+category: Cross-timezone meetings
+relatedCities:
+  - new-york
+  - london
+faq:
+  - q: What is the normal gap between New York and London
+    a: Five hours with London ahead, true both in summer (both on DST) and winter (both off).
+  - q: When does the gap become four hours
+    a: About two weeks in mid-to-late March when the US has switched and the UK has not, and about one week at the turn of November when the UK has reverted first.
+  - q: How do I avoid drift mistakes
+    a: Send times in UTC or let calendar software convert. During drift windows, double-check every existing invite.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Your calendar says 9:00 in New York is 14:00 in London, and it works. Then one mid-March week it is suddenly 13:00. Late October misbehaves too. Why?
+
+## The answer
+
+**Because America and Britain switch their clocks on different dates, the gap drops from five hours to four for two short windows every year.**
+
+- Normally (both on DST or both off): the gap is a steady 5 hours
+- March: the US switches on the second Sunday, the UK waits until the last Sunday, so about 2 weeks run at 4
+- Late October into November: the UK reverts first, the US a week later, so about 1 week runs at 4
+- Calendar software stays correct; verbal habits and mental math are what break
+
+<OverlapTable lang="en" a="America/New_York" b="Europe/London" />
+
+## Why
+
+
+Europe starts DST on the last Sunday of March and ends it on the last Sunday of October. America starts on the second Sunday of March and ends on the first Sunday of November. The offset windows produce two stretches each year where one side is on DST and the other is not.
+
+During those stretches 9:00 in New York is 13:00 in London. Teams that reschedule across the Atlantic in the drift window rediscover this every year, usually the hard way.
+
+## What to do
+
+1. **Re-verify everything in the drift** Audit existing invites in late March and early November.
+2. **Write UTC in invites** 14:00 UTC renders correctly on both sides no matter who has switched.
+3. **Skip the mnemonic math** The US and UK differ by up to three weeks; slogans will not get you the date.
+4. **Avoid switch weeks for big calls** Quarterly all-hands fare best outside mid-to-late March and the end of October.
+
+## Limits
+
+- The EU has debated abolishing DST but the current rules stand.
+- This covers New York and London only; other European cities drift on the same dates with different offsets.

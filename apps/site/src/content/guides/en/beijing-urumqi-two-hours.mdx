@@ -1,0 +1,55 @@
+---
+title: How many hours between Beijing and Urumqi
+description: China runs on one legal clock, but Urumqi sits in the UTC+6 zone, two real hours behind Shanghai. How the offset hides in schedules instead of clocks.
+lang: en
+slug: beijing-urumqi-two-hours
+published: '2026-12-11'
+category: Timezone geography
+relatedCities:
+  - beijing
+  - urumqi
+faq:
+  - q: Why are Beijing and Urumqi two hours apart
+    a: Xinjiang sits in the UTC+6 zone (Asia/Urumqi) while the legal clock is UTC+8 Beijing time. Clocks are unified, geography is not, so sunrise and sunset shift about two hours.
+  - q: Does Xinjiang use Beijing time today
+    a: Administratively yes. The only legal time in China is Beijing time at UTC+8. In practice Xinjiang shifts daily schedules about two hours later.
+  - q: Is Urumqi in the IANA timezone database
+    a: Yes. Asia/Urumqi stays UTC+6 all year and represents the geographic standard time of Xinjiang, mirroring real longitude rather than policy.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Beijing and Urumqi are both in China and every device shows the same clock. So why does the sun rise around 10 in Urumqi on winter mornings, and how far apart are the two cities really?
+
+## The answer
+
+**In the IANA timezone database, Beijing and Urumqi are two hours apart.** Beijing runs on Asia/Shanghai (UTC+8); the Xinjiang region around Urumqi is Asia/Urumqi (UTC+6).
+
+- Administratively the whole country uses Beijing time (UTC+8), Xinjiang included
+- Local schedules in Xinjiang shift roughly two hours later: offices open near 10, lunch near 14
+- Devices default to one China timezone, so the UTC+6 zone stays invisible
+- IANA keeps Asia/Urumqi alive to represent the real geographic time of the region
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="Asia/Urumqi" />
+
+## Why
+
+
+China spans five geographic time zones (UTC+5 through UTC+9). Since 1949 a single legal clock has covered them all. Administration got simpler; the far west got a sunrise that lands two hours late on the clock.
+
+Xinjiang copes by shifting the whole day: government offices open at 10, commerce runs late into the evening. The offset moved into schedules so it would not have to move into clocks.
+
+## What to do
+
+1. **Always name the timezone** Say Beijing time 10:00 when booking with people in Xinjiang. Everyone hears the same clock reading either way.
+2. **Respect local rhythms** A 9:00 call lands like 7:00 in Beijing. Mornings in Urumqi are quieter than the clock suggests.
+3. **Check sunrise, not just the clock** For travel, judge daylight by local sun position. Long summer evenings past 21:00 are normal in Urumqi.
+4. **Pick the right city in tools** Choose Urumqi, not China, in timezone tools to see the real UTC+6 zone from the IANA database.
+
+## Limits
+
+- This article compares IANA geographic zones with the legal clock; it does not survey actual work schedules.
+- Asia/Urumqi has no daylight saving and stays UTC+6 all year.
+- If China ever changes its timezone policy, official announcements take precedence.

@@ -1,0 +1,55 @@
+---
+title: Why China does not use daylight saving time
+description: China tried DST from 1986 to 1991 and dropped it. What the experiment looked like, why it ended, and what it means for every conversion today.
+lang: en
+slug: china-no-daylight-saving
+published: '2026-12-13'
+category: Daylight saving
+relatedCities:
+  - beijing
+faq:
+  - q: When did China use daylight saving time
+    a: From 1986 to 1991. Clocks went forward one hour in mid-April and back in mid-September. It was cancelled in 1992 and the country has stayed UTC+8 since.
+  - q: Why did China cancel daylight saving
+    a: With a single national timezone the benefit was uneven, because the west already had late sunrises, and another forward shift meant dark mornings. Adjustment costs outweighed the electricity savings.
+  - q: Do I need DST for converting China time
+    a: No. Asia/Shanghai is UTC+8 year-round, and that single rule always applies.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Britain springs forward in March and America follows soon after. Why does China never touch its clocks, and does anything about Chinese time ever change during the year?
+
+## The answer
+
+**China observed daylight saving from 1986 to 1991, cancelled it in 1992, and has never brought it back.** Asia/Shanghai stays UTC+8 all year.
+
+- 1986-1991: clocks moved forward 1 hour in mid-April and back in mid-September
+- Why it ended: one national timezone made the gains uneven, and adjustment costs beat the savings
+- From 1992 on: UTC+8 with zero clock changes
+- Conversions involving China never need a DST lookup
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="Europe/London" />
+
+## Why
+
+
+The logic of DST is to move daylight into the evening: summer sunrises are early, so shifting the clock forward lights up waking hours and trims lighting costs. The payoff depends on latitude and how people schedule their day.
+
+China has high-latitude north, but a single legal clock nationwide. The west already sees late sunrises; pushing clocks another hour ahead would send Urumqi schoolchildren to class in the dark. After the six-year trial, 1992 ended it.
+
+Historical records written in that window matter too: any alignment of 1986-1991 timestamps has to account for a UTC+9 China summer time that no longer exists.
+
+## What to do
+
+1. **Use UTC+8 directly** It never changes, so no switch dates to check.
+2. **Handle 1986-1991 data carefully** Summer timestamps from those years map to UTC+9; add the offset back when aligning archives.
+3. **Do not borrow neighbouring rules** Japan, South Korea and India also skip DST; most of East Asia stays fixed all year.
+4. **Only the other side moves** Booking with Europe or North America, the shift happens on their side, never in China.
+
+## Limits
+
+- Covers mainland China legal time after 1949; the pre-1949 multi-zone history is out of scope.
+- Any future policy change follows official announcements.

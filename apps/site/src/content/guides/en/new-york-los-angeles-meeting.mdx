@@ -1,0 +1,54 @@
+---
+title: Scheduling meetings between New York and Los Angeles
+description: New York runs exactly three hours ahead of Los Angeles, all year. The overlap windows that work, and the ET morning PT afternoon formula.
+lang: en
+slug: new-york-los-angeles-meeting
+published: '2026-12-14'
+category: Cross-timezone meetings
+relatedCities:
+  - new-york
+  - los-angeles
+faq:
+  - q: How many hours between New York and Los Angeles
+    a: Three, with New York ahead. The switch dates match, so it holds all year.
+  - q: What time should the meeting be
+    a: 12:00-15:00 Eastern, which is 9:00-12:00 Pacific. Earlier the West Coast is asleep; later it has gone home.
+  - q: Does daylight saving change the gap
+    a: Not on this route. The two cities switch together. Arizona is the exception, since most of it never changes.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+When New York starts work at 9, Los Angeles is still at 6. What time works for a coast-to-coast call, and does daylight saving ever turn that 3-hour gap into something else?
+
+## The answer
+
+**New York runs three hours ahead of Los Angeles, every day of the year.** Both cities switch to daylight saving on the same mornings, so the gap never moves.
+
+- New York: UTC-5 winter, UTC-4 summer; Los Angeles: UTC-8 winter, UTC-7 summer
+- Same national switch dates mean the offset is a constant 3 hours
+- Overlap inside 9:00-18:00 workdays: New York 12:00-15:00 against Los Angeles 9:00-12:00
+- Golden formula: Pacific time plus 3 equals Eastern time, in any season
+
+<OverlapTable lang="en" a="America/New_York" b="America/Los_Angeles" />
+
+## Why
+
+
+All four mainland zones switch on federally fixed dates, the second Sunday of March and the first Sunday of November. Because the switch is synchronized, every mainland pairing keeps a constant offset all year.
+
+The practical constraint of a 3-hour gap is that the West Coast morning is the East Coast afternoon. The customary booking lands early East Coast afternoon: 13:00 in New York against 10:00 in Los Angeles, the earliest window where both desks are staffed.
+
+## What to do
+
+1. **Book 12:00-15:00 Eastern** That maps to 9:00-12:00 Pacific with both sides at work.
+2. **Write both clocks in the invite** One line, 1 PM ET / 10 AM PT, kills every misreading.
+3. **Ignore DST on this route** Synchronized switches keep the gap at 3; calendar software handles the rest.
+4. **Middle zones differ** Chicago is 2 hours behind New York, Denver 1. Coast-to-coast shortcuts do not transfer.
+
+## Limits
+
+- Most of Arizona skips daylight saving (UTC-7 year-round), which does change summer gaps against the West Coast.
+- Computed on a standard 9:00-18:00 workday.

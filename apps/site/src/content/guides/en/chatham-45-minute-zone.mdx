@@ -1,0 +1,55 @@
+---
+title: The 45-minute zone of the Chatham Islands
+description: Only two zones on Earth use +45, and the Chathams are one (Nepal is the other). The odd offset and how to convert it.
+lang: en
+slug: chatham-45-minute-zone
+published: '2026-11-07'
+category: Timezone geography
+relatedCities:
+  - chatham
+  - auckland
+faq:
+  - q: How far are the Chathams ahead of New Zealand
+    a: Forty-five minutes - UTC+12:45/+13:45 against the mainland’s UTC+12/+13.
+  - q: Are there 45-minute zones elsewhere
+    a: One - Nepal at UTC+5:45. The Chathams and Nepal are the only two.
+  - q: Where does the new day begin first
+    a: The Chatham Islands in DST, at UTC+13:45, are among the earliest inhabited places on Earth.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+New Zealand proper runs UTC+12/+13, so why do the Chatham Islands use +12:45? Are there any other 45-minute zones on Earth?
+
+## The answer
+
+**The Chathams (Pacific/Chatham) run UTC+12:45, or +13:45 in DST, 45 minutes ahead of the mainland.** One of exactly two 45-minute zones worldwide.
+
+- The islands lie about 800 km east of New Zealand, some 11 degrees further east
+- The offset lands at the three-quarter mark between +12 and +13
+- DST switches in sync, so the gap is a constant 45 minutes
+- The other 45-minute zone is Nepal at UTC+5:45
+- During DST the Chathams sit at UTC+13:45, among the first inhabited places into each new day
+
+<OverlapTable lang="en" a="Pacific/Chatham" b="Pacific/Auckland" />
+
+## Why
+
+
+Zones normally land on whole or half hours; 45 minutes requires both awkward longitude and administrative inertia. The Chathams and Nepal each fit that combination.
+
+About 600 people live on the islands, a New Zealand territory whose offset keeps winning the first-sunrise rankings for the planet.
+
+## What to do
+
+1. **Convert by 45 minutes** Auckland plus 45 equals Chatham time.
+2. **DST does not move the gap** Synchronized switches hold the 45 forever.
+3. **Pick the Chathams in software** Some tools stumble on :45; choose the islands, not New Zealand.
+4. **Never round it** Forty-five minutes means forty-five; the new day starts at +13:45.
+
+## Limits
+
+- Current rules; the islands follow the mainland DST calendar.
+- Pre-1956 history (once +11:10 and similar) is out of scope.

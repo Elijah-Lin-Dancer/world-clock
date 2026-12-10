@@ -1,0 +1,55 @@
+---
+title: What time does a Beijing to Tokyo flight land
+description: Tokyo runs one hour ahead of Beijing and every timetable uses local time. Work out real flight duration and the arrival clock, both directions.
+lang: en
+slug: beijing-tokyo-flight-arrival
+published: '2026-12-12'
+category: Flights and travel
+relatedCities:
+  - beijing
+  - tokyo
+faq:
+  - q: How far ahead is Tokyo from Beijing
+    a: Tokyo is UTC+9 and Beijing UTC+8, so Tokyo runs one hour ahead. Neither country shifts clocks, and the gap never changes.
+  - q: Are ticket times local time
+    a: Yes. Departure and arrival readings each use the local clock of their airport. Convert the offset before computing duration.
+  - q: Should I adjust my watch for Tokyo
+    a: Move it one hour forward. Phones sync automatically; a mechanical watch needs one turn.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+The ticket says depart Beijing 08:30, land Tokyo 12:10. How long is the flight really? And what time is it on the ground when you arrive?
+
+## The answer
+
+**Tokyo runs one hour ahead of Beijing.** Timetables use local clocks: 08:30 is Beijing time, 12:10 is Tokyo time. This flight is in the air for roughly 2 hours 40 minutes.
+
+- Tokyo runs on Asia/Tokyo (UTC+9), Beijing on Asia/Shanghai (UTC+8): one hour, all year
+- 12:10 Tokyo equals 11:10 Beijing; 08:30 to 11:10 gives 2h40m of flying
+- Neither country observes daylight saving, so the rule holds 365 days a year
+- Phones adjust automatically once online; a mechanical watch needs one turn
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="Asia/Tokyo" />
+
+## Why
+
+
+Timetables are written for whoever is standing there: departure in the origin clock, arrival in the destination clock. Subtracting the two numbers directly mixes two clocks and quietly errors by the offset.
+
+The China-Japan gap is only one hour, easy to ignore, yet connections, pickups and hotel check-ins all hinge on it.
+
+## What to do
+
+1. **Convert before subtracting** Move arrival back to Beijing time (Tokyo minus 1), then subtract departure for true flight duration.
+2. **It works both ways** Tokyo to Beijing: subtract 1 from the departure reading, and the arrival number will look larger than expected.
+3. **Watch connections** A mis-converted layover city inflates or shrinks your transfer window by an hour or more.
+4. **Trust the tool** Overnight flights that cross midnight are the classic off-by-one-day mistake; verify with a converter.
+
+## Limits
+
+- Flight duration uses typical direct values; the airline timetable governs actual flights.
+- Japan has no daylight saving plans, so no seasonal exceptions here.
+- Immigration and baggage time after landing are out of scope.

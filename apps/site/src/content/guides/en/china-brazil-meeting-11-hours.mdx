@@ -1,0 +1,54 @@
+---
+title: Scheduling Beijing and Sao Paulo meetings
+description: Eleven hours apart with zero workday overlap. The awake window that works, and the practical pattern of putting the call in one side evening.
+lang: en
+slug: china-brazil-meeting-11-hours
+published: '2026-12-17'
+category: Cross-timezone meetings
+relatedCities:
+  - beijing
+  - sao-paulo
+faq:
+  - q: How far is Sao Paulo from Beijing
+    a: Eleven hours behind, UTC-3 against UTC+8. Neither side changes clocks, so it never moves.
+  - q: Why can we never meet 9 to 18
+    a: Beijing daylight is Sao Paulo night. When Beijing clocks out at 18, Sao Paulo is waking at 7. The workdays simply miss each other.
+  - q: What slot actually works
+    a: Beijing 19:00-20:00 against Sao Paulo 8:00-9:00, just before one side clocks out and right as the other clocks in.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Sao Paulo runs 11 hours behind Beijing. When it is 15:00 in Beijing it is 04:00 in Sao Paulo. The 9-18 workdays never touch. Where can a meeting live?
+
+## The answer
+
+**Inside strict work hours the overlap is zero; widen the window to waking hours (7-23) and a real window appears.** The practical slot is Beijing 19:00-23:00 against Sao Paulo 8:00-12:00.
+
+- Sao Paulo UTC-3, Beijing UTC+8: an 11-hour gap, fixed all year since neither side shifts clocks
+- Beijing 9:00-18:00 equals Sao Paulo 22:00-07:00 the previous day, missing the workday entirely
+- Workable windows: Beijing 19-23 against Sao Paulo 8-12, or Beijing 7-9 against Sao Paulo 20-22
+- Beijing 20:00 against Sao Paulo 9:00 is the single friendliest point on the line
+
+<OverlapTable lang="en" a="Asia/Shanghai" b="America/Sao_Paulo" />
+
+## Why
+
+
+An 11-hour gap is a mirror timezone: one side daylight is the other side midnight. Someone has to start early or stay late, and the usual compromise splits the pain: Beijing 19-20 (end of day) against Sao Paulo 8-9 (start of day).
+
+The upside is stability. Neither Brazil nor China observes daylight saving, so once a slot works, it works forever.
+
+## What to do
+
+1. **Aim for Beijing 19:00-20:00** It is 8:00-9:00 in Sao Paulo, with the least pain on both desks.
+2. **Rotate the burden** Alternate who takes the odd hour each month; long-term teams outlast fixed sacrifice.
+3. **Go async first** Documents and recordings beat meetings wedged into mirror-timezone seams.
+4. **Always write the date** With 11 hours the day flips constantly; spell out both clocks and the date in every invite.
+
+## Limits
+
+- Brazil scrapped DST in 2019; this assumes a fixed UTC-3 all year.
+- Local public holidays shifting workdays are out of scope.

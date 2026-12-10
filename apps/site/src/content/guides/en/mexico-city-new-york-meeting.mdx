@@ -1,0 +1,54 @@
+---
+title: How many hours between Mexico City and New York
+description: Usually one hour, two during US daylight saving. The new rule on this line since Mexico stopped changing its clocks in 2022.
+lang: en
+slug: mexico-city-new-york-meeting
+published: '2026-12-25'
+category: Cross-timezone meetings
+relatedCities:
+  - mexico-city
+  - new-york
+faq:
+  - q: How far is New York from Mexico City
+    a: Two hours during US daylight saving, one hour otherwise, with New York ahead. Mexico City is UTC-6 since 2022.
+  - q: Why does the gap move
+    a: New York observes DST and Mexico City no longer does, so each March and November shifts the offset by an hour.
+  - q: What is the safest meeting time
+    a: Around 15:00 in Mexico City, which lands at 16:00-17:00 in New York, inside the workday either way.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Mexico City and New York look like sister capitals, so how far apart are they? Why is the gap sometimes 1 hour and sometimes 2?
+
+## The answer
+
+**During US daylight saving (March to November) New York runs 2 hours ahead; the rest of the year, 1 hour.** Since 2022 the moving side is New York; Mexico City is UTC-6 forever.
+
+- Winter: Mexico City UTC-6, New York UTC-5, a 1-hour gap
+- From the second Sunday of March to the first Sunday of November, New York is UTC-4 and the gap is 2
+- Workday overlap stays wide: New York 11:00-18:00 against Mexico City 9:00-16:00 in summer
+- Stable anchor: Mexico City 15:00 against New York 17:00 (summer) or 16:00 (winter)
+
+<OverlapTable lang="en" a="America/Mexico_City" b="America/New_York" />
+
+## Why
+
+
+Both cities used to shift on similar schedules, so the gap swung between 1 and 2 hours on one rhythm. After Mexico dropped DST in 2022, all the drift belongs to New York, with jumps each March and November.
+
+This is the mirror image of New York to London: there the drift comes from mismatched rules, here from one side leaving the game entirely.
+
+## What to do
+
+1. **Let the calendar do it** The gap moves twice a year; memorizing it is not worth it.
+2. **Write both clocks** 15:00 Mexico City against 17 or 16 in New York, spelled out once.
+3. **Audit twice a year** March midweek and early November: re-check existing invites.
+4. **Relax about the windows** Six-plus shared workday hours make this an easy line to schedule.
+
+## Limits
+
+- Post-2022 rules: Mexico City UTC-6 year-round, New York on federal DST.
+- Border cities follow the US and differ.

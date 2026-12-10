@@ -1,0 +1,53 @@
+---
+title: Russia reversed its clocks three times
+description: The USSR adopted DST, Russia made it permanent in 2011, then reverted in 2014. The decade of changes and the trap inside old timestamps.
+lang: en
+slug: russia-permanent-dst-story
+published: '2026-12-22'
+category: Daylight saving
+relatedCities:
+  - moscow
+faq:
+  - q: Is Russia on permanent daylight saving now
+    a: No. 2011-2014 fixed summer time, and the 2014 reversal settled on permanent standard time. Moscow is UTC+3 all year.
+  - q: What UTC offset did Moscow use 2011 to 2014
+    a: UTC+4. Those years were permanent DST, one hour off from today, so data alignment must respect the year.
+  - q: Do conversions need DST lookups for Russia
+    a: No. Current rules are fixed all year; one offset table covers every season.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Russian timezone rules changed three times in a decade: DST made permanent in 2011, reverted in 2014. What happened, and what does it do to converting Russian time?
+
+## The answer
+
+**Today the rule is simple: Moscow is UTC+3 all year, no clock changes. But 2011-2014 leaves a trap in historical data.**
+
+- The USSR introduced DST in 1981; 1991 was a brief bookkeeping mess
+- In 2011 Russia declared permanent DST: no fall-back, Moscow sat at UTC+4 year-round
+- 2014 reverted to permanent standard time, UTC+3, unchanged since
+- Timestamps from 2011-2014 align to UTC+4; other years use UTC+3 as the base
+
+<OverlapTable lang="en" a="Europe/Moscow" b="Europe/London" />
+
+## Why
+
+
+The 2011 rationale was simpler clocks and lower power use: since the shift happens every year anyway, stay on summer time. The result was dark winter mornings, an extra hour of commute before sunrise in January Moscow, and public opinion turned. The 2014 reversal chose standard time, trading bright summer evenings for brighter winter mornings.
+
+The conversion impact lands on data work: offsets to UTC for the same city in 2010, 2013 and 2016 were +3, +4, +3. Miss the year and you are off by an hour.
+
+## What to do
+
+1. **Use UTC+3 today** After 2014 Moscow is fixed; stop consulting switch tables.
+2. **Align 2011-2014 data to UTC+4** That window carried the permanent summer offset.
+3. **Check IANA history for older years** Regular DST ran from 1981 to 2011; process by the rules of the year.
+4. **Cross-border work is now zero-cost** Fixed clocks make Russia as simple as China for scheduling.
+
+## Limits
+
+- Moscow is the reference; other zones followed the same policy rhythm.
+- Soviet-era rules follow the IANA tzdb.

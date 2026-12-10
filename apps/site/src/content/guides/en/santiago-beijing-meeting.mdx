@@ -1,0 +1,55 @@
+---
+title: Scheduling Santiago and Beijing meetings
+description: Opposite-hemisphere daylight saving makes the gap swing between 11 and 12 hours. The conversion rule and the narrow workable windows.
+lang: en
+slug: santiago-beijing-meeting
+published: '2026-11-07'
+category: Cross-timezone meetings
+relatedCities:
+  - santiago
+  - beijing
+faq:
+  - q: How far is Santiago from Beijing
+    a: Twelve hours in Chilean winter, eleven during Chilean DST, with Beijing ahead.
+  - q: Why does the gap move opposite to Europe
+    a: Hemispheres flip - Chile shifts clocks in the season China does not.
+  - q: What is special about a 12-hour gap
+    a: Identical digits mean opposite times of day, so dates matter more than numbers.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Is Chile 11 or 12 hours behind China? Why does the gap move twice a year, in the opposite season to the Europe line?
+
+## The answer
+
+**Beijing runs 12 hours ahead during Chilean winter (April-September) and 11 during Chilean DST (September-April).** Opposite-hemisphere DST drives the swing.
+
+- Santiago runs UTC-4 (winter) and UTC-3 (DST from September to April)
+- Northern summer, June to August: Chile is in winter, gap 12
+- Northern winter, December to February: Chile is on DST, gap 11
+- At 12 hours the clocks mirror: Santiago 9:00 is Beijing 21:00, same digits, opposite day
+- Workable windows: Beijing 7:00-9:00 against Santiago 19:00-21:00 the previous day, or Beijing 23:00 against Santiago 12:00
+
+<OverlapTable lang="en" a="America/Santiago" b="Asia/Shanghai" />
+
+## Why
+
+
+Southern DST starts in September and ends in April, exactly counter to the north. While China holds standard time and Chile enters DST, the gap narrows from 12 to 11.
+
+A 12-hour gap has a curious property: the same digits mean opposite times of day, so the date matters more than the clock when booking.
+
+## What to do
+
+1. **Check Chilean DST state first** September-April means 11 hours, otherwise 12.
+2. **Aim for Beijing 7:00-8:00** Santiago 19:00-20:00 the previous day, awake on both sides.
+3. **Rotate the early morning** Alternating who takes the 7:00 slot keeps either side from permanent pain.
+4. **Write both dates** Past 11 hours of offset, today diverges constantly.
+
+## Limits
+
+- Chilean mainland follows the current DST calendar; Magallanes stays fixed and differs.
+- Easter Island runs two hours further behind and is out of scope.

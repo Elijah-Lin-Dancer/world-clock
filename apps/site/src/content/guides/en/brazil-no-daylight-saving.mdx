@@ -1,0 +1,54 @@
+---
+title: Why Brazil abolished daylight saving time
+description: Brazil ran DST for decades and ended it in 2019. What drove the reversal, and the single rule that now covers every conversion.
+lang: en
+slug: brazil-no-daylight-saving
+published: '2026-12-18'
+category: Daylight saving
+relatedCities:
+  - sao-paulo
+  - manaus
+faq:
+  - q: Does Brazil still use daylight saving
+    a: No. It was abolished nationwide in 2019 and every zone stays fixed year-round.
+  - q: Why did Brazil end DST
+    a: Dark mornings disrupted daily life while the electricity savings had collapsed as consumption patterns changed. The 2019 repeal made it official.
+  - q: Is Sao Paulo UTC-3 all year now
+    a: Yes. Since 2019 Sao Paulo has held UTC-3 permanently, a fixed 11 hours behind Beijing.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Old calendars show Brazilian time changing between summer and winter. Did that survive past 2019, and does converting Brazilian time still need a DST lookup?
+
+## The answer
+
+**Brazil abolished daylight saving in 2019; every zone is now fixed all year.** Sao Paulo is UTC-3, Manaus UTC-4, permanently.
+
+- Observed intermittently since 1931, continuously from 1985 through 2018
+- Cancelled in 2019: dark mornings outweighed electrical savings that had shrunk toward zero
+- After abolition the three zones (UTC-2, -3, -4) never move
+- Converting Brazilian time now means picking a zone, not checking switch dates
+
+<OverlapTable lang="en" a="America/Sao_Paulo" b="America/Manaus" />
+
+## Why
+
+
+DST in Brazil chiefly trimmed the evening demand peak in the wealthier southeast. But pushing sunrise past six meant the north and northeast started the day in the dark. Air conditioning reshaped the demand curve and LED lighting shrank the lighting share, so the savings evaporated. The 2019 repeal was the endpoint.
+
+Calendar software stopped caring about Brazil after 2019. Only historical alignment of 1985-2018 timestamps still needs DST offsets.
+
+## What to do
+
+1. **Use zone offsets directly** Sao Paulo UTC-3, Manaus UTC-4, Fernando de Noronha UTC-2, all year.
+2. **Treat old data separately** Timestamps before 2019, especially 1985-2018, may carry DST offsets; verify before use.
+3. **Do not import neighbours rules** Argentina and Uruguay differ; South America has no shared DST policy.
+4. **Memorize the China gap** Sao Paulo runs a fixed 11 hours behind Beijing, any month of the year.
+
+## Limits
+
+- Applies to rules after 2019; historical rules matter only for data alignment.
+- Any future state-level proposals follow official announcements.

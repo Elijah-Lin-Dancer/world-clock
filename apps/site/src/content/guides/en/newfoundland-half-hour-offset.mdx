@@ -1,0 +1,54 @@
+---
+title: Where the Newfoundland half-hour comes from
+description: Newfoundland runs UTC-3:30, one of the rare half-hour zones. Its 1912 origin story and conversions to Halifax and Toronto.
+lang: en
+slug: newfoundland-half-hour-offset
+published: '2026-12-30'
+category: Timezone geography
+relatedCities:
+  - st-johns
+  - halifax
+faq:
+  - q: Why is Newfoundland offset by half an hour
+    a: Before joining Canada the island set local time by its own longitude at -3:30, and the tradition survived confederation.
+  - q: How far is St Johns from Halifax
+    a: Thirty minutes ahead, with synchronized DST keeping it steady all year.
+  - q: Which other zones use half hours
+    a: India at +5:30, Iran at +3:30, Afghanistan at +4:30, Myanmar at +6:30, and Newfoundland at -3:30.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Every other Canadian province sits on a whole-hour zone. Why is Newfoundland stuck at -3:30, and how far is it from Halifax?
+
+## The answer
+
+**Newfoundland runs UTC-3:30, half an hour ahead of Halifax (UTC-4) and 90 minutes ahead of Toronto.** The offset traces to a 1912 local-time tradition.
+
+- Newfoundland and Labrador use America/St_Johns, UTC-3:30 (UTC-2:30 in DST)
+- Origin: the island was a British dominion before joining Canada and set local time by its own longitude
+- Thirty minutes from neighbouring Atlantic time, ninety from Eastern
+- The half-hour club: India +5:30, Iran +3:30, Afghanistan +4:30, Newfoundland -3:30
+
+<OverlapTable lang="en" a="America/St_Johns" b="America/Halifax" />
+
+## Why
+
+
+Half-hour zones are born when local time predates the standard-hour grid. Newfoundland set its clock by St John’s longitude while still a dominion and kept it after confederation. India did the same, folding local times into +5:30 at independence.
+
+A 30-minute gap sounds trivial, but scheduling systems handle non-hour offsets unevenly, so cross-province invites must spell out St Johns time explicitly.
+
+## What to do
+
+1. **Convert by 30 minutes** Halifax plus 30 gives St Johns; Toronto plus 90.
+2. **DST switches in sync** The province follows the national March and November dates, so gaps never move.
+3. **Pick the right city in software** Some tools stumble on -3:30; choose St Johns, not Canada.
+4. **Never round it** Thirty minutes means thirty; 9:00 is 9:00, not 9:30.
+
+## Limits
+
+- Assumes the current rule of national DST participation.
+- Some Labrador interiors actually run Atlantic time; the provincial clock of St Johns is the reference here.

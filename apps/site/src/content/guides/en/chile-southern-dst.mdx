@@ -1,0 +1,55 @@
+---
+title: Why southern hemisphere DST runs opposite
+description: Chile springs forward in September, not March. The logic of DST following local summer, plus the Magallanes exception that never switches.
+lang: en
+slug: chile-southern-dst
+published: '2026-11-08'
+category: Daylight saving
+relatedCities:
+  - santiago
+  - punta-arenas
+faq:
+  - q: When does the southern hemisphere shift
+    a: Forward in September-October, back in March-April, aligned to local summer.
+  - q: Which Chilean region skips DST
+    a: Magallanes around Punta Arenas, fixed at UTC-3 since 2019.
+  - q: How far is Santiago from Punta Arenas
+    a: They match in summer; Punta Arenas leads by one hour in winter when Santiago reverts to UTC-4.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Northern countries move clocks in March, southern ones in September. Why? And does any Chilean region skip the change?
+
+## The answer
+
+**DST extends summer daylight, and southern summer falls in December, so Chile shifts in September and reverts in April.** Magallanes has held UTC-3 permanently since 2019.
+
+- Chilean mainland: forward on the first Saturday of September (UTC-4 to -3), back on the first Saturday of April
+- Magallanes (Punta Arenas): permanent UTC-3, matching summer Santiago
+- Result: the far south matches Santiago in summer and leads by an hour in winter
+- Australia, New Zealand and formerly Brazil follow the same southern rhythm
+- Never apply northern March intuition when booking with Chile
+
+<OverlapTable lang="en" a="America/Santiago" b="America/Punta_Arenas" />
+
+## Why
+
+
+DST moves daylight from morning to evening, following the local summer, which lands half a year offset in the south. For cross-hemisphere work this means both sides DST windows interleave, and the gap can respond to either rule.
+
+The Magallanes exception comes from latitude: Punta Arenas summers are extremely long, the gain from shifting tiny, so the region fixed itself at summer time, UTC-3.
+
+## What to do
+
+1. **Use UTC-3 from September to April** Chilean DST puts Santiago at UTC-3.
+2. **Handle Magallanes in winter** May to August, Punta Arenas leads Santiago by one hour.
+3. **Stack cross-hemisphere DST** Both sides rules may differ by a week; verify segment by segment.
+4. **South America is not synchronized** Chile shifts in September, Paraguay in October, Argentina never.
+
+## Limits
+
+- Current rules; Chilean DST dates have been adjusted repeatedly and official announcements govern.
+- Easter Island shares the DST calendar but not the zone.

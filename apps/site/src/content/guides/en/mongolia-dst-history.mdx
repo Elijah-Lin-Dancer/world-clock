@@ -1,0 +1,54 @@
+---
+title: Mongolia kept trying daylight saving and giving up
+description: Multiple DST episodes from 1983 to 2016 ended in a permanent clock in 2017. The history and what old data needs.
+lang: en
+slug: mongolia-dst-history
+published: '2026-11-02'
+category: Daylight saving
+relatedCities:
+  - ulaanbaatar
+faq:
+  - q: Does Mongolia use daylight saving now
+    a: No. Fixed at UTC+8 since 2017.
+  - q: Why did Mongolia keep trying DST
+    a: Long summer days promised theoretical savings, but a herding economy ignores the clock and the switching cost won every time.
+  - q: What should old data watch out for
+    a: DST windows between 1983 and 2016 came and went; align them against IANA by year.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Mongolian DST rules seem to change constantly. Why do old sources show Ulaanbaatar with different summer and winter clocks?
+
+## The answer
+
+**Mongolia ran DST in several stretches (1983-1998, 2001-2006), tried again through 2016, and has been fixed at UTC+8 since 2017.**
+
+- 1983-1998: forward late March, back late September, every year
+- 2001-2006: restored, then dropped again
+- 2015-2016: the final attempt
+- Since 2017: UTC+8 all year, no switches
+- Conversions with Korea and Japan became permanently stable as a result
+
+<OverlapTable lang="en" a="Asia/Ulaanbaatar" b="Asia/Seoul" />
+
+## Why
+
+
+Two forces pulled against each other: high-latitude summers genuinely have long days, but a herding and mining economy barely reads the clock, and each switch carried organizational cost. Every experiment ended in repeal.
+
+The 2017 settlement joined Mongolia to East Asia’s no-DST club (China, Japan, Korea), making regional conversions constant.
+
+## What to do
+
+1. **Use UTC+8 today** Fixed since 2017.
+2. **Check 2001-2016 by year** DST came and went inside that window; align archives against IANA year by year.
+3. **Do not import neighbour history** Russia fixed its clocks too, but 2011-2014 was its own UTC+4 episode.
+4. **Regional calls are free now** One offset table covers China, Mongolia, Japan and Korea all year.
+
+## Limits
+
+- IANA records govern; some years’ exact months follow official announcements.
+- Covers Mongolia only.

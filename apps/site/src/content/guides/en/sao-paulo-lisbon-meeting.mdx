@@ -1,0 +1,54 @@
+---
+title: How many hours between Sao Paulo and Lisbon
+description: Same language, busy trade route, three hours apart in winter and four in European summer. The conversion rule and the meeting window that always works.
+lang: en
+slug: sao-paulo-lisbon-meeting
+published: '2026-12-19'
+category: Cross-timezone meetings
+relatedCities:
+  - sao-paulo
+  - lisbon
+faq:
+  - q: How many hours between Sao Paulo and Lisbon
+    a: Three in winter, four during European summer time. Lisbon changes; Sao Paulo holds UTC-3 all year.
+  - q: When can both sides meet
+    a: Lisbon 13:00-15:00 lands between 9 and 12 in Sao Paulo and stays inside the workday all year.
+  - q: Why does the gap move
+    a: Portugal observes DST and Brazil no longer does. Each of the two yearly switches moves the offset by one hour.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+A Sao Paulo team meets Lisbon headquarters. Is the gap 3 hours or 4? And why does the calendar hold some months and not others?
+
+## The answer
+
+**Three hours in winter, four during European daylight saving (late March to late October).** Lisbon moves; Sao Paulo stays UTC-3 all year.
+
+- Lisbon runs UTC+0 winter, UTC+1 summer; Sao Paulo holds UTC-3
+- From the last Sunday of March the gap is 4; from the last Sunday of October back to 3
+- Workday overlap: Lisbon 12:00-18:00 against Sao Paulo 8:00-14:00 in summer, 9:00-15:00 in winter
+- With wide windows both directions, this pairing is far friendlier than Sao Paulo to Beijing
+
+<OverlapTable lang="en" a="America/Sao_Paulo" b="Europe/Lisbon" />
+
+## Why
+
+
+After Brazil scrapped DST the South Atlantic side froze in place, so all the drift comes from the European switch. A 3-4 hour gap keeps both sides inside the same working day, which is about as comfortable as it gets between South America and Europe.
+
+Lusophone business networks often join Portugal, Brazil and Angola at once. Luanda at UTC+1 sits only 0-1 hours from Lisbon, so Sao Paulo is the side that always has to bend.
+
+## What to do
+
+1. **Default to Lisbon 13:00-15:00** That is Sao Paulo 9:00-11:00 in winter or 10:00-12:00 in summer, inside the workday every month.
+2. **Check the two switch dates** One week either side of late March and late October, re-verify any verbally agreed calls.
+3. **Write both clocks** 13:00 Lisbon against 9 or 10 in Sao Paulo, spelled out, no mental math.
+4. **Pin the far side first** Luanda barely differs from Lisbon; Sao Paulo is the constraint that decides the slot.
+
+## Limits
+
+- Portugal follows the current EU rules, last Sunday of March through last Sunday of October.
+- The Azores run one hour behind Lisbon and are out of scope here.

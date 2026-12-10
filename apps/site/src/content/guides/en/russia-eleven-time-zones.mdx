@@ -1,0 +1,56 @@
+---
+title: Why Russia spans eleven time zones
+description: From Kaliningrad to Kamchatka the country covers 11 zones, nearly 10 hours. Where the bands come from and how cross-Russia coordination works.
+lang: en
+slug: russia-eleven-time-zones
+published: '2026-12-20'
+category: Timezone geography
+relatedCities:
+  - kaliningrad
+  - moscow
+  - vladivostok
+faq:
+  - q: How many time zones does Russia have
+    a: Eleven, from Kaliningrad UTC+2 to Kamchatka UTC+12, a 10-hour spread, the most of any country.
+  - q: Does Russia use daylight saving
+    a: No. A 2011 permanent-DST experiment was reversed in 2014 and the clocks have been fixed since.
+  - q: How far is Moscow from Beijing
+    a: Moscow is UTC+3, Beijing UTC+8, so Beijing runs 5 hours ahead, all year.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+Russian maps list 11 time zones from Kaliningrad to Vladivostok. Why does one country need so many, and how many hours separate the far west from the far east?
+
+## The answer
+
+**Russia covers 11 time zones, a maximum spread of 10 hours (Kaliningrad UTC+2 to Kamchatka UTC+12).** No other country has more.
+
+- The land runs about 9000 km east to west; Earth turns 15 degrees per hour, so ten hours is geography
+- European Russia UTC+2/+3, Urals UTC+5, Siberia UTC+6 through +8, Far East UTC+10 to +12
+- Moscow is the anchor: national schedules are issued in MSK, UTC+3
+- A 2011 merge plus permanent DST lasted until 2014, after which the count settled at 11
+- Russia observes no daylight saving, so every offset holds all year
+
+<OverlapTable lang="en" a="Europe/Moscow" b="Asia/Vladivostok" />
+
+## Why
+
+
+Longitude decides zones: 360 degrees in 24 hours means one hour per 15 degrees. Russian territory stretches from 19E across the antimeridian to 169W in Chukotka, naturally covering eleven hour bands. Soviet-era merges failed because mornings in the Far East could not sync with Moscow, and the zones were restored.
+
+Domestic administration treats 11 zones as geography. Cross-border work usually needs one anchor only: Moscow time, UTC+3.
+
+## What to do
+
+1. **Anchor on Moscow time** Russian invites are almost always in MSK; convert to UTC first, then to local.
+2. **Handle the Far East separately** Vladivostok and Kamchatka run UTC+10 to +12, only 2-4 hours from Beijing.
+3. **Expect clock changes on rail** The Trans-Siberian touches a new zone at stops; check each segment of an itinerary.
+4. **Forget about DST** After the 2011 lesson the clocks are permanent; one offset table works all year.
+
+## Limits
+
+- Timezone assignment of contested territories follows current IANA data (Europe/Simferopol UTC+3).
+- No daylight saving applies under the post-2014 rules.

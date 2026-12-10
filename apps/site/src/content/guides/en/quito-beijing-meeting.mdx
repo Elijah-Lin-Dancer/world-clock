@@ -1,0 +1,54 @@
+---
+title: Scheduling Quito and Beijing meetings
+description: Thirteen hours apart, close to the full day-night flip. The narrow seams that work and how China-Ecuador trade schedules around them.
+lang: en
+slug: quito-beijing-meeting
+published: '2026-11-03'
+category: Cross-timezone meetings
+relatedCities:
+  - quito
+  - beijing
+faq:
+  - q: How far is Quito from Beijing
+    a: Beijing ahead by 13 hours, fixed all year.
+  - q: Why do the workdays never overlap
+    a: Thirteen hours fully separates daylight; Beijing morning is Quito midnight.
+  - q: Which slots work
+    a: Beijing 23:00 against Quito 10:00, or Beijing 7:00 against Quito 18:00 the previous day.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+China-Ecuador trade keeps growing. With Quito 13 hours behind Beijing, where can a meeting window exist at all?
+
+## The answer
+
+**The workdays never touch. The seams: Beijing 23:00-24:00 against Quito 10:00-11:00, or Beijing 7:00-8:00 against Quito 18:00-19:00.**
+
+- Quito UTC-5, Beijing UTC+8, a constant 13 hours
+- Quito 10:00 equals Beijing 23:00, deep night for one side, mid-morning for the other
+- Quito 18:00 equals Beijing 7:00 the next day, after hours there, early morning here
+- The compromise point: Beijing 23:30 against Quito 10:30
+
+<OverlapTable lang="en" a="America/Guayaquil" b="Asia/Shanghai" />
+
+## Why
+
+
+Thirteen hours nearly splits the two workdays into disjoint shifts; when Beijing works, Quito sleeps, and vice versa. Only the edges remain, costing someone a late night or an early start.
+
+The China-Latin America pattern fixes such calls at the Beijing 23:00 slot with rotating duty, and pushes everything async that can be async.
+
+## What to do
+
+1. **Default to Beijing 23:00** Quito 10:00, the standard workable slot.
+2. **Rotate the burden** Alternating late nights and early mornings keeps one team from burning out.
+3. **Async first** Recordings and documents beat meetings inside mirror seams.
+4. **Spell out both dates** Past 13 hours, the calendar flips constantly.
+
+## Limits
+
+- Current rules: Quito UTC-5, no DST.
+- Holiday shifts are out of scope.

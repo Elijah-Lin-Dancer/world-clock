@@ -1,0 +1,55 @@
+---
+title: What Greenland’s 2023 timezone reform changed
+description: Nuuk moved from UTC-3 to UTC-2, shifting half the country eastward. The economic motive and what old timestamps now need.
+lang: en
+slug: greenland-timezone-reform
+published: '2026-11-07'
+category: Timezone geography
+relatedCities:
+  - nuuk
+  - reykjavik
+faq:
+  - q: What UTC offset is Nuuk now
+    a: UTC-2 in winter and UTC-1 in summer, after the 2023 reform shifted the clock east.
+  - q: Why did Greenland change timezones
+    a: To shrink the gap with Iceland and European markets, buying an hour of shared workday for fisheries and export work.
+  - q: What time does Thule Air Base use
+    a: US Eastern time, UTC-4/-5, entirely separate from Greenland’s civilian zones.
+---
+
+import OverlapTable from '../../../components/OverlapTable.astro';
+
+## The question
+
+In 2023 Greenland moved its main towns eastward: Nuuk went from UTC-3 to UTC-2. Why, and which clock does Nuuk keep now?
+
+## The answer
+
+**From March 2023, Nuuk and west Greenland run UTC-2 in winter and UTC-1 in summer, the whole clock shifted one hour east.** East Greenland moved to UTC-1/0.
+
+- Nuuk now: UTC-2 winter, UTC-1 summer, still observing DST
+- Before the reform: UTC-3 winter, UTC-2 summer
+- The motive: shorter gaps to Iceland (UTC+0) and European markets
+- Northern towns like Qaanaaq kept UTC-3/-4 and did not participate
+- The gap to Copenhagen shrank accordingly
+
+<OverlapTable lang="en" a="America/Nuuk" b="Atlantic/Reykjavik" />
+
+## Why
+
+
+The reform followed the economy: fisheries and minerals export to Europe, and the working overlap with Reykjavik and Copenhagen matters far more than with the Americas. Shifting east buys an hour of shared workday every day.
+
+IANA landed the change at the March 2023 DST transition. Data work must split 2023: earlier Nuuk timestamps align to the old offsets.
+
+## What to do
+
+1. **Convert with -2/-1 today** Nuuk winter UTC-2, summer UTC-1, post-2023.
+2. **Use old offsets for old data** UTC-3/-2 before the reform, split by date.
+3. **The north differs** Qaanaaq and Ittoqqortoormiit follow their own rules; confirm the town first.
+4. **Two hours from Iceland** Nuuk trails Reykjavik by two, stable in every season.
+
+## Limits
+
+- Post-2023 rules; DST dates have shifted repeatedly over the years and IANA governs.
+- Thule Air Base runs US Eastern time, an entirely separate system.
