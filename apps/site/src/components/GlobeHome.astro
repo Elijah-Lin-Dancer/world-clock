@@ -95,6 +95,9 @@ const starsB = starShadows(1337, 38);
       <canvas data-role="globe-canvas" role="img" aria-label={t(lang, 'globe.alt')}></canvas>
       <!-- 飞行弧线层（批次3）：已选城市链的大圆弧，客户端每帧重画 -->
       <svg class="globe-arcs" data-role="globe-arcs" aria-hidden="true"></svg>
+      <!-- 城市点 ↔ 时间卡连线层（本轮重做）：真实几何连线，客户端每帧重画。
+           仅主页存在；二级页球体无此 SVG，也无注入的 .beam，天然零命中。 -->
+      <svg class="globe-links" data-role="globe-links" aria-hidden="true"></svg>
       <p class="globe-hint" data-role="globe-hint">
         <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -487,7 +490,6 @@ const starsB = starShadows(1337, 38);
         btn.className = 'globe-label';
         btn.dataset.globeCity = city.id;
         btn.innerHTML =
-          '<i class="beam" aria-hidden="true"><i class="beam-dot"></i></i>' +
           '<span class="box" data-globe-box>' +
             '<span class="t" data-globe-time data-globe-zone></span>' +
             '<span class="n"></span>' +
@@ -725,9 +727,99 @@ const starsB = starShadows(1337, 38);
       arcsSvg.dataset.on = empty ? '0' : '1';
     }
 
+    /* ── 城市点 ↔ 时间卡连线（本轮重做）───────────────────
+     * 之前用 CSS 伪元素画固定 14px 淡线（opacity 0.34），被发光球面吞掉＝看不见。
+     * 改成 stage 级 SVG overlay：每帧从 anchor（球上城市投影点）真实连线到
+     * 时间卡矩形的最近边缘点，随自转/拖拽/缩放/resize 全跟随。
+     * 常驻线加粗到 2px 并提亮；hover/聚焦那条额外跑一颗光点（一闪一熄灭一次）。
+     * 二级页球体没有 [data-role="globe-links"]，且标签无 .box/.beam → 天然零命中。
+     */
+    const linksSvg = root.querySelector<SVGSVGElement>('[data-role="globe-links"]')!;
+    let linksW = 0;
+    let linksH = 0;
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    type LinkPair = { base: SVGPathElement; flow: SVGPathElement; from: SVGCircleElement; to: SVGCircleElement };
+    const linkPaths = new Map<string, LinkPair>();
+
+    function linkPair(id: string): LinkPair {
+      let pair = linkPaths.get(id);
+      if (pair) return pair;
+      const mk = (cls: string): SVGPathElement => {
+        const el = document.createElementNS(SVG_NS, 'path');
+        el.setAttribute('class', cls);
+        return el as SVGPathElement;
+      };
+      const base = mk('link-base') as SVGPathElement;
+      const flow = mk('link-flow') as SVGPathElement;
+      flow.setAttribute('pathLength', '100'); // dashoffset 百分比与线长无关，光点匀速跑
+      const from = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
+      const to = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
+      from.setAttribute('class', 'link-from');
+      to.setAttribute('class', 'link-to');
+      linksSvg.append(base, flow, from, to);
+      pair = { base, flow, from, to };
+      linkPaths.set(id, pair);
+      return pair;
+    }
+
+    function renderLinks(): void {
+      const w = linksSvg.clientWidth;
+      const h = linksSvg.clientHeight;
+      if (w < 2 || h < 2) return;
+      if (w !== linksW || h !== linksH) {
+        linksW = w;
+        linksH = h;
+        linksSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      }
+      const svgRect = linksSvg.getBoundingClientRect();
+      const seen = new Set<string>();
+      for (const anchor of root.querySelectorAll<HTMLElement>('.globe-anchor[data-shown="1"]')) {
+        const id = anchor.dataset.globeAnchor;
+        const box = anchor.querySelector<HTMLElement>('[data-globe-box]');
+        if (!id || !box) continue;
+        const aRect = anchor.getBoundingClientRect();
+        const bRect = box.getBoundingClientRect();
+        // 球上点 = anchor 的 1×1 左上角（transform 落点），相对 SVG
+        const px = aRect.left - svgRect.left;
+        const py = aRect.top - svgRect.top;
+        // 卡片矩形上离球上点最近的点 —— 线真正"接到卡片边"，不是固定长度穿角
+        const l = bRect.left - svgRect.left;
+        const t = bRect.top - svgRect.top;
+        const r = bRect.right - svgRect.left;
+        const btm = bRect.bottom - svgRect.top;
+        const cx = Math.max(l, Math.min(r, px));
+        const cy = Math.max(t, Math.min(btm, py));
+        seen.add(id);
+        const pair = linkPair(id);
+        const d = `M${px.toFixed(1)} ${py.toFixed(1)} L${cx.toFixed(1)} ${cy.toFixed(1)}`;
+        pair.base.setAttribute('d', d);
+        pair.flow.setAttribute('d', d);
+        pair.from.setAttribute('cx', px.toFixed(1));
+        pair.from.setAttribute('cy', py.toFixed(1));
+        pair.to.setAttribute('cx', cx.toFixed(1));
+        pair.to.setAttribute('cy', cy.toFixed(1));
+        const hot = anchor.dataset.hover === '1'
+          || anchor.matches(':hover')
+          || anchor.querySelector('.globe-label:focus-visible') !== null;
+        pair.base.dataset.hot = hot ? '1' : '0';
+        pair.flow.dataset.hot = hot ? '1' : '0';
+      }
+      // 标签收起：移除其连线节点，避免球背面残留
+      for (const [id, pair] of linkPaths) {
+        if (seen.has(id)) continue;
+        pair.base.remove();
+        pair.flow.remove();
+        pair.from.remove();
+        pair.to.remove();
+        linkPaths.delete(id);
+      }
+      linksSvg.dataset.on = seen.size ? '1' : '0';
+    }
+
     function arcsLoop(): void {
       if (!globe) return;
       renderArcs();
+      renderLinks();
       arcsRaf = requestAnimationFrame(arcsLoop);
     }
 

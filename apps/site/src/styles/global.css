@@ -559,114 +559,77 @@ body::before {
 .globe-label:hover .box,
 .globe-label:focus-visible .box { opacity: 1; }
 
-/* ── 球上点 ↔ 悬浮时间卡的连线（仅主页标签注入 .beam）──────
- * 需求：悬浮点与球上实际城市位置之间「双点 + 一闪一熄灭连线」。
- * 旧实现是一条 21px 的细线 + 9 条齐闪（opacity 0.2↔1）——太细太短、被发光
- * 球面淹没，等于没实现；而且 9 条一起闪很花。
+/* ── 城市点 ↔ 悬浮时间卡的连线（本轮重做：stage 级 SVG，真实几何）──
+ * 旧实现（CSS 伪元素 14px 淡线 / 更早的 21px 齐闪）都是"代码在、看不见"：
+ * 固定长度穿角、opacity 0.34 被发光球面吞掉。彻底换成 SVG overlay：
+ *   每帧从 anchor（球上城市投影点）真实连线到时间卡矩形的最近边缘点，
+ *   随自转/拖拽/缩放/resize 全跟随，线长不再是拍脑袋的常数。
  *
- * 新实现三层，全部以「锚点中心 = 球上城市投影点」为原点：
- *   .beam::before = 常驻淡线（从球上点连向时间卡近角，安静不闪）
- *   .beam-dot     = 时间卡端的小落点环（把「这张卡属于这座城」钉死）
- *   .beam::after  = 一颗光点，hover/聚焦时沿线滑一次即熄灭（一闪一熄灭）
- * 只有「展开的标签」才有常驻淡线（hidden 标签不画，免得球上一堆乱线）；
- * 只有 hover/聚焦的那一条才跑光点，其余 8 条保持安静 → 明显但不眼花。
+ *   .link-base = 常驻 2px 青线（明显但不刺眼；9 条同时存在也不乱）
+ *   .link-from / .link-to = 球上点 + 卡片端的双落点（把"这卡属于这城"钉死）
+ *   .link-flow = hover/聚焦那条额外跑一颗光点，0→末端滑一次即熄（一闪一熄灭）
  *
- * 方向跟随 data-place（0右上/1右下/2左上/3左下）——用 --a 统一驱动三层，
- * 标签跳到任意一角，线/落点/光点一起转向。二级页 .globe-label 没有 .beam
- * 子元素 → 以下选择器零命中，渲染零变化。
+ * 二级页球体没有 [data-role="globe-links"]，也没有注入的 .box → 零命中、零变化。
  */
-.globe-label .beam {
-  --a: -45deg;    /* 线朝时间卡的夹角，按 data-place 覆盖 */
-  --len: 14px;    /* 锚点中心 → 时间卡近角（实测约 13px） */
+.globe-links {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 18px;    /* 与按钮同尺寸，中心（9,9）即锚点 */
-  height: 18px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  z-index: 1;              /* 在 canvas 之上、anchor(z-index≥1) 之下 */
 }
-.globe-anchor[data-place="0"] .beam,
-.globe-anchor:not([data-place]) .beam { --a: -45deg; }
-.globe-anchor[data-place="1"] .beam { --a: 45deg; }
-.globe-anchor[data-place="2"] .beam { --a: -135deg; }
-.globe-anchor[data-place="3"] .beam { --a: 135deg; }
+.globe-links[data-on="1"] { opacity: 1; }
+.globe-links path { fill: none; stroke-linecap: round; }
 
-/* 常驻淡线：默认隐藏，只有展开的标签画出来；hover 时提亮 */
-.globe-label .beam::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: var(--len);
-  height: 1.5px;
-  margin-top: -0.75px;
-  transform-origin: 0 50%;
-  transform: rotate(var(--a));
-  background: linear-gradient(90deg,
-    color-mix(in srgb, var(--color-mint) 70%, transparent) 0%,
-    color-mix(in srgb, var(--color-mint) 22%, transparent) 100%);
-  opacity: 0;
-  transition: opacity 160ms ease;
+.globe-links .link-base {
+  stroke: color-mix(in srgb, var(--color-mint) 62%, transparent);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 3px rgb(46 230 197 / 0.55));
+  transition: stroke 140ms ease, stroke-width 140ms ease;
 }
-/* 时间卡端落点环：对准线末端 */
-.globe-label .beam-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  margin: -3.5px 0 0 -3.5px;
-  border: 1px solid color-mix(in srgb, var(--color-mint) 78%, transparent);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-mint) 16%, transparent);
-  transform: rotate(var(--a)) translateX(var(--len));
-  opacity: 0;
-  transition: opacity 160ms ease;
+.globe-links .link-base[data-hot="1"] {
+  stroke: color-mix(in srgb, var(--color-mint) 96%, white);
+  stroke-width: 2.6;
 }
-/* 滑行的光点：只在那一条被 hover/聚焦时跑一次 */
-.globe-label .beam::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 6px 2px rgb(46 230 197 / 0.85);
+.globe-links .link-from {
+  r: 3;
+  fill: color-mix(in srgb, var(--color-mint) 88%, transparent);
+  filter: drop-shadow(0 0 4px rgb(46 230 197 / 0.9));
+}
+.globe-links .link-to {
+  r: 2.6;
+  fill: color-mix(in srgb, var(--color-mint) 22%, transparent);
+  stroke: color-mix(in srgb, var(--color-mint) 82%, transparent);
+  stroke-width: 1.2;
+}
+/* 光点：一条线长归一化到 100 的 path，用 pathLength 让 dash 百分比稳定 */
+.globe-links .link-flow {
+  stroke: #ffffff;
+  stroke-width: 3.2;
+  stroke-dasharray: 6 94;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 5px rgb(125 255 232 / 1));
   opacity: 0;
 }
-
-/* 展开的标签：常驻淡线 + 落点环（安静，不闪） */
-.globe-anchor[data-shown="1"] .beam::before,
-.globe-anchor[data-hover="1"] .beam::before,
-.globe-label:hover .beam::before,
-.globe-label:focus-visible .beam::before { opacity: 0.34; }
-.globe-anchor[data-shown="1"] .beam-dot,
-.globe-anchor[data-hover="1"] .beam-dot,
-.globe-label:hover .beam-dot,
-.globe-label:focus-visible .beam-dot { opacity: 0.55; }
-
-/* hover/聚焦：这一条线提亮 + 一颗光点滑过一次（一闪一熄灭） */
-.globe-anchor[data-hover="1"] .beam::before,
-.globe-label:hover .beam::before,
-.globe-label:focus-visible .beam::before { opacity: 0.92; }
-.globe-anchor[data-hover="1"] .beam-dot,
-.globe-label:hover .beam-dot,
-.globe-label:focus-visible .beam-dot { opacity: 1; }
-
-@keyframes beam-run {
-  0%   { opacity: 0; transform: rotate(var(--a)) translateX(0); }
-  18%  { opacity: 1; }
-  72%  { opacity: 1; }
-  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--len)); }
+.globe-links .link-flow[data-hot="1"] {
+  animation: link-run 820ms cubic-bezier(0.4, 0, 0.5, 1) 1;
 }
-.globe-anchor[data-hover="1"] .beam::after,
-.globe-label:hover .beam::after,
-.globe-label:focus-visible .beam::after {
-  animation: beam-run 900ms ease-in-out 1;
+@keyframes link-run {
+  0%   { stroke-dashoffset: 100; opacity: 0; }
+  12%  { opacity: 1; }
+  70%  { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* 老浏览器不支持 color-mix（S3 约定）：连线退化为固定青色，仍清晰可见 */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .globe-links .link-base { stroke: rgb(46 230 197 / 0.62); }
+  .globe-links .link-base[data-hot="1"] { stroke: #a8fff0; }
+  .globe-links .link-from { fill: rgb(46 230 197 / 0.9); }
+  .globe-links .link-to { fill: rgb(46 230 197 / 0.2); stroke: rgb(46 230 197 / 0.85); }
 }
 
 /* 看得见的标签必须点得到。隐藏时保持 none：否则 14 个透明的大盒子互相覆盖，
@@ -954,10 +917,8 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 }
 @media (prefers-reduced-motion: reduce) {
   .globe-arcs .arc-flow { animation: none; }
-  .globe-label .beam::after { animation: none !important; }
-  .globe-anchor[data-hover="1"] .beam::before,
-  .globe-label:hover .beam::before,
-  .globe-label:focus-visible .beam::before { opacity: 0.92; }
+  .globe-links .link-flow { animation: none !important; opacity: 0 !important; }
+  .globe-links .link-base[data-hot="1"] { stroke-width: 2.6; }
 }
 
 /* ── 城市信息卡（批次2）──────────────────────────────────
