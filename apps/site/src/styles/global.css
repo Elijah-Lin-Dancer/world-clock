@@ -559,6 +559,57 @@ body::before {
 .globe-label:hover .box,
 .globe-label:focus-visible .box { opacity: 1; }
 
+/* ── 球上点 ↔ 悬浮时间卡的脉冲连线（仅主页标签注入 .beam）──────
+ * 球上城市点本来就在锚点中心（.globe-label 的 ::before 实心核），但悬浮的
+ * 时间卡 .box 被避让算法挪到四个角，转动时两者看起来会「脱节」。这条线从
+ * 球上点连向时间卡，一闪一熄灭，把「这张卡属于这座城」钉死。
+ *
+ * 线的方向跟随 data-place（0右上/1右下/2左上/3左下），标签跳到任意一角，
+ * 线自动转向。二级页的 .globe-label 没有 .beam 子元素 → 这些选择器零命中。
+ */
+.globe-label .beam {
+  position: absolute;
+  left: 9px;  /* 按钮 18×18，中心即锚点（= 球上城市投影点） */
+  top: 9px;
+  width: 8px;
+  height: 8px;
+  translate: -50% -50%;
+  border: 1px solid color-mix(in srgb, var(--color-mint) 72%, transparent);
+  border-radius: 50%;
+  background: rgb(46 230 197 / 0.10);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.globe-label .beam::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 21px;
+  height: 1.5px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-mint) 95%, transparent) 0%, color-mix(in srgb, var(--color-mint) 55%, transparent) 70%, transparent 100%);
+  filter: drop-shadow(0 0 2px rgb(46 230 197 / 0.5));
+  transform-origin: 0 50%;
+}
+.globe-anchor[data-place="0"] .beam::before,
+.globe-anchor:not([data-place]) .beam::before { transform: rotate(-45deg); }
+.globe-anchor[data-place="1"] .beam::before { transform: rotate(45deg); }
+.globe-anchor[data-place="2"] .beam::before { transform: rotate(-135deg); }
+.globe-anchor[data-place="3"] .beam::before { transform: rotate(135deg); }
+
+@keyframes beam-blink {
+  0%, 100% { opacity: 0.20; }
+  50% { opacity: 1; }
+}
+.globe-anchor[data-shown="1"] .beam,
+.globe-anchor[data-hover="1"] .beam,
+.globe-label:hover .beam,
+.globe-label:focus-visible .beam {
+  opacity: 1;
+  animation: beam-blink 1.5s ease-in-out infinite;
+}
+
 /* 看得见的标签必须点得到。隐藏时保持 none：否则 14 个透明的大盒子互相覆盖，
    会把下面真正显示的标签挡住 */
 .globe-anchor[data-shown="1"] .box,
@@ -844,6 +895,7 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 }
 @media (prefers-reduced-motion: reduce) {
   .globe-arcs .arc-flow { animation: none; }
+  .globe-label .beam { animation: none !important; opacity: 0.75; }
 }
 
 /* ── 时间漫游滑块（批次3）──────────────────────────────── */
