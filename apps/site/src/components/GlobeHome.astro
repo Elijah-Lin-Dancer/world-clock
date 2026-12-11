@@ -125,6 +125,38 @@ const starsB = starShadows(1337, 38);
       </p>
     </div>
 
+    <!-- 猎时钟挑战（批次4）：右上角入口，专注模式下保留（游戏性主打全屏） -->
+    <button type="button" class="hunt-enter" data-role="hunt-enter">
+      <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3.2 2" stroke-linecap="round" />
+      </svg>
+      <span>{t(lang, 'hunt.enter')}</span>
+    </button>
+
+    <!-- 挑战面板：题目 + 命/分 -->
+    <section class="hunt-panel" data-role="hunt-panel" hidden aria-live="polite">
+      <p class="hunt-question" data-role="hunt-question"></p>
+      <p class="hunt-hint">{t(lang, 'hunt.hint')}</p>
+      <p class="hunt-status">
+        <span data-role="hunt-lives"></span>
+        <span data-role="hunt-streak" class="hunt-streak"></span>
+        <span data-role="hunt-score"></span>
+      </p>
+      <button type="button" class="hunt-exit-btn" data-role="hunt-exit">{t(lang, 'hunt.exit')}</button>
+    </section>
+
+    <!-- 结算面板 -->
+    <div class="hunt-over" data-role="hunt-over" hidden>
+      <p class="hunt-over-title">{t(lang, 'hunt.over')}</p>
+      <p class="hunt-over-score" data-role="hunt-final"></p>
+      <p class="hunt-over-best" data-role="hunt-best"></p>
+      <div class="flex items-center justify-center gap-2">
+        <button type="button" class="btn-primary" data-role="hunt-again">{t(lang, 'hunt.again')}</button>
+        <button type="button" class="hunt-exit-btn" data-role="hunt-close">{t(lang, 'hunt.exit')}</button>
+      </div>
+    </div>
+
     <!-- 左缘城市抽屉：默认收成一条竖排把手，点开滑出 -->
     <aside class="hero-drawer" data-role="drawer" aria-label={t(lang, 'home.drawerTitle')}>
       <div class="drawer-body">
@@ -191,6 +223,14 @@ const starsB = starShadows(1337, 38);
     zonedAt,
     type CityMeta,
   } from '@world-clock/tz-core';
+  import {
+    HUNT_LIVES,
+    HUNT_ROUNDS,
+    judge,
+    makeQuestion,
+    scoreOf,
+    type HuntQuestion,
+  } from '../lib/hunt-game';
 
   type GlobeCity = import('../lib/globe').GlobeCity;
   type GlobeHandle = import('../lib/globe').GlobeHandle;
@@ -372,6 +412,19 @@ const starsB = starShadows(1337, 38);
     let timeEls: HTMLElement[] = [];
 
     function globeList(): GlobeCity[] {
+      /* 挑战模式：球上放题目候选（答案 + 干扰），标签只显名字不显时间 */
+      if (huntMode && question) {
+        return question.options.map((o, i) => ({
+          id: o.slug,
+          zone: o.zone,
+          city: o.city,
+          lat: o.lat,
+          lng: o.lng,
+          tier: 0 as const,
+          priority: 1000 - i,
+          mandatory: true,
+        }));
+      }
       const list: GlobeCity[] = [];
       const seen = new Set<string>();
       for (const slug of slugs) {
@@ -423,7 +476,12 @@ const starsB = starShadows(1337, 38);
       btn.dataset.selected = city.tier === 1 ? '1' : '0';
       btn.querySelector<HTMLElement>('.n')!.textContent = city.city;
       const time = btn.querySelector<HTMLElement>('[data-globe-time]')!;
-      time.dataset.globeZone = city.zone;
+      if (huntMode) {
+        // 时间就是答案：挑战模式的标签不显示当地时间
+        delete time.dataset.globeZone;
+      } else {
+        time.dataset.globeZone = city.zone;
+      }
     }
 
     /** 标签分批创建：单批 ≤4 个，避免 4× CPU 节流下的长任务（与 ClockApp 同因） */
@@ -734,6 +792,18 @@ const starsB = starShadows(1337, 38);
     root.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
 
+      /* 挑战模式：点球城市 = 作答，其余点击一律忽略（防误触 dock/抽屉） */
+      if (huntMode && !huntOver) {
+        const huntCity = target.closest<HTMLElement>('[data-globe-city]');
+        if (huntCity) {
+          const onBox = target.closest('.globe-label .box') !== null;
+          const fallback = huntCity.getAttribute('data-globe-city') ?? '';
+          const id = onBox ? fallback : (globe?.cityAt(event.clientX, event.clientY) ?? fallback);
+          if (id) huntPick(id);
+        }
+        return;
+      }
+
       const removeBtn = target.closest<HTMLElement>('[data-role="dock-remove"]');
       if (removeBtn) {
         const slug = removeBtn.closest<HTMLElement>('[data-slug]')?.getAttribute('data-slug');
@@ -762,6 +832,143 @@ const starsB = starShadows(1337, 38);
         else addCity(id);
       }
     });
+
+    /* ── 猎时钟挑战（批次4）─────────────────────────────────
+     * 状态机：idle → playing →（答对/答错推进）→ over。
+     * 挑战期间球上放的是题目候选（标签不显时间——时间就是答案），
+     * 点击委托走判定分支；dock/抽屉点击被忽略，防止误触。
+     */
+
+    let huntMode = false;
+    let question: HuntQuestion | null = null;
+    let huntLives = HUNT_LIVES;
+    let huntScore = 0;
+    let huntStreak = 0;
+    let huntRound = 1;
+    let huntOver = false;
+
+    const huntEnterBtn = root.querySelector<HTMLButtonElement>('[data-role="hunt-enter"]')!;
+    const huntPanel = root.querySelector<HTMLElement>('[data-role="hunt-panel"]')!;
+    const huntQuestionEl = root.querySelector<HTMLElement>('[data-role="hunt-question"]')!;
+    const huntLivesEl = root.querySelector<HTMLElement>('[data-role="hunt-lives"]')!;
+    const huntStreakEl = root.querySelector<HTMLElement>('[data-role="hunt-streak"]')!;
+    const huntScoreEl = root.querySelector<HTMLElement>('[data-role="hunt-score"]')!;
+    const huntOverEl = root.querySelector<HTMLElement>('[data-role="hunt-over"]')!;
+    const huntFinalEl = root.querySelector<HTMLElement>('[data-role="hunt-final"]')!;
+    const huntBestEl = root.querySelector<HTMLElement>('[data-role="hunt-best"]')!;
+
+    const HUNT_BEST_KEY = 'wc-hunt-best';
+
+    function huntBest(): number {
+      try {
+        return Number(localStorage.getItem(HUNT_BEST_KEY) ?? '0') || 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    function saveBest(score: number): void {
+      if (score <= huntBest()) return;
+      try {
+        localStorage.setItem(HUNT_BEST_KEY, String(score));
+      } catch {
+        /* 隐私模式拒绝写 localStorage：不存就不存，不影响游戏 */
+      }
+    }
+
+    function nextQuestion(): void {
+      question = makeQuestion(nowInstant(), listCities({ locale: lang }));
+      if (!question) {
+        // 理论到不了（featured ≥300 城），但绝不给玩家一个无解题
+        toast(tr('hunt.hint'));
+        exitHunt();
+        return;
+      }
+      syncGlobe();
+    }
+
+    function renderHuntPanel(): void {
+      huntQuestionEl.textContent = tr('hunt.question', { hour: question?.targetHour ?? 0 });
+      huntLivesEl.textContent = `♥ ${huntLives}/${HUNT_LIVES}`;
+      huntStreakEl.textContent = huntStreak > 1 ? tr('hunt.streak', { n: huntStreak }) : '';
+      huntScoreEl.textContent = `${tr('hunt.score')} ${huntScore}`;
+    }
+
+    function startHunt(): void {
+      huntMode = true;
+      huntOver = false;
+      huntLives = HUNT_LIVES;
+      huntScore = 0;
+      huntStreak = 0;
+      huntRound = 1;
+      huntEnterBtn.hidden = true;
+      huntOverEl.hidden = true;
+      huntPanel.hidden = false;
+      renderHuntPanel();
+      nextQuestion();
+    }
+
+    function endHuntRound(): void {
+      huntOver = true;
+      saveBest(huntScore);
+      huntPanel.hidden = true;
+      huntOverEl.hidden = false;
+      huntFinalEl.textContent = `${huntScore}`;
+      huntBestEl.textContent = tr('hunt.best', { n: huntBest() });
+      // 球面恢复成自由浏览的城市（结算面板浮在上面）
+      syncGlobe();
+    }
+
+    function exitHunt(): void {
+      huntMode = false;
+      huntOver = false;
+      question = null;
+      huntEnterBtn.hidden = false;
+      huntPanel.hidden = true;
+      huntOverEl.hidden = true;
+      syncGlobe();
+    }
+
+    function burstAt(slug: string): void {
+      const btn = globe?.anchor(slug)?.querySelector<HTMLElement>('.globe-label');
+      if (!btn) return;
+      btn.dataset.burst = '1';
+      window.setTimeout(() => delete btn.dataset.burst, 1000);
+    }
+
+    function huntPick(slug: string): void {
+      if (!question || huntOver) return;
+      const at = nowInstant();
+      const result = judge(question, slug, at);
+      const picked = question.options.find((o) => o.slug === slug);
+      if (result.correct) {
+        const gained = scoreOf(huntStreak);
+        huntScore += gained;
+        huntStreak += 1;
+        if (picked) burstAt(picked.slug);
+        toast(tr('hunt.correct', { city: picked?.city ?? '', hour: question.targetHour, score: gained }));
+      } else {
+        huntLives -= 1;
+        huntStreak = 0;
+        toast(tr('hunt.wrong', { city: picked?.city ?? '', hour: result.pickedHour ?? 0 }));
+      }
+      renderHuntPanel();
+      window.setTimeout(() => {
+        if (!huntMode || huntOver) return;
+        if (huntLives <= 0 || huntRound >= HUNT_ROUNDS) {
+          endHuntRound();
+          return;
+        }
+        huntRound += 1;
+        nextQuestion();
+        renderHuntPanel();
+      }, 1400);
+    }
+
+    huntEnterBtn.addEventListener('click', startHunt);
+    root.querySelector('[data-role="hunt-exit"]')?.addEventListener('click', exitHunt);
+    root.querySelector('[data-role="hunt-close"]')?.addEventListener('click', exitHunt);
+    root.querySelector('[data-role="hunt-again"]')?.addEventListener('click', startHunt);
 
     /* ── 启动 ───────────────────────────────────────────── */
 
