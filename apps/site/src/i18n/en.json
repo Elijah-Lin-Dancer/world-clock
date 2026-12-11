@@ -322,5 +322,18 @@
   "facts.c11b": "In 2007 Venezuela moved from UTC−4 to UTC−4:30 — a rare half-hour shift backwards — then reverted to UTC−4 in 2016. For ten years every calendar meeting with Caracas showed an odd 30-minute offset. A reminder that offsets are set by political and economic decisions, not just geography.",
   "facts.c12t": "The day Samoa skipped",
   "facts.c12b": "When 29 December 2011 ended in Samoa, 30 December never arrived. To align with its main trading partners, Samoa jumped from UTC−11 to UTC+13, crossing the International Date Line in the process. Samoans went to sleep on Thursday and woke up on Saturday — no Friday that week. Our converter labels \"next day\" shifts explicitly; losing an entire day happened exactly once in history.",
+  "info.open": "City details",
+  "info.close": "Close details",
+  "info.timezone": "Time zone",
+  "info.offset": "Current offset",
+  "info.dstOn": "Daylight saving",
+  "info.dstOff": "Standard time",
+  "info.sun": "Sunrise / sunset",
+  "info.vs": "vs {city}",
+  "info.vsTitle": "Offset vs selected cities",
+  "info.sameTime": "Same time now",
+  "info.viewCity": "See more about {city} →",
+  "info.vsNone": "Add another city to compare offsets",
+  "info.popLabel": "Population",
   "zonepage.sunLabel": "Today in {city} (rep. city)"
 }

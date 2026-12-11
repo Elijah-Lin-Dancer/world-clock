@@ -960,6 +960,124 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   .globe-label:focus-visible .beam::before { opacity: 0.92; }
 }
 
+/* ── 城市信息卡（批次2）──────────────────────────────────
+ * 点球上时间卡或 dock 卡上的 ⓘ 弹出。浮在右侧中部，避开球心；
+ * 窄屏落到底部居中。纯 HTML/CSS + 现成数据，二级页无此元素 → 零命中。
+ */
+.box-info,
+.dock-info {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-mint);
+  font-size: 0.75rem;
+  line-height: 1;
+  flex: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+/* 球上标签里的 ⓘ：不抢时间卡视线，hover 时才明显 */
+.box-info {
+  width: 15px;
+  height: 15px;
+  margin-left: 0.125rem;
+  opacity: 0.45;
+  cursor: pointer;
+}
+.globe-label:hover .box-info { opacity: 1; }
+.box-info:hover { background: color-mix(in srgb, var(--color-mint) 22%, transparent); }
+/* dock 里的 ⓘ：绝对定位在左上角（与右上角的 × 对称），不占 grid 列 */
+.dock-info {
+  position: absolute;
+  top: -0.4rem;
+  left: -0.4rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  background: var(--color-panel);
+  border: 1px solid color-mix(in srgb, var(--color-mint) 34%, transparent);
+  cursor: pointer;
+}
+.dock-info:hover,
+.dock-info:focus-visible {
+  background: color-mix(in srgb, var(--color-mint) 26%, transparent);
+  color: #fff;
+}
+
+.city-info {
+  position: absolute;
+  z-index: 30;
+  top: 50%;
+  right: 2.4rem;
+  transform: translateY(-50%);
+  width: 20rem;
+  max-width: calc(100vw - 3rem);
+  padding: 1.1rem 1.15rem 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--color-mint) 42%, var(--color-line));
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--color-panel) 96%, transparent);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.25);
+  color: var(--color-ink);
+  animation: info-in 180ms ease-out;
+}
+.city-info[hidden] { display: none; }
+@keyframes info-in {
+  from { opacity: 0; transform: translateY(-50%) translateX(12px); }
+  to   { opacity: 1; transform: translateY(-50%) translateX(0); }
+}
+.info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.info-city { margin: 0; font-size: 1.35rem; font-weight: 650; line-height: 1.15; }
+.info-country { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--color-ink-faint); }
+.info-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--color-ink-faint);
+  background: color-mix(in srgb, var(--color-mint) 8%, transparent);
+}
+.info-close:hover,
+.info-close:focus-visible { color: #fff; background: color-mix(in srgb, var(--color-mint) 30%, transparent); }
+.info-clock { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.9rem 0; }
+.info-time { font-size: 2.6rem; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-mint); }
+.info-date { font-size: 0.82rem; color: var(--color-ink-faint); }
+.info-grid { display: grid; gap: 0.55rem; margin: 0 0 0.9rem; }
+.info-grid > div { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; }
+.info-grid dt { color: var(--color-ink-faint); }
+.info-grid dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.info-vs { border-top: 1px solid var(--color-line); padding-top: 0.7rem; }
+.info-sub { margin: 0 0 0.4rem; font-size: 0.72rem; color: var(--color-ink-faint); }
+.info-vs-row { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.82rem; padding: 0.12rem 0; }
+.info-vs-row strong { color: var(--color-mint); font-variant-numeric: tabular-nums; }
+.info-vs-none { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--color-ink-faint); }
+.info-link {
+  display: block;
+  margin-top: 0.9rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  text-align: center;
+  font-size: 0.82rem;
+  background: color-mix(in srgb, var(--color-mint) 16%, transparent);
+  color: var(--color-mint);
+}
+.info-link:hover { background: color-mix(in srgb, var(--color-mint) 28%, transparent); }
+@media (max-width: 760px) {
+  .city-info {
+    top: auto;
+    bottom: 1rem;
+    right: 50%;
+    transform: translateX(50%);
+    width: calc(100vw - 2rem);
+    max-height: 62vh;
+    overflow-y: auto;
+    animation: info-in-m 180ms ease-out;
+  }
+  @keyframes info-in-m {
+    from { opacity: 0; transform: translateX(50%) translateY(12px); }
+    to   { opacity: 1; transform: translateX(50%) translateY(0); }
+  }
+}
+
 /* ── 时间漫游控制条（批次4 并入 dock）─────────────────────
  * 原先是绝对定位在 hero 文案下方，长文案 + 动态数值挤在 19rem 宽里折行重叠
  * （截图里的 bug）。现在作为 dock 顶部的一张紧凑卡片：标题/数值/复位一行，

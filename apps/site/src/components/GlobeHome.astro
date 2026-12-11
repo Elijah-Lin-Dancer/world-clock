@@ -196,6 +196,17 @@ const starsB = starShadows(1337, 38);
       <p class="dock-empty" data-role="dock-empty">{t(lang, 'home.dockEmpty')}</p>
     </section>
 
+    <!-- 城市信息卡（批次2）：点时间卡/dock 上的 ⓘ 弹出，自包含浮层。
+         SSR 里存在但 hidden；客户端按 slug 填内容，每秒随当地时间刷新。 -->
+    <section
+      class="city-info"
+      data-role="city-info"
+      role="dialog"
+      aria-modal="false"
+      aria-label={t(lang, 'info.open')}
+      hidden
+    ></section>
+
     <!-- 底部只留「内容索引」：工具页（时钟/换算/会议/挑战/冷知识）已在顶部导航，
          这里不再重复，避免同一屏出现两组相同入口。 -->
     <footer class="hero-foot">
@@ -221,9 +232,11 @@ const starsB = starShadows(1337, 38);
     listCities,
     nowInstant,
     searchCities,
+    sunTimes,
     zonedAt,
     type CityMeta,
   } from '@world-clock/tz-core';
+  import { deltaLabel } from '../lib/time-format';
   import {
     HUNT_LIVES,
     HUNT_ROUNDS,
@@ -241,6 +254,7 @@ const starsB = starShadows(1337, 38);
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang ?? 'zh') as 'zh' | 'en';
+    const base = lang === 'zh' ? '' : '/en';
     const messages: Record<string, string> = JSON.parse(
       document.getElementById('home-messages')?.textContent ?? '{}',
     );
@@ -354,6 +368,7 @@ const starsB = starShadows(1337, 38);
                 <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
               </svg>
             </button>
+            <button type="button" class="dock-info" data-info-slug="${escapeHtml(slug)}" aria-label="${escapeHtml(tr('info.open'))} ${escapeHtml(meta.city)}" title="${escapeHtml(tr('info.open'))}">ⓘ</button>
             <span class="dock-city">${escapeHtml(meta.city)}</span>
             <span class="dock-time" data-dock-time data-zone="${escapeHtml(meta.zone)}">--:--</span>
             <span class="dock-meta" data-dock-meta data-zone="${escapeHtml(meta.zone)}"></span>
@@ -392,6 +407,8 @@ const starsB = starShadows(1337, 38);
       syncUrl();
       renderDock();
       syncGlobe();
+      // 对比槽变了：信息卡若开着，重画一次让时差行跟上（openInfo 后 infoSlug 才有值）
+      if (infoSlug) renderInfo(infoSlug);
     }
 
     /* ── URL（?c=slug1,slug2） ──────────────────────────── */
@@ -471,7 +488,11 @@ const starsB = starShadows(1337, 38);
         btn.dataset.globeCity = city.id;
         btn.innerHTML =
           '<i class="beam" aria-hidden="true"><i class="beam-dot"></i></i>' +
-          '<span class="box" data-globe-box aria-hidden="true"><span class="t" data-globe-time data-globe-zone></span><span class="n"></span></span>';
+          '<span class="box" data-globe-box>' +
+            '<span class="t" data-globe-time data-globe-zone></span>' +
+            '<span class="n"></span>' +
+            `<span class="box-info" data-info-slug="${city.id}" title="${tr('info.open')}" aria-hidden="true">ⓘ</span>` +
+          '</span>';
         holder.replaceChildren(btn);
       }
       btn.dataset.tier = String(city.tier);
@@ -762,7 +783,128 @@ const starsB = starShadows(1337, 38);
         const at = zonedAt(zone, now);
         el.textContent = `${dateLine(at.local)} · ${offsetLabel(at.utcOffsetMinutes)}`;
       }
+      refreshInfoClock(now);
     }
+
+    /* ── 城市信息卡（批次2）───────────────────────────────
+     * 与「点城市=加/减槽」完全解耦：只有点 ⓘ 才弹卡。卡片自包含，
+     * 每秒随当地时间刷新（含跨日后的日出日落），Esc 或点关闭收起。
+     * 对比时差取 dock 里其余城市，随对比槽变化而更新（open 时重算）。
+     */
+    const infoPanel = root.querySelector<HTMLElement>('[data-role="city-info"]')!;
+    let infoSlug: string | null = null;
+
+    const popLabel = (n: number): string => {
+      if (lang === 'zh') {
+        if (n >= 10000) return `${Math.round(n / 10000)} 万`;
+        return String(n);
+      }
+      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+      if (n >= 1000) return `${Math.round(n / 1000)}k`;
+      return String(n);
+    };
+
+    /** 日出日落行（复用 ClockApp 同款逻辑：sun.ts 真算，极地显式标注） */
+    const sunLineFor = (meta: CityMeta, now: ReturnType<typeof nowInstant>): string => {
+      const s = sunTimes(meta.lat, meta.lng, now);
+      if (s.kind === 'polar-day') return tr('clock.polarDay');
+      if (s.kind === 'polar-night') return tr('clock.polarNight');
+      const rise = s.sunrise ? hhmm(zonedAt(meta.zone, s.sunrise).local) : '—';
+      const set = s.sunset ? hhmm(zonedAt(meta.zone, s.sunset).local) : '—';
+      const dm = s.dayLengthMinutes;
+      const len = lang === 'zh' ? `${Math.floor(dm / 60)}时${dm % 60}分` : `${Math.floor(dm / 60)}h${dm % 60}m`;
+      return tr('clock.sunLine', { sunrise: rise, sunset: set, dayLength: len });
+    };
+
+    /** 与 dock 其余城市的时差（同一绝对时刻的偏移差） */
+    const vsLines = (meta: CityMeta, now: ReturnType<typeof nowInstant>): string => {
+      const mine = zonedAt(meta.zone, now).utcOffsetMinutes;
+      const others = slugs
+        .filter((s) => s !== meta.slug)
+        .map((s) => metaBySlug(s))
+        .filter((m): m is CityMeta => m !== null);
+      if (others.length === 0) return `<p class="info-vs-none">${escapeHtml(tr('info.vsNone'))}</p>`;
+      return others
+        .map((m) => {
+          const diff = mine - zonedAt(m.zone, now).utcOffsetMinutes;
+          const label = diff === 0 ? tr('info.sameTime') : deltaLabel(diff);
+          return `<div class="info-vs-row"><span>${escapeHtml(tr('info.vs', { city: m.city }))}</span><strong>${escapeHtml(label)}</strong></div>`;
+        })
+        .join('');
+    };
+
+    function renderInfo(slug: string): void {
+      const meta = metaBySlug(slug);
+      if (!meta) {
+        closeInfo();
+        return;
+      }
+      const now = nowInstant();
+      const at = zonedAt(meta.zone, now);
+      const dst = at.isDST ? tr('info.dstOn') : tr('info.dstOff');
+      const cityHref = `${base}/city/${encodeURIComponent(meta.slug)}/`;
+      infoPanel.innerHTML = `
+        <div class="info-head">
+          <div>
+            <p class="info-city">${escapeHtml(meta.city)}</p>
+            <p class="info-country">${escapeHtml(meta.country)}</p>
+          </div>
+          <button type="button" class="info-close" data-role="info-close" aria-label="${escapeHtml(tr('info.close'))}" title="${escapeHtml(tr('info.close'))}">×</button>
+        </div>
+        <div class="info-clock">
+          <span class="info-time" data-info-time data-zone="${escapeHtml(meta.zone)}">${hhmm(at.local)}</span>
+          <span class="info-date" data-info-date>${escapeHtml(dateLine(at.local))}</span>
+        </div>
+        <dl class="info-grid">
+          <div><dt>${escapeHtml(tr('info.timezone'))}</dt><dd>${escapeHtml(meta.zone)}</dd></div>
+          <div><dt>${escapeHtml(tr('info.offset'))}</dt><dd>${escapeHtml(offsetLabel(at.utcOffsetMinutes))} · ${escapeHtml(dst)}</dd></div>
+          <div><dt>${escapeHtml(tr('info.sun'))}</dt><dd data-info-sun>${escapeHtml(sunLineFor(meta, now))}</dd></div>
+          <div><dt>${escapeHtml(tr('info.popLabel'))}</dt><dd>${escapeHtml(popLabel(meta.population))}</dd></div>
+        </dl>
+        <div class="info-vs"><p class="info-sub">${escapeHtml(tr('info.vsTitle'))}</p>${vsLines(meta, now)}</div>
+        <a class="info-link" href="${cityHref}">${escapeHtml(tr('info.viewCity', { city: meta.city }))}</a>`;
+    }
+
+    /** 每秒只刷当地时间与日出日落（跨日会翻），其余静态字段不动 */
+    function refreshInfoClock(now: ReturnType<typeof nowInstant>): void {
+      if (!infoSlug) return;
+      const meta = metaBySlug(infoSlug);
+      if (!meta) return;
+      const tEl = infoPanel.querySelector<HTMLElement>('[data-info-time]');
+      if (tEl) tEl.textContent = hhmm(zonedAt(meta.zone, now).local);
+      const dEl = infoPanel.querySelector<HTMLElement>('[data-info-date]');
+      if (dEl) dEl.textContent = dateLine(zonedAt(meta.zone, now).local);
+      const sunEl = infoPanel.querySelector<HTMLElement>('[data-info-sun]');
+      if (sunEl) sunEl.textContent = sunLineFor(meta, now);
+    }
+
+    function openInfo(slug: string): void {
+      if (huntMode && !huntOver) return; // 挑战模式不开卡（防泄题/误触）
+      infoSlug = slug;
+      renderInfo(slug);
+      infoPanel.hidden = false;
+      infoPanel.dataset.open = '1';
+      // 焦点移到关闭按钮，键盘用户可 Esc 退出
+      infoPanel.querySelector<HTMLButtonElement>('[data-role="info-close"]')?.focus();
+    }
+
+    function closeInfo(): void {
+      infoSlug = null;
+      infoPanel.hidden = true;
+      delete infoPanel.dataset.open;
+    }
+
+    infoPanel.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      if (target.closest('[data-role="info-close"]')) closeInfo();
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && infoSlug) {
+        closeInfo();
+        event.stopPropagation();
+      }
+    });
 
     /* ── 抽屉 ───────────────────────────────────────────── */
 
@@ -824,6 +966,15 @@ const starsB = starShadows(1337, 38);
       if (removeBtn) {
         const slug = removeBtn.closest<HTMLElement>('[data-slug]')?.getAttribute('data-slug');
         if (slug) removeCity(slug);
+        return;
+      }
+
+      /* ⓘ 详情按钮：拦在加槽/移除之前，点它只弹信息卡，不改对比槽。
+         球上标签里的 ⓘ 是 span（鼠标），dock 里的是 button（键盘可达）。 */
+      const infoBtn = target.closest<HTMLElement>('[data-info-slug]');
+      if (infoBtn) {
+        const slug = infoBtn.getAttribute('data-info-slug');
+        if (slug) openInfo(slug);
         return;
       }
 
