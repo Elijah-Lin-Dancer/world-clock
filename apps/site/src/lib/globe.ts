@@ -169,7 +169,11 @@ void main() {
  * 全屏一个三角形（-1,-1 / 3,-1 / -1,3），比两个三角形少一次顶点着色。
  * 片元里做的事：屏幕坐标 → 视线 → 转回地理空间 → 与单位球求交 → 光照。
  */
-const FRAG = `
+/**
+ * 片元着色器。导出仅为测试（GLSL 语法防回归：尾逗号等 TS 合法但 GLSL 非法的写法），
+ * 运行时无额外成本——懒加载模块内不构建 WebGL 上下文。
+ */
+export const FRAG = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -229,12 +233,17 @@ void main() {
      * 球外：一圈大气辉光。
      * 峰值不在球缘（d=1）而在 1.06 处：辉光贴着轮廓线时会被读成「描边」，
      * 稍微推出去一点才像是在大气里散射。强度也压得很低——一强就成发光气泡。
+     *
+     * 华丽化（批次2）：辉光双色——向阳侧青蓝（大气散射的主色），
+     * 背阳侧偏深蓝紫（地球阴影投在大气上的那圈）。still 保持代数连续：
+     * 颜色只依赖 side，球缘内侧的 haloEdge 分支用同一个表达式。
      */
     float d = length(p) / Rs;
     // 0.18 的基底：向阳侧才该亮，但完全不留给夜面的话球会直接融进背景，
     // 用户看不出这是一颗球。这个值练过：0 太隐形，0.3 又变成发光气泡。
     float halo = exp(-pow((d - 1.06) / 0.105, 2.0)) * (0.18 + 0.82 * side);
-    gl_FragColor = vec4(vec3(0.12, 0.40, 0.50) * halo, halo * 0.30);
+    vec3 haloCol = mix(vec3(0.10, 0.14, 0.36), vec3(0.16, 0.55, 0.62), side);
+    gl_FragColor = vec4(haloCol * halo, halo * 0.38);
     return;
   }
 
@@ -251,12 +260,13 @@ void main() {
   float lam = dot(N, sun);
   float day = smoothstep(-0.09, 0.09, lam);
 
-  // 四象限底色。夜面不能压到纯黑：页面背景 #0d131f 本身就很深，
-  // 球比背景还暗就会「凹」下去，看起来像一块洞而不是一颗行星
-  vec3 daySea    = vec3(0.034, 0.102, 0.152);
-  vec3 dayLand   = vec3(0.230, 0.560, 0.505);
-  vec3 nightSea  = vec3(0.026, 0.046, 0.070);
-  vec3 nightLand = vec3(0.074, 0.100, 0.122);
+  // 四象限底色（批次2调饱和）：昼海更蓝、昼陆更鲜；夜海带蓝紫、夜陆微暖，
+  // 让夜面的灯光有「有人居住」的底子。夜面不能压到纯黑：页面背景 #0d131f
+  // 本身就很深，球比背景还暗就会「凹」下去，看起来像一块洞而不是一颗行星
+  vec3 daySea    = vec3(0.038, 0.128, 0.196);
+  vec3 dayLand   = vec3(0.205, 0.615, 0.520);
+  vec3 nightSea  = vec3(0.030, 0.052, 0.096);
+  vec3 nightLand = vec3(0.093, 0.109, 0.132);
 
   vec3 col = mix(mix(nightSea, daySea, day), mix(nightLand, dayLand, day), land);
 
@@ -294,13 +304,37 @@ void main() {
   float spec = pow(max(dot(N, Hv), 0.0), 120.0) * (1.0 - land) * 0.75;
   col += vec3(0.42, 0.78, 0.86) * spec;
 
-  // 晨昏线：一条沿大圆的发光带，宽度约 ±2.4°。这是 M5-3 的可视化本体
+  /*
+   * 晨昏带（批次2华丽化）：日落色序的双层渐变——贴着晨昏线的是橙色
+   * （低角度阳光穿透大气的散射色），往外过渡到紫罗兰（平流层散射）。
+   * 混合比例按 |lam|：离晨昏线越远越紫。旧版是一条青色发光带，
+   * 视觉上像「描了条边」；现在它读起来是「太阳正在那里落下」。
+   */
   float term = exp(-pow(lam / 0.042, 2.0));
-  col += vec3(0.16, 0.47, 0.60) * term * 0.20;
-
-  // 宽而弱的暮光：只加一点点，让明暗交界不是一刀切
   float dusk = exp(-pow(lam / 0.19, 2.0));
-  col += vec3(0.055, 0.105, 0.135) * dusk;
+  vec3 twilight = mix(
+    vec3(0.98, 0.42, 0.14),
+    vec3(0.45, 0.22, 0.58),
+    clamp(abs(lam) * 7.0, 0.0, 1.0)
+  );
+  col += twilight * term * 0.40;
+  col += twilight * dusk * 0.10;
+
+  /*
+   * 夜半球城市灯光（批次2）：~0.65° 网格的哈希在陆地上撒灯，
+   * 只在夜面且 lam < 0（完全入夜）后亮起——刚过晨昏线灯光渐次点亮，
+   * 和真实卫星夜景照片的观感一致。灯是「点」不是「格」：
+   * 格内再算一次到格中心的距离，避免出现一格格的方块灯。
+   */
+  float night = 1.0 - day;
+  vec2 lampGrid = vec2(lng, lat) * 90.0;
+  vec2 gp = floor(lampGrid);
+  float h2 = fract(sin(dot(gp, vec2(127.1, 311.7))) * 43758.5453);
+  float lamp = step(0.84, h2) * land;
+  vec2 lampF = fract(lampGrid) - 0.5;
+  float lampDot = smoothstep(0.30, 0.06, length(lampF));
+  float lampGlow = lamp * lampDot * night * smoothstep(0.12, -0.04, lam);
+  col += vec3(1.0, 0.72, 0.34) * lampGlow * 0.9;
 
   // 球缘大气：法线越背离视线越亮。指数 6 让亮圈收得很紧，只在最外 ~1.5% 可见。
   // 夜面几乎不给（0.04）：否则整颗球会被一圈青光描边，比背景还亮，很假
@@ -323,8 +357,10 @@ void main() {
   float rr = length(p) / Rs;
   float cover = 1.0 - smoothstep(1.0 - aa / Rs, 1.0, rr);
   float haloEdge = exp(-pow((rr - 1.06) / 0.105, 2.0)) * (0.18 + 0.82 * side);
-  vec3 outCol = mix(vec3(0.12, 0.40, 0.50) * haloEdge, col, cover);
-  float outAlpha = mix(haloEdge * 0.30, 1.0, cover);
+  // 与球外分支共用同一 haloCol 表达式：rr→1 时两侧输出必须连续（踩过夜面描边的坑）
+  vec3 haloCol = mix(vec3(0.10, 0.14, 0.36), vec3(0.16, 0.55, 0.62), side);
+  vec3 outCol = mix(haloCol * haloEdge, col, cover);
+  float outAlpha = mix(haloEdge * 0.38, 1.0, cover);
   gl_FragColor = vec4(outCol, outAlpha);
 }`;
 

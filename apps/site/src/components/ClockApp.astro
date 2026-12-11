@@ -1279,6 +1279,10 @@ const workEnd = 18;
         markUnsupported();
         return;
       }
+      // 首屏 head 探测可能跑在 GPU 进程就绪之前（慢机器实测：head 里 getContext
+      // 返回 null，idle 时同一探测成功）。以这里（空闲时机）的结果为准修正全局状态，
+      // CSS 的降级样式随 data-webgl="1" 自动撤销。
+      document.documentElement.dataset.webgl = '1';
 
       // `?sunLat=&sunLng=` 覆盖太阳直射点。只服务两件事：M5-3 的三时刻取证，
       // 以及以后「看看冬至那天太阳在哪」的演示。缺参时按真实时钟走。

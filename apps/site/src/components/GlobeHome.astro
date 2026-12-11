@@ -41,6 +41,31 @@ const initialSlugs = ['Asia/Shanghai', 'Europe/London']
 
 /** 抽屉默认展示的推荐城市数量（无搜索词时） */
 const DRAWER_DEFAULTS = 14;
+
+/**
+ * 星空（批次2）：构建期伪随机撒两批星点，内联进 box-shadow。
+ * 两层以 3.5s 相位差交替闪烁（CSS 动画在 global.css）。
+ * 服务端生成 —— 不给客户端脚本加一行工作。
+ */
+function seededRandom(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+}
+function starShadows(seed: number, count: number): string {
+  const rnd = seededRandom(seed);
+  return Array.from({ length: count }, () => {
+    const x = (rnd() * 100).toFixed(1);
+    const y = (rnd() * 100).toFixed(1);
+    const blur = rnd() < 0.18 ? '0.5px' : '0';
+    const alpha = (0.2 + rnd() * 0.6).toFixed(2);
+    return `${x}vw ${y}vh ${blur} 0 rgba(255,255,255,${alpha})`;
+  }).join(',');
+}
+const starsA = starShadows(42, 52);
+const starsB = starShadows(1337, 38);
 ---
 
 <div
@@ -51,6 +76,9 @@ const DRAWER_DEFAULTS = 14;
   data-max={6}
 >
   <SiteNav lang={lang} altHref={altHref} />
+
+  <!-- 星空：球外片元是半透明大气，星星透出来；球体渲染后遮住它 -->
+  <div class="starfield" aria-hidden="true" style={`--stars-a:${starsA};--stars-b:${starsB}`}></div>
 
   <main class="hero-main">
     <section class="hero-copy">
@@ -447,6 +475,12 @@ const DRAWER_DEFAULTS = 14;
         markUnsupported();
         return;
       }
+      /*
+       * 首屏 head 探测可能跑在 GPU 进程就绪之前（慢机器实测：head 里 getContext
+       * 返回 null，idle 时同一探测成功）。以这里（空闲时机）的结果为准，
+       * 把全局状态修正过来——CSS 的降级样式随 data-webgl="1" 自动撤销。
+       */
+      document.documentElement.dataset.webgl = '1';
 
       // 取证参数与 ClockApp 共享约定：?sunLat=&sunLng= 覆盖直射点，?spin=1 真实自转
       const query = new URLSearchParams(window.location.search);

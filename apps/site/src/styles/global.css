@@ -797,6 +797,8 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   display: flex;
   flex-direction: column;
   position: relative;
+  /* 压在星空层（z-index:0）之上 */
+  z-index: 1;
 }
 
 /* 球体舞台：覆盖 .globe-stage 的 1:1 比例与宽度限制，撑满剩余视口 */
@@ -1190,5 +1192,46 @@ html[data-focus="1"] .focus-exit:hover {
   }
   .dock-card {
     animation-duration: 0.01s;
+  }
+}
+
+/* ── 星空背景（批次2） ───────────────────────────────────
+ * 两个交替闪烁的星层，星星坐标在构建期伪随机生成（内联 box-shadow）。
+ * 放在 stage 之下：球外片元是半透明大气，星星透出来；
+ * 球体渲染后星空会被球遮住——「地球在星空前」的空间关系由 alpha 合成天然保证。
+ */
+.starfield {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.starfield::before,
+.starfield::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  border-radius: 50%;
+  background: transparent;
+}
+.starfield::before {
+  box-shadow: var(--stars-a);
+  animation: twinkle 7s ease-in-out infinite;
+}
+.starfield::after {
+  box-shadow: var(--stars-b);
+  animation: twinkle 7s ease-in-out 3.5s infinite;
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .starfield::before,
+  .starfield::after {
+    animation: none;
   }
 }
