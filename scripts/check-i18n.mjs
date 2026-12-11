@@ -52,10 +52,16 @@ async function walkHtml(dir) {
  * 人的姓名是**专有名词**，不翻译：Wikimedia Commons 的作者名有中文、日文、西里尔文，
  * 英文页上照写原名才是正确的署名（CC BY 要求署真名，不是给它编个英文）。
  * 这类内容在 HTML 里用 `<span data-foreign-name lang="zh-Hans">` 标出来，
- * 扫描时跳过——但**只跳过短片段**（≤ 16 字），防止有人拿这个口子塞整段中文。
+ * 扫描时跳过——但**只跳过短片段**，防止有人拿这个口子塞整段中文。
+ *
+ * 上限从 16 提到 40、再加一条「不含句读标点」：Wikimedia 的作者字段常是
+ * 「機構名（17 字）」或「毛貓大少爺 from Taipei, Taiwan」，16 字装不下，
+ * 于是两页高雄/台中的署名被误报成 CJK 残留。人名/机构名里不会出现
+ * 「。，；：！？」这类标点，用这条判据比单纯数长度更准。
  */
 const FOREIGN_NAME = /<([a-z][a-z0-9]*)\b[^>]*\bdata-foreign-name\b[^>]*>([\s\S]*?)<\/\1>/gi;
-const FOREIGN_NAME_MAX = 16;
+const FOREIGN_NAME_MAX = 40;
+const SENTENCE_PUNCT = /[。，；：！？、]/;
 
 /** 页面 URL 路径：`en/city/tokyo/index.html` → `/en/city/tokyo/`。 */
 const urlOf = (file) => '/' + file.replace(/index\.html$/, '');
@@ -68,7 +74,8 @@ function visibleText(html) {
       const plain = inner.replace(/<[^>]+>/g, '').trim();
       // 短 → 当作人名，**整段丢掉**（不参与 CJK 统计）；
       // 超过上限就不是「一个名字」了，原样留着，让 CJK 检查照常报出来
-      return plain.length <= FOREIGN_NAME_MAX ? ' ' : m;
+      const looksLikeName = plain.length <= FOREIGN_NAME_MAX && !SENTENCE_PUNCT.test(plain);
+      return looksLikeName ? ' ' : m;
     })
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')

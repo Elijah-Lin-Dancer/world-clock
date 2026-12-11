@@ -201,6 +201,30 @@ def main() -> int:
         )
     lines.append("};")
     lines.append("")
+
+    # 国家封面：该国「有照片的城市」里人口最大的那座。
+    # 用途是城市页的兜底图（第 3 条反馈：不是每座城都有维基主图），
+    # 页面上必须标「示意图」，不能拿别的城市的照片冒充这个城市。
+    covers: dict[str, tuple[int, str]] = {}
+    for slug, meta in manifest.items():
+        if slug not in entries:
+            continue
+        cc = (meta.get("cc") or "").upper()
+        pop = int(meta.get("pop") or 0)
+        if not cc:
+            continue
+        best = covers.get(cc)
+        if best is None or pop > best[0]:
+            covers[cc] = (pop, slug)
+    lines.append("/**")
+    lines.append(" * 国家封面（cc → slug）：城市页在没有本城照片时用它兜底，图上标「示意图」。")
+    lines.append(" * 生成规则：该国已有照片的城市里人口最大的一座。")
+    lines.append(" */")
+    lines.append("export const COUNTRY_COVERS: Readonly<Record<string, string>> = {")
+    for cc, (_pop, slug) in sorted(covers.items()):
+        lines.append(f"  '{cc}': '{slug}',")
+    lines.append("};")
+    lines.append("")
     lines.append("/** 该城市是否有可用横幅图 */")
     lines.append("export function hasCityPhoto(slug: string): boolean {")
     lines.append("  return Object.prototype.hasOwnProperty.call(CITY_PHOTOS, slug);")

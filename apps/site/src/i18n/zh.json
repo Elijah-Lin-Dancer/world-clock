@@ -53,6 +53,7 @@
   "citypage.neighboursHint": "与{city}时差在 3 小时以内",
   "citypage.noon": "正午太阳高度",
   "citypage.noscript": "未启用 JavaScript 时，页面上是页面生成时刻的时间。",
+  "citypage.photoFallback": "示意图 · {country}",
   "citypage.now": "当地时间",
   "citypage.open": "查看{city}",
   "citypage.phaseDay": "现在是白天",

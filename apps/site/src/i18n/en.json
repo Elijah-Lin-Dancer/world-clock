@@ -53,6 +53,7 @@
   "citypage.neighboursHint": "Within three hours of {city}",
   "citypage.noon": "Noon sun altitude",
   "citypage.noscript": "Without JavaScript the times shown are those of the build.",
+  "citypage.photoFallback": "Illustrative image · {country}",
   "citypage.now": "Local time",
   "citypage.open": "View {city}",
   "citypage.phaseDay": "It is daytime",

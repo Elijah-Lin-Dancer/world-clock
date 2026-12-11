@@ -33,6 +33,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -42,6 +43,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "city-photos")
 MANIFEST = os.path.join(CACHE, "manifest.json")
 SLUGS = "/tmp/city-slugs.json"
+# 查询结果缓存：查询（几十秒）与下载（几分钟）分开，中断重跑不重复查
+IMAGE_CACHE = "/tmp/wiki-images.json"
 
 SEARCH_API = "https://api.wikimedia.org/core/v1/wikipedia/en/search/page"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
@@ -138,18 +141,35 @@ def wiki_main_image(title: str) -> dict | None:
 
 
 def collect(todos: list[dict]) -> dict[str, dict]:
-    out: dict[str, dict] = {}
+    """逐城查条目主图，结果增量落盘（中断重跑不重复查）"""
+    cache: dict[str, dict] = {}
+    if os.path.exists(IMAGE_CACHE):
+        try:
+            cache = json.load(open(IMAGE_CACHE, encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            cache = {}
 
-    def job(city: dict) -> tuple[str, dict | None]:
-        return city["cityEn"], wiki_main_image(city["cityEn"])
+    pending = [c for c in todos if c["cityEn"] not in cache]
+    print(f"  查询 {len(pending)} 个（缓存命中 {len(todos) - len(pending)}）", flush=True)
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        for i, (key, hit) in enumerate(pool.map(job, todos), 1):
-            if hit:
-                out[key] = hit
-            if i % 100 == 0:
-                print(f"  … 查询 {i}/{len(todos)}")
-    return out
+    done = 0
+    lock = threading.Lock()
+
+    def job(city: dict) -> None:
+        nonlocal done
+        hit = wiki_main_image(city["cityEn"])
+        with lock:
+            cache[city["cityEn"]] = hit or {}
+            done += 1
+            if done % 50 == 0:
+                json.dump(cache, open(IMAGE_CACHE, "w", encoding="utf-8"), ensure_ascii=False)
+                print(f"  … 查询 {done}/{len(pending)}", flush=True)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(job, pending))
+
+    json.dump(cache, open(IMAGE_CACHE, "w", encoding="utf-8"), ensure_ascii=False)
+    return {k: v for k, v in cache.items() if v}
 
 
 def query_credits(file_titles: list[str]) -> dict[str, dict]:
@@ -185,10 +205,11 @@ FAILED: list[tuple[str, str]] = []
 def download(slug: str, url: str) -> tuple[str, int] | None:
     path = os.path.join(CACHE, f"{slug}.jpg")
     why = ""
-    for attempt in range(2):
+    time.sleep(0.12)  # 轻微间隔：高并发直连 upload.wikimedia.org 会 403
+    for attempt in range(3):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=25) as f:
+            with urllib.request.urlopen(req, timeout=30) as f:
                 data = f.read()
             if len(data) < 12_000:
                 why = f"too small {len(data)}"
@@ -198,7 +219,10 @@ def download(slug: str, url: str) -> tuple[str, int] | None:
             return path, len(data)
         except Exception as e:  # noqa: BLE001
             why = f"{type(e).__name__}: {e}"
-            time.sleep(1.2 * (attempt + 1))
+            # 403 是限流，退避更久；404 直接放弃
+            if "404" in str(e):
+                break
+            time.sleep(2.0 * (attempt + 1))
     FAILED.append((slug, why))
     return None
 
@@ -260,7 +284,7 @@ def main() -> int:
         res = download(c["slug"], url)
         return c, hit, res
 
-    with ThreadPoolExecutor(max_workers=10) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         for i, (c, hit, res) in enumerate(pool.map(job, picked), 1):
             if not res:
                 continue
@@ -275,11 +299,14 @@ def main() -> int:
                 "source": "https://commons.wikimedia.org/wiki/File:" + hit["file"].replace(" ", "_"),
                 "license": credit.get("license", ""),
                 "artist": credit.get("artist", ""),
+                # cc/pop 给 optimize 脚本算「国家封面」兜底图用
+                "cc": c["cc"],
+                "pop": c["pop"],
             }
             ok += 1
             if i % 25 == 0:
                 json.dump(fresh, open(MANIFEST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-                print(f"  … {i}/{len(picked)}")
+                print(f"  … {i}/{len(picked)}", flush=True)
 
     json.dump(fresh, open(MANIFEST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if FAILED:

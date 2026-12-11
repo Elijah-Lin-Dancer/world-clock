@@ -205,6 +205,19 @@ body::before {
   }
   .city-hero figcaption a:hover { color: var(--color-mint); }
 
+  /* 「示意图」角标：国家封面兜底时必须有，否则等于拿别的城市的照片冒充这个城市 */
+  .city-hero-note {
+    position: absolute;
+    left: 0.5rem;
+    bottom: 0.45rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: rgb(6 9 15 / 0.66);
+    font-size: 0.625rem;
+    line-height: 1.5;
+    color: rgb(255 255 255 / 0.78);
+  }
+
   /* 国家页的国旗（第 6 条反馈）：挨着 h1，4:3、圆角、一圈极细的描边，
    * 免得白底国旗（如日本式样的浅色旗）在深色页面上"漂"出去。 */
   .country-flag {
