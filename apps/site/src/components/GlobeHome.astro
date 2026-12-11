@@ -93,12 +93,35 @@ const starsB = starShadows(1337, 38);
         主页在 BaseLayout 上锁了 darkPage，这里保留属性作为双保险。
       -->
       <canvas data-role="globe-canvas" role="img" aria-label={t(lang, 'globe.alt')}></canvas>
+      <!-- 飞行弧线层（批次3）：已选城市链的大圆弧，客户端每帧重画 -->
+      <svg class="globe-arcs" data-role="globe-arcs" aria-hidden="true"></svg>
       <p class="globe-hint" data-role="globe-hint">
         <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <span data-hint="supported">{t(lang, 'globe.hint')}</span>
         <span data-hint="unsupported">{t(lang, 'home.unsupported')}</span>
+      </p>
+    </div>
+
+    <!-- 时间漫游滑块（批次3）：拖动看晨昏线扫过地球、夜灯渐次点亮/熄灭 -->
+    <div class="time-roam" data-role="time-roam">
+      <label class="label flex items-center justify-between" for="time-roam-slider">
+        <span>{t(lang, 'home.timeTravel')}</span>
+        <span class="font-mono text-ink-dim normal-case" data-role="roam-label"></span>
+      </label>
+      <input
+        id="time-roam-slider"
+        type="range"
+        min="-720"
+        max="720"
+        value="0"
+        step="5"
+        data-role="roam-slider"
+        aria-label={t(lang, 'home.timeTravel')}
+      />
+      <p class="roam-scale">
+        <span>-12h</span><span>{t(lang, 'home.timeNow')}</span><span>+12h</span>
       </p>
     </div>
 
@@ -503,6 +526,7 @@ const starsB = starShadows(1337, 38);
             stage.dataset.globeState = 'ready';
             syncGlobe();
             if (wantSpin) handle.setSpinMode('spin');
+            arcsLoop();
           });
         })
         .catch((err: unknown) => {
@@ -519,6 +543,128 @@ const starsB = starShadows(1337, 38);
         return false;
       }
     }
+
+    /* ── 飞行弧线（批次3）─────────────────────────────────
+     * 已选城市连成链，相邻两城之间画一条「大圆 + 拱高」的弧。
+     * 弧点每帧用 globe.projectPoint 重投影（与 shader 同一套公式），
+     * 转到球背面的弧段自动断开（visible=false → 断笔）。
+     * DOM 是两条 path（暗底 + 流光），每帧只更新 d 属性，不重建节点。
+     */
+
+    const arcsSvg = root.querySelector<SVGSVGElement>('[data-role="globe-arcs"]')!;
+    let arcBase: SVGPathElement | null = null;
+    let arcFlow: SVGPathElement | null = null;
+    let arcsRaf = 0;
+    let arcsW = 0;
+    let arcsH = 0;
+
+    function ensureArcPaths(): void {
+      if (arcBase) return;
+      const ns = 'http://www.w3.org/2000/svg';
+      arcBase = document.createElementNS(ns, 'path');
+      arcFlow = document.createElementNS(ns, 'path');
+      arcBase.setAttribute('class', 'arc-base');
+      arcFlow.setAttribute('class', 'arc-flow');
+      arcsSvg.replaceChildren(arcBase, arcFlow);
+    }
+
+    function geoVec(lat: number, lng: number): [number, number, number] {
+      const la = lat * (Math.PI / 180);
+      const lo = lng * (Math.PI / 180);
+      return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+    }
+
+    /** 球面两点间的大圆插值（slerp），返回 [lat, lng] */
+    function slerpLatLng(
+      aLat: number, aLng: number, bLat: number, bLng: number, t: number,
+    ): [number, number] {
+      const a = geoVec(aLat, aLng);
+      const b = geoVec(bLat, bLng);
+      const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+      const om = Math.acos(dot);
+      if (om < 1e-6) return [aLat, aLng];
+      const s = Math.sin(om);
+      const w1 = Math.sin((1 - t) * om) / s;
+      const w2 = Math.sin(t * om) / s;
+      const x = a[0] * w1 + b[0] * w2;
+      const y = a[1] * w1 + b[1] * w2;
+      const z = a[2] * w1 + b[2] * w2;
+      const r = Math.hypot(x, y, z) || 1;
+      return [Math.asin(y / r) / (Math.PI / 180), Math.atan2(x, z) / (Math.PI / 180)];
+    }
+
+    /** 一条弧的 path d（背面段断笔）。ARC_POINTS 是平滑度与每帧开销的折中 */
+    const ARC_POINTS = 42;
+    const ARC_ALT = 0.16;
+
+    function arcD(a: CityMeta, b: CityMeta): string {
+      let d = '';
+      let pen = false;
+      for (let i = 0; i <= ARC_POINTS; i += 1) {
+        const t = i / ARC_POINTS;
+        const [lat, lng] = slerpLatLng(a.lat, a.lng, b.lat, b.lng, t);
+        const p = globe!.projectPoint(lat, lng, ARC_ALT * Math.sin(Math.PI * t));
+        if (!p.visible) {
+          pen = false;
+          continue;
+        }
+        const x = (p.x * arcsW).toFixed(1);
+        const y = (p.y * arcsH).toFixed(1);
+        d += pen ? ` L${x} ${y}` : ` M${x} ${y}`;
+        pen = true;
+      }
+      return d;
+    }
+
+    function renderArcs(): void {
+      if (!globe) return;
+      const w = arcsSvg.clientWidth;
+      const h = arcsSvg.clientHeight;
+      if (w < 2 || h < 2) return;
+      if (w !== arcsW || h !== arcsH) {
+        arcsW = w;
+        arcsH = h;
+        arcsSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      }
+      const metas = slugs
+        .map((slug) => metaBySlug(slug))
+        .filter((m): m is CityMeta => m !== null);
+      ensureArcPaths();
+      let d = '';
+      for (let i = 0; i + 1 < metas.length; i += 1) {
+        d += arcD(metas[i]!, metas[i + 1]!);
+      }
+      arcBase!.setAttribute('d', d);
+      arcFlow!.setAttribute('d', d);
+      const empty = metas.length < 2;
+      arcsSvg.dataset.on = empty ? '0' : '1';
+    }
+
+    function arcsLoop(): void {
+      if (!globe) return;
+      renderArcs();
+      arcsRaf = requestAnimationFrame(arcsLoop);
+    }
+
+    /* ── 时间漫游滑块（批次3）───────────────────────────── */
+
+    const roamSlider = root.querySelector<HTMLInputElement>('[data-role="roam-slider"]')!;
+    const roamLabel = root.querySelector<HTMLElement>('[data-role="roam-label"]')!;
+
+    function roamText(min: number): string {
+      if (min === 0) return tr('home.timeNow');
+      const at = new Date(Date.now() + min * 60_000);
+      const hh = `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')}`;
+      const sign = min > 0 ? '+' : '−';
+      const hours = Math.abs(min) / 60;
+      return `${sign}${Number.isInteger(hours) ? hours : hours.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}h · ${hh} UTC`;
+    }
+
+    roamSlider.addEventListener('input', () => {
+      const min = Number(roamSlider.value);
+      globe?.setSunOffset(min === 0 ? null : min);
+      roamLabel.textContent = roamText(min);
+    });
 
     // 首屏稳定后再加载地球（与 ClockApp 同一策略）
     if (typeof window.requestIdleCallback === 'function') {

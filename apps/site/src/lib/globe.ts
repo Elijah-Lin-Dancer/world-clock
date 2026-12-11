@@ -124,6 +124,14 @@ export interface GlobeHandle {
   cityAt(clientX: number, clientY: number): string | null;
   /** 'follow' = 视角锁定选中城市（默认）；'spin' = 真实自转（M5-4 取证用） */
   setSpinMode(mode: SpinMode): void;
+  /**
+   * 任意经纬度的当前屏幕投影（0–1 相对 stage）。飞行弧线用：
+   * 每帧把大圆插值点投到 SVG 层，与 shader 同一套公式。
+   * alt > 0 把点抬离地表（弧线的拱高）。
+   */
+  projectPoint(lat: number, lng: number, alt?: number): { x: number; y: number; visible: boolean };
+  /** 时间漫游（批次3）：分钟偏移 ±720，null 恢复真实时钟 */
+  setSunOffset(minutes: number | null): void;
   /** 当前直射点，供 UI 显示「太阳在 xx」 */
   sun(): SubsolarPoint;
   /**
@@ -137,6 +145,8 @@ export interface GlobeHandle {
 
 interface Options {
   reducedMotion?: boolean;
+  /** 进场推近动画（默认开）。reducedMotion 时一律关闭 */
+  intro?: boolean;
   /** 陆地掩码地址，默认 `${BASE_URL}earth-mask.png` */
   maskUrl?: string;
   /**
@@ -439,14 +449,17 @@ function project(
   lng: number,
   spin: number,
   pitch: number,
+  camZ: number,
+  alt = 0,
 ): Projection {
   const la = lat * DEG;
   const lo = lng * DEG;
 
-  // 地理 → 3D
-  const px = Math.cos(la) * Math.sin(lo);
-  const py = Math.sin(la);
-  const pz = Math.cos(la) * Math.cos(lo);
+  // 地理 → 3D。alt > 0 时把点抬离地表（飞行弧线用），方向不变、半径放大
+  const R = 1 + alt;
+  const px = Math.cos(la) * Math.sin(lo) * R;
+  const py = Math.sin(la) * R;
+  const pz = Math.cos(la) * Math.cos(lo) * R;
 
   // rotY(−spin)
   const cs = Math.cos(-spin);
@@ -462,7 +475,7 @@ function project(
   const y2 = cp * y1 - sp * z1;
   const z2 = sp * y1 + cp * z1;
 
-  const depth = CAM_Z - z2;
+  const depth = camZ - z2;
   if (depth < 0.05) return { x: 0, y: 0, visible: false };
 
   const f = FOCAL / depth;
@@ -472,7 +485,7 @@ function project(
   // 法线（旋转不改变长度，仍是单位向量）与「点到相机」的夹角
   const vx = x2;
   const vy = y2;
-  const vz = z2 - CAM_Z;
+  const vz = z2 - camZ;
   const vlen = Math.hypot(vx, vy, vz) || 1;
   const facing = -((x2 * vx + y2 * vy + z2 * vz) / vlen);
 
@@ -539,6 +552,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let cities: readonly GlobeCity[] = [];
   let spin = 58 * DEG; // 北京 116.4 与伦敦 −0.1 的环形中点
   let pitch = 0.20;
+  /** 相机距离。进场动画从远处推近到 CAM_Z，平时恒为 CAM_Z（批次3） */
+  let camZ = CAM_Z;
   let spinVel = 0;
   let pitchVel = 0;
   let targetSpin: number | null = null;
@@ -553,6 +568,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let sunVec: readonly [number, number, number] = [0, 0, 1];
   let sunPoint: SubsolarPoint = { lat: 0, lng: 0 };
   let nextSunAt = 0;
+  /** 时间漫游偏移（分钟，±12h）。null = 按真实时钟 */
+  let sunOffsetMin: number | null = null;
 
   // 拖拽状态。必须在 `frame` 之前声明：`frame` 每帧都会读它，
   // 放到后面虽然运行时不炸（闭包），但 TS 的 use-before-declare 检查会拦。
@@ -617,6 +634,17 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       sunVec = latLngToVector(sunPoint.lat, sunPoint.lng);
       return;
     }
+    /*
+     * 时间漫游（批次3）：页面层可设一个分钟偏移（±12h），
+     * 太阳按「现在 + 偏移」计算——拖动滑块看晨昏线扫过地球。
+     * 偏移非空时每帧都重算（便宜：一次三角函数），不做 10s 节流。
+     */
+    if (sunOffsetMin !== null) {
+      const at = Date.now() + sunOffsetMin * 60_000;
+      sunVec = subsolarVector(at);
+      sunPoint = subsolarPoint(at);
+      return;
+    }
     if (now < nextSunAt) return;
     nextSunAt = now + 10_000;
     const at = Date.now();
@@ -663,7 +691,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         size = box ? { w: box.offsetWidth, h: box.offsetHeight } : { w: 0, h: 0 };
         labelSizes.set(city.id, size);
       }
-      const p = project(city.lat, city.lng, spin, pitch);
+      const p = project(city.lat, city.lng, spin, pitch, camZ);
       items.push({
         id: city.id,
         x: p.x * cw,
@@ -694,7 +722,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     for (const city of cities) {
       const el = anchors.get(city.id);
       if (!el) continue;
-      const p = project(city.lat, city.lng, spin, pitch);
+      const p = project(city.lat, city.lng, spin, pitch, camZ);
       const tx = `${(p.x * cw).toFixed(2)}px, ${(p.y * ch).toFixed(2)}px`;
       const prev = lastTransform.get(city.id);
       if (prev !== tx) {
@@ -739,11 +767,18 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   const draw = (): void => {
     if (cw < 2 || ch < 2) return;
     gl.uniform2f(loc.res, canvas.width, canvas.height);
-    gl.uniform4f(loc.cam, spin, pitch, CAM_Z, FOCAL);
+    gl.uniform4f(loc.cam, spin, pitch, camZ, FOCAL);
     gl.uniform3f(loc.sun, sunVec[0], sunVec[1], sunVec[2]);
     gl.uniform1i(loc.map, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
+
+  /* 进场动画（批次3）：相机从远处推近 + 附加自旋，1.8s ease-out。
+   * reducedMotion 直接落在终态。拖拽优先：动画期间拖动不叠加自旋。 */
+  const INTRO_MS = 1800;
+  const INTRO_CAM_FROM = 4.4;
+  const introPlaying = animate && options.intro !== false;
+  let introT = introPlaying ? 0 : 1;
 
   const frame = (now: number): void => {
     if (destroyed || !running) return;
@@ -752,6 +787,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     lastFrame = now;
 
     updateSun(now);
+
+    if (introT < 1) {
+      introT = Math.min(1, introT + dt / INTRO_MS);
+      const eased = 1 - Math.pow(1 - introT, 3);
+      camZ = INTRO_CAM_FROM - (INTRO_CAM_FROM - CAM_Z) * eased;
+      if (!dragging) spin += dt * 0.00006 * (1 - eased);
+    } else if (camZ !== CAM_Z) {
+      camZ = CAM_Z;
+    }
 
     if (!dragging) {
       if (mode === 'spin' && animate) {
@@ -983,6 +1027,23 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     },
     spinDeg() {
       return spin / DEG;
+    },
+    /**
+     * 任意经纬度（可带高度 alt）的当前屏幕投影，0–1 相对 stage。
+     * 飞行弧线每帧用它把大圆插值点画到 SVG 层——与 shader 同一套公式，
+     * 球转到背面时 visible=false，弧线段随之断开。
+     */
+    projectPoint(lat: number, lng: number, alt = 0) {
+      return project(lat, lng, spin, pitch, camZ, alt);
+    },
+    /** 时间漫游：分钟偏移（±720），null 恢复真实时钟 */
+    setSunOffset(minutes: number | null) {
+      sunOffsetMin = minutes;
+      if (minutes !== null) {
+        const at = Date.now() + minutes * 60_000;
+        sunVec = subsolarVector(at);
+        sunPoint = subsolarPoint(at);
+      }
     },
     destroy() {
       destroyed = true;
