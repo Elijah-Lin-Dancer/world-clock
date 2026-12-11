@@ -122,5 +122,24 @@ describe('globe shader 源码', () => {
       expect(fill, 'FILL 太暗').toBeGreaterThanOrEqual(70);
       expect(edge, 'EDGE 太暗').toBeGreaterThanOrEqual(240);
     });
+
+    /* 只画建成区轮廓这条路走不通：4096 宽的纹理在赤道上 1 度只有 11px，
+     * 一座 1000km² 的城市多边形只有 3×3 像素，整块被轮廓线吃掉——
+     * 球面上等于什么都没有（这就是「城市层」连做三版都说没实现的原因）。
+     * 所以纹理里必须有按面积画的高斯光斑，且半径不能缩回亚像素。 */
+    it('城市纹理必须带光斑（只画轮廓在全球尺度等于没画）', () => {
+      const py = readFileSync(join(process.cwd(), 'scripts/gen-earth-cities.py'), 'utf8');
+      expect(py, '找不到 stamp_glow：光斑被删了').toContain('stamp_glow');
+      const glow = Number(py.match(/^GLOW = (\d+)/m)?.[1] ?? 0);
+      expect(glow, 'GLOW 太暗').toBeGreaterThanOrEqual(180);
+      const rMax = Number(py.match(/^R_MIN, R_MAX = [\d.]+, ([\d.]+)/m)?.[1] ?? 0);
+      expect(rMax, '光斑半径太小，屏幕上不足一像素').toBeGreaterThanOrEqual(8);
+    });
+
+    it('城市层的混色系数足够（深绿陆地上低于 0.45 看不见）', () => {
+      const m = FRAG_WITH_BORDERS.match(/cityAmt \* cityLight \* ([\d.]+) \* land/);
+      expect(m, '找不到城市层混色系数').not.toBeNull();
+      expect(Number(m![1]), '城市层混得太淡').toBeGreaterThanOrEqual(0.45);
+    });
   });
 });

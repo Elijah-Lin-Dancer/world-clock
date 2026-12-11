@@ -442,12 +442,13 @@ uniform float uCityMix;`,
                  + vec3(0.82, 0.55, 0.96) * bZone;
   float borderLight = mix(0.46, 1.0, day);
   col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);
-  // 城市建成区层（城市级划分）：淡青填充只压一点底图，亮边勾轮廓。
-  // uCityMix 由页面按 zoom 分级给（近景才显现，远景隐藏避免密集区糊成片）。
+  // 城市建成区层（城市级划分）：光斑 + 轮廓。纹理本身已经把「面积」烘成
+  // 径向衰减的光点——单个城市在球面上只有几像素，不这么做就等于没画。
+  // 白天是浅青建成区，夜面转暖黄城市灯光，和夜半球的灯光语言一致。
   float cityAmt = texture2D(uCities, uv).r * uCityMix;
-  vec3 cityInk = vec3(0.42, 0.98, 0.86);
-  float cityLight = mix(0.55, 1.0, day);
-  col = mix(col, cityInk, cityAmt * cityLight * 0.50 * land);`,
+  vec3 cityInk = mix(vec3(1.00, 0.82, 0.48), vec3(0.84, 1.00, 0.90), day);
+  float cityLight = mix(0.62, 1.0, day);
+  col = mix(col, cityInk, cityAmt * cityLight * 0.62 * land);`,
   );
 
 /* ── GL 辅助 ──────────────────────────────────────────── */
@@ -779,6 +780,11 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
    */
   const LAYOUT_INTERVAL_MS = 90;
   const SIZE_REFRESH_MS = 1200;
+  /* 标签离城市点的距离（px）。已选城市拉远到 44，连线才有肉眼可辨的一段；
+   * 普通城市 32，也留出可见的引线；再长十几个标签就互相打架。CSS 读 --label-off 定位，
+   * 布局器用同一个数做碰撞检测，两边必须一致。 */
+  const LABEL_OFFSET_PINNED = 44;
+  const LABEL_OFFSET_PLAIN = 32;
   const labelSizes = new Map<string, { w: number; h: number }>();
   const lastPlace = new Map<string, string>();
   let sizesAt = 0;
@@ -815,6 +821,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         visible: p.visible,
         priority: city.priority,
         mandatory: city.mandatory,
+        offset: city.mandatory ? LABEL_OFFSET_PINNED : LABEL_OFFSET_PLAIN,
       });
     }
 
@@ -824,11 +831,13 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       if (!el) continue;
       const r = result.get(item.id);
       if (!r) continue;
-      const sig = `${r.place}|${r.shown ? 1 : 0}`;
+      const off = item.offset ?? 0;
+      const sig = `${r.place}|${r.shown ? 1 : 0}|${off}`;
       if (lastPlace.get(item.id) === sig) continue;
       lastPlace.set(item.id, sig);
       el.dataset.place = String(r.place as LabelPlace);
       el.dataset.shown = r.shown ? '1' : '0';
+      if (off > 0) el.style.setProperty('--label-off', `${off}px`);
     }
   };
 

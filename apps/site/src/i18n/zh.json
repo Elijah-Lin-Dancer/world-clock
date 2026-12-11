@@ -335,7 +335,6 @@
   "info.sameTime": "此刻相同",
   "info.viewCity": "查看 {city} 的详情 →",
   "info.vsNone": "再选一座城市即可对比时差",
-  "info.popLabel": "人口",
   "info.credit": "图 {author} · {license}",
   "zonepage.sunLabel": "代表城市 {city} 的今天"
 }

@@ -335,7 +335,6 @@
   "info.sameTime": "Same time now",
   "info.viewCity": "See more about {city} →",
   "info.vsNone": "Add another city to compare offsets",
-  "info.popLabel": "Population",
   "info.credit": "Photo {author} · {license}",
   "zonepage.sunLabel": "Today in {city} (rep. city)"
 }

@@ -131,6 +131,19 @@ describe('layoutLabels', () => {
     expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(10);
   });
 
+  it('每项自带的 offset 真的进碰撞检测（已选城市拉远标签，连线才有长度）', () => {
+    /* 同一个 b 点，a 的偏移不同 → b 拿到的位置不同：
+     * a 拉远到 44 时，a 的盒子在 y 132..156，不再压住 b 的右上位置，b 就地展开；
+     * a 用默认 9 时，a 的盒子下移到 167..191，b 的右上盒子会盖住 a 的点，
+     * 只能退到左上。 */
+    const b = item({ id: 'b', x: 245, y: 195, priority: 1 });
+    const far = item({ id: 'a', x: 300, y: 200, priority: 100, mandatory: true, offset: 44 });
+    const near = item({ id: 'a', x: 300, y: 200, priority: 100, mandatory: true });
+
+    expect(layoutLabels([far, b], W, H).get('b')).toEqual({ place: 0, shown: true });
+    expect(layoutLabels([near, b], W, H).get('b')).toEqual({ place: 2, shown: true });
+  });
+
   it('同一输入结果稳定；输入顺序打乱，结果（按 id）不变', () => {
     const rand = rng(7);
     const items: LabelItem[] = Array.from({ length: 16 }, (_, i) =>

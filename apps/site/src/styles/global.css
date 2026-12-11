@@ -422,6 +422,9 @@ body::before {
   height: 1px;
   pointer-events: none;
   will-change: transform;
+  /* 标签离点的距离：渲染器按「已选/普通」写 --label-off（44/24），
+   * 这里必须有同一个默认值，否则首帧标签贴上点、引线消失。 */
+  --label-off: 18px;
 }
 
 .globe-anchor:has(.globe-label[data-tier="0"]) { z-index: 1; }
@@ -546,13 +549,13 @@ body::before {
   opacity: 0;
   transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
-.globe-anchor[data-place="0"] .box { left: 18px; bottom: 18px; }
-.globe-anchor[data-place="1"] .box { left: 18px; top: 18px; }
-.globe-anchor[data-place="2"] .box { right: 18px; bottom: 18px; }
-.globe-anchor[data-place="3"] .box { right: 18px; top: 18px; }
+.globe-anchor[data-place="0"] .box { left: var(--label-off); bottom: var(--label-off); }
+.globe-anchor[data-place="1"] .box { left: var(--label-off); top: var(--label-off); }
+.globe-anchor[data-place="2"] .box { right: var(--label-off); bottom: var(--label-off); }
+.globe-anchor[data-place="3"] .box { right: var(--label-off); top: var(--label-off); }
 /* 还没布局过（或城市在球背面被悬停到）：默认右上，至少不会没有位置 */
 .globe-anchor:not([data-place]) .box,
-.globe-anchor[data-place="-1"] .box { left: 18px; bottom: 18px; }
+.globe-anchor[data-place="-1"] .box { left: var(--label-off); bottom: var(--label-off); }
 
 .globe-anchor[data-shown="1"] .box,
 .globe-anchor[data-hover="1"] .box,

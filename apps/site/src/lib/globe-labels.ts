@@ -28,6 +28,15 @@ export interface LabelItem {
   readonly priority: number;
   /** true = 四个位置都冲突时仍强制显示（代价最小者） */
   readonly mandatory: boolean;
+  /**
+   * 这个点自己的偏移（px），覆盖 `LayoutOptions.offset`。
+   *
+   * 为什么要 per-item：标签紧贴城市点时（18px），连线只有十几个像素，
+   * 用户根本看不出「这是连到那个点上的」——被连续三轮反馈成「连线没实现」。
+   * 已选城市的标签拉远到 44px，连线就有明显一段；普通城市留 24px，
+   * 不至于全球 16 个标签各自甩出长线糊成一团。
+   */
+  readonly offset?: number;
 }
 
 /** 0 右上 / 1 右下 / 2 左上 / 3 左下 / -1 不显示（城市在球背面） */
@@ -146,12 +155,13 @@ export function layoutLabels(
     }
 
     const candidates = placeOrder(item, cx, cy);
+    const d = item.offset ?? offset;
     let bestPlace: 0 | 1 | 2 | 3 = candidates[0];
     let bestCost = Number.POSITIVE_INFINITY;
     let cleanPlace: 0 | 1 | 2 | 3 | null = null;
 
     for (const place of candidates) {
-      const r = rectFor(item, place, offset);
+      const r = rectFor(item, place, d);
       const padded: Rect = {
         left: r.left - gap,
         top: r.top - gap,
@@ -181,14 +191,14 @@ export function layoutLabels(
     }
 
     if (cleanPlace !== null) {
-      placed.push(rectFor(item, cleanPlace, offset));
+      placed.push(rectFor(item, cleanPlace, d));
       out.set(item.id, { place: cleanPlace, shown: true });
       continue;
     }
 
     // 没有无冲突的位置：已选城市挤着也要显示，普通城市退回悬停
     if (item.mandatory) {
-      placed.push(rectFor(item, bestPlace, offset));
+      placed.push(rectFor(item, bestPlace, d));
       out.set(item.id, { place: bestPlace, shown: true });
     } else {
       out.set(item.id, { place: bestPlace, shown: false });

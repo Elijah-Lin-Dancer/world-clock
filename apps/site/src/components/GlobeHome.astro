@@ -895,15 +895,9 @@ const starsB = starShadows(1337, 38);
     const infoPanel = root.querySelector<HTMLElement>('[data-role="city-info"]')!;
     let infoSlug: string | null = null;
 
-    const popLabel = (n: number): string => {
-      if (lang === 'zh') {
-        if (n >= 10000) return `${Math.round(n / 10000)} 万`;
-        return String(n);
-      }
-      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-      if (n >= 1000) return `${Math.round(n / 1000)}k`;
-      return String(n);
-    };
+    /* 卡上不写人口：`city-timezones` 的人口是 2000 年前后的旧估算（北京 929 万，
+     * 实际 2100 万+），拿它当事实说会被打脸——与 country-page 同一条纪律
+     * （ADR 0013 第四节）。宁可少一行，不留一个错数字。 */
 
     /** 日出日落行（复用 ClockApp 同款逻辑：sun.ts 真算，极地显式标注）
      *  信息卡用 info.sunLine 的紧凑格式（不带 "daylight"/"昼长" 词——dt 已经说明了，
@@ -974,7 +968,6 @@ const starsB = starShadows(1337, 38);
           <div><dt>${escapeHtml(tr('info.timezone'))}</dt><dd>${escapeHtml(meta.zone)}</dd></div>
           <div><dt>${escapeHtml(tr('info.offset'))}</dt><dd>${escapeHtml(offsetLabel(at.utcOffsetMinutes))} · ${escapeHtml(dst)}</dd></div>
           <div><dt>${escapeHtml(tr('info.sun'))}</dt><dd data-info-sun>${escapeHtml(sunLineFor(meta, now))}</dd></div>
-          <div><dt>${escapeHtml(tr('info.popLabel'))}</dt><dd>${escapeHtml(popLabel(meta.population))}</dd></div>
         </dl>
         <div class="info-vs"><p class="info-sub">${escapeHtml(tr('info.vsTitle'))}</p>${vsLines(meta, now)}</div>
         <a class="info-link" href="${cityHref}">${escapeHtml(tr('info.viewCity', { city: meta.city }))}</a>
