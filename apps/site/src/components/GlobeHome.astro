@@ -470,7 +470,7 @@ const starsB = starShadows(1337, 38);
         btn.className = 'globe-label';
         btn.dataset.globeCity = city.id;
         btn.innerHTML =
-          '<i class="beam" aria-hidden="true"></i>' +
+          '<i class="beam" aria-hidden="true"><i class="beam-dot"></i></i>' +
           '<span class="box" data-globe-box aria-hidden="true"><span class="t" data-globe-time data-globe-zone></span><span class="n"></span></span>';
         holder.replaceChildren(btn);
       }
