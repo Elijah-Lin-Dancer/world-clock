@@ -30,14 +30,39 @@ describe('globe shader 源码', () => {
     expect(Number(m![1])).toBeGreaterThanOrEqual(200);
   });
 
-  describe('边界纹理分辨率（主页专属，放大极限要锐利）', () => {
-    it('earth-borders.png 至少 4096×2048（2048 在 camZ=1.55 会被插值糊成宽带）', () => {
-      const png = readFileSync(join(process.cwd(), 'public/earth-borders.png'));
+  describe('边界/城市纹理分辨率（主页专属，放大极限要锐利）', () => {
+    const pngSize = (name: string): [number, number] => {
+      const png = readFileSync(join(process.cwd(), `public/${name}`));
       // PNG IHDR: 宽高在字节 16..24，大端
-      const width = png.readUInt32BE(16);
-      const height = png.readUInt32BE(20);
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    it('earth-borders.png 至少 4096×2048（2048 在 camZ=1.55 会被插值糊成宽带）', () => {
+      const [width, height] = pngSize('earth-borders.png');
       expect(width).toBeGreaterThanOrEqual(4096);
       expect(height).toBeGreaterThanOrEqual(2048);
+    });
+    it('earth-cities.png 至少 4096×2048（城市层与边界层共用 UV 精度）', () => {
+      const [width, height] = pngSize('earth-cities.png');
+      expect(width).toBeGreaterThanOrEqual(4096);
+      expect(height).toBeGreaterThanOrEqual(2048);
+    });
+  });
+
+  describe('城市层接线（主页专属，缺一处就静默不显示）', () => {
+    const src = readFileSync(join(process.cwd(), 'src/lib/globe.ts'), 'utf8');
+    it('Options 有 citiesUrl，且 GL 端据它决定是否启用城市层', () => {
+      expect(src).toContain('citiesUrl?: string');
+      expect(src).toMatch(/const withCities\s*=\s*Boolean\(options\.citiesUrl\)/);
+    });
+    it('城市纹理绑到纹理单元 2（不覆盖 mask=0 / borders=1）', () => {
+      expect(src).toMatch(/gl\.activeTexture\(gl\.TEXTURE2\)/);
+      expect(src).toMatch(/uniform1i\(loc\.cities,\s*2\)/);
+      expect(src).toMatch(/uniform1f\(loc\.cityMix/);
+    });
+    it('主页传入 citiesUrl（否则 shader 变体虽在但无纹理）', () => {
+      const home = readFileSync(join(process.cwd(), 'src/components/GlobeHome.astro'), 'utf8');
+      expect(home).toContain('citiesUrl:');
+      expect(home).toContain('earth-cities.png');
     });
   });
 
@@ -51,10 +76,18 @@ describe('globe shader 源码', () => {
       expect(FRAG_WITH_BORDERS).toContain('uniform vec3 uBorderMix');
       expect(FRAG_WITH_BORDERS).toContain('texture2D(uBorders');
     });
-    it('基础变体保留占位注释且完全不提 uBorders（二级页零开销）', () => {
+    it('城市层 uniform/采样都在变体内（uCities/uCityMix，近景显现）', () => {
+      expect(FRAG_WITH_BORDERS).toContain('uniform sampler2D uCities');
+      expect(FRAG_WITH_BORDERS).toContain('uniform float uCityMix');
+      expect(FRAG_WITH_BORDERS).toContain('texture2D(uCities');
+      expect(FRAG_WITH_BORDERS).toMatch(/cityAmt\s*=\s*texture2D\(uCities[^\n]*\*\s*uCityMix/);
+    });
+    it('基础变体保留占位注释且完全不提 uBorders/uCities（二级页零开销）', () => {
       expect(FRAG).toContain('__BORDER_UNIFORMS__');
       expect(FRAG).not.toContain('uniform sampler2D uBorders');
       expect(FRAG).not.toContain('texture2D(uBorders');
+      expect(FRAG).not.toContain('uCities');
+      expect(FRAG).not.toContain('uCityMix');
     });
   });
 });

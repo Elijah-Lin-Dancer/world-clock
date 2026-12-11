@@ -176,6 +176,12 @@ interface Options {
    */
   bordersUrl?: string;
   /**
+   * 城市建成区纹理地址（单通道 L，白=城市）。仅主页传。传入后 shader 变体会
+   * 多一次采样 + 一次 mix，近景按 zoom 显现"城市这一层"的面状划分。
+   * 与 bordersUrl 共用同一套编译期 shader 变体（二级页两者都不传 → 基础 shader）。
+   */
+  citiesUrl?: string;
+  /**
    * 覆盖太阳直射点（度）。只为两件事存在：
    * 1. ACCEPTANCE M5-3 的取证——必须在春分/夏至/秋分三个时刻各截一张图，
    *    而「等到夏至」不是一个可执行的测试方案；
@@ -419,11 +425,14 @@ export const FRAG_WITH_BORDERS = FRAG_BASE
   .replace(
     '/*__BORDER_UNIFORMS__*/',
     `uniform sampler2D uBorders;
-uniform vec3 uBorderMix;`,
+uniform vec3 uBorderMix;
+uniform sampler2D uCities;
+uniform float uCityMix;`,
   )
   .replace(
     '/*__BORDER_DRAW__*/',
-    `  vec3 bd = texture2D(uBorders, vec2(0.5 + lng / TAU, 0.5 - lat / PI)).rgb;
+    `  vec2 uv = vec2(0.5 + lng / TAU, 0.5 - lat / PI);
+  vec3 bd = texture2D(uBorders, uv).rgb;
   float bCountry   = bd.r * uBorderMix.x;
   float bContinent = bd.g * uBorderMix.y;
   float bZone      = bd.b * uBorderMix.z;
@@ -432,7 +441,13 @@ uniform vec3 uBorderMix;`,
                  + vec3(0.35, 0.92, 0.82) * bContinent
                  + vec3(0.82, 0.55, 0.96) * bZone;
   float borderLight = mix(0.46, 1.0, day);
-  col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);`,
+  col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);
+  // 城市建成区层（城市级划分）：淡青填充只压一点底图，亮边勾轮廓。
+  // uCityMix 由页面按 zoom 分级给（近景才显现，远景隐藏避免密集区糊成片）。
+  float cityAmt = texture2D(uCities, uv).r * uCityMix;
+  vec3 cityInk = vec3(0.42, 0.98, 0.86);
+  float cityLight = mix(0.55, 1.0, day);
+  col = mix(col, cityInk, cityAmt * cityLight * 0.50 * land);`,
   );
 
 /* ── GL 辅助 ──────────────────────────────────────────── */
@@ -582,13 +597,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   if (!gl) throw new Error('globe: WebGL 不可用');
 
   // 基础 shader 用 4 个片元 uniform 槽位（uCam / uSun / uMap / uRes），
-  // 带边界版多 2 个（uBorders / uBorderMix）。WebGL 规范保证至少 16 个，
-  // 这个检查只是为了不让「上限为 0」的假实现混过去。
+  // 带边界版多 2 个（uBorders / uBorderMix），城市层再 +2（uCities / uCityMix）。
+  // WebGL 规范保证至少 16 个，这个检查只是为了不让「上限为 0」的假实现混过去。
   const withBorders = Boolean(options.bordersUrl);
+  const withCities = Boolean(options.citiesUrl);
+  const withLayers = withBorders || withCities;
   const maxVec = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
-  if (maxVec < (withBorders ? 10 : 8)) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
+  if (maxVec < (withLayers ? 12 : 8)) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
 
-  const program = linkProgram(gl, VERT, withBorders ? FRAG_WITH_BORDERS : FRAG);
+  const program = linkProgram(gl, VERT, withLayers ? FRAG_WITH_BORDERS : FRAG);
 
   const loc = {
     res: gl.getUniformLocation(program, 'uRes'),
@@ -597,6 +614,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     map: gl.getUniformLocation(program, 'uMap'),
     borders: withBorders ? gl.getUniformLocation(program, 'uBorders') : null,
     borderMix: withBorders ? gl.getUniformLocation(program, 'uBorderMix') : null,
+    cities: withCities ? gl.getUniformLocation(program, 'uCities') : null,
+    cityMix: withCities ? gl.getUniformLocation(program, 'uCityMix') : null,
   };
   const aPos = gl.getAttribLocation(program, 'aPos');
 
@@ -870,6 +889,14 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       gl.uniform1i(loc.borders, 1);
       gl.uniform3f(loc.borderMix, bw[0], bw[1], bw[2]);
     }
+    if (withCities) {
+      // 城市层近景才显现：zoom≥0.58 起渐显，0.88 满显。默认视角(0.677)只是
+      // 淡淡一层，滚轮放大才逐格清晰——「缩放发现城市这一层」更有层次感。
+      const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
+      const cityMix = Math.max(0, Math.min(1, (zoom - 0.58) / 0.30));
+      gl.uniform1i(loc.cities, 2);
+      gl.uniform1f(loc.cityMix, cityMix);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
@@ -1140,6 +1167,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         return;
       }
       gl.activeTexture(gl.TEXTURE0); // 恢复默认单元，draw() 不依赖活动单元状态
+    }
+    if (withCities && options.citiesUrl) {
+      gl.activeTexture(gl.TEXTURE2);
+      const cityTex = await loadMaskTexture(gl, options.citiesUrl);
+      textures.push(cityTex);
+      if (destroyed) {
+        return;
+      }
+      gl.activeTexture(gl.TEXTURE0);
     }
     updateSun(performance.now());
     // 首帧同步画一次，保证 ready resolve 时像素已经在 canvas 上
