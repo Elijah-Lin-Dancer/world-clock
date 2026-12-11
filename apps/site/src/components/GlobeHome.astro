@@ -820,7 +820,12 @@ const starsB = starShadows(1337, 38);
       // 免得锥形的钝头从实心点旁边露出一小截毛边。
       const TIP_INSET = 2;
       const seen = new Set<string>();
-      for (const anchor of root.querySelectorAll<HTMLElement>('.globe-anchor[data-shown="1"]')) {
+      /* 常显的 + 当前悬停的都要有钉子：data-shown 只表示「这个标签常显」，
+       * 悬停一个默认收起的城市时标签会展开（CSS :hover），没有钉子的话
+       * 那个标签就是凭空浮在球外的一块——正是用户说的「点都在悬浮」。 */
+      for (const anchor of root.querySelectorAll<HTMLElement>(
+        '.globe-anchor[data-shown="1"], .globe-anchor[data-hover="1"]',
+      )) {
         const id = anchor.dataset.globeAnchor;
         const box = anchor.querySelector<HTMLElement>('[data-globe-box]');
         if (!id || !box) continue;

@@ -64,6 +64,10 @@ describe('主页球体连线（SVG 真实几何）源码契约', () => {
     expect(dot).toMatch(/0 1\.5px 4px/);
   });
 
+  it('悬停展开的标签同样有钉子（否则那个标签就凭空浮着）', () => {
+    expect(home).toMatch(/\.globe-anchor\[data-shown="1"\],\s*\.globe-anchor\[data-hover="1"\]/);
+  });
+
   it('连线接进每帧循环（跟随自转/拖拽/缩放），不是静态一次画', () => {
     expect(home).toMatch(/function arcsLoop\(\)[\s\S]{0,160}renderLinks\(\)/);
     expect(home).toContain('function renderLinks()');
