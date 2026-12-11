@@ -26,8 +26,8 @@ from shapely.geometry import shape
 
 W, H = 4096, 2048
 RANK_MAX = 4          # 只画 scalerank ≤ 4 的主要城市（1 最大）
-FILL = 46             # 建成区内部：淡青填充（不盖住底图）
-EDGE = 210            # 建成区边缘：亮轮廓
+FILL = 82             # 建成区内部：淡青填充（不盖住底图；46 在默认视角几乎看不见，提到 82）
+EDGE = 245            # 建成区边缘：亮轮廓（默认视角下城市只有几像素，边缘要够亮才认得出）
 
 
 def xy(lon, lat):
@@ -57,7 +57,7 @@ def main():
             pts = [xy(lon, lat) for lon, lat, *_ in ring]
             # 边缘先画亮线，再画淡填充（填充覆盖内部、保留边缘）
             draw.polygon(pts, fill=FILL)
-            draw.line(pts + [pts[0]], fill=EDGE, width=3, joint="curve")
+            draw.line(pts + [pts[0]], fill=EDGE, width=4, joint="curve")
 
     layer.save(dst, optimize=True)
     print(f"{dst}: {W}x{H} 城市建成区，{len(kept)}/{len(feats)} 个城市 (rank≤{RANK_MAX})")

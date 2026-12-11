@@ -890,10 +890,12 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       gl.uniform3f(loc.borderMix, bw[0], bw[1], bw[2]);
     }
     if (withCities) {
-      // 城市层近景才显现：zoom≥0.58 起渐显，0.88 满显。默认视角(0.677)只是
-      // 淡淡一层，滚轮放大才逐格清晰——「缩放发现城市这一层」更有层次感。
+      // 城市层分级：zoom≥0.34 起渐显，0.62 满显。
+      // 默认视角 zoom≈0.677 即满显——用户打开主页就该看到「城市这一层」，
+      // 而不是必须滚轮放大才发现（前两版阈值 0.58/0.30，默认视角几乎不可见，
+      // 被反馈成「城市划分没实现」）。远景 zoom<0.34 仍隐藏，避免整球糊成亮斑。
       const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
-      const cityMix = Math.max(0, Math.min(1, (zoom - 0.58) / 0.30));
+      const cityMix = Math.max(0, Math.min(1, (zoom - 0.34) / 0.28));
       gl.uniform1i(loc.cities, 2);
       gl.uniform1f(loc.cityMix, cityMix);
     }

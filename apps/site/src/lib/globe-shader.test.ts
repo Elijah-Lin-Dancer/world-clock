@@ -89,5 +89,38 @@ describe('globe shader 源码', () => {
       expect(FRAG).not.toContain('uCities');
       expect(FRAG).not.toContain('uCityMix');
     });
+
+    /* 城市层曾被反馈两次「没实现」：纹理在、shader 在，但默认视角的 cityMix
+     * 只有 0.32，肉眼看不见。用户不会先放大再判断，所以「默认视角必须满显」
+     * 是一条要钉住的可见性底线，不是审美偏好。 */
+    it('城市层在默认视角就满显（阈值过高会被看成"没实现"）', () => {
+      const src = readFileSync(join(process.cwd(), 'src/lib/globe.ts'), 'utf8');
+      const num = (re: RegExp): number => {
+        const m = src.match(re);
+        expect(m, `找不到常量：${re}`).not.toBeNull();
+        return Number(m![1]);
+      };
+      const camZ = num(/const CAM_Z = ([\d.]+);/);
+      const min = num(/const CAM_Z_MIN = ([\d.]+);/);
+      const max = num(/const CAM_Z_MAX = ([\d.]+);/);
+      const grade = src.match(
+        /cityMix = Math\.max\(0, Math\.min\(1, \(zoom - ([\d.]+)\) \/ ([\d.]+)\)\)/,
+      );
+      expect(grade, '找不到 cityMix 分级表达式').not.toBeNull();
+      const start = Number(grade![1]);
+      const span = Number(grade![2]);
+
+      const defaultZoom = (max - camZ) / (max - min);
+      const mixAtDefault = Math.max(0, Math.min(1, (defaultZoom - start) / span));
+      expect(mixAtDefault, `默认视角 cityMix 只有 ${mixAtDefault.toFixed(2)}，城市层会看不见`).toBeGreaterThanOrEqual(1);
+    });
+
+    it('城市纹理的填充/边缘足够亮（46/210 在默认视角几乎不可辨）', () => {
+      const py = readFileSync(join(process.cwd(), 'scripts/gen-earth-cities.py'), 'utf8');
+      const fill = Number(py.match(/^FILL = (\d+)/m)?.[1] ?? 0);
+      const edge = Number(py.match(/^EDGE = (\d+)/m)?.[1] ?? 0);
+      expect(fill, 'FILL 太暗').toBeGreaterThanOrEqual(70);
+      expect(edge, 'EDGE 太暗').toBeGreaterThanOrEqual(240);
+    });
   });
 });
