@@ -132,6 +132,11 @@ export interface GlobeHandle {
   projectPoint(lat: number, lng: number, alt?: number): { x: number; y: number; visible: boolean };
   /** 时间漫游（批次3）：分钟偏移 ±720，null 恢复真实时钟 */
   setSunOffset(minutes: number | null): void;
+  /**
+   * 边界三通道权重（批次1，主页专属）：[国界, 洲界, 时区界]，0–1。
+   * 页面层按缩放级别给不同组合；球体缩放本身不改变 shader。
+   */
+  setBorderWeights(weights: readonly [number, number, number]): void;
   /** 当前直射点，供 UI 显示「太阳在 xx」 */
   sun(): SubsolarPoint;
   /**
@@ -149,6 +154,11 @@ interface Options {
   intro?: boolean;
   /** 陆地掩码地址，默认 `${BASE_URL}earth-mask.png` */
   maskUrl?: string;
+  /**
+   * 边界纹理地址（R=国界 G=洲界 B=时区界）。仅主页传；二级页不传 → 用基础 shader，
+   * 渲染路径与成本完全不变。传入后 shader 多一次纹理采样 + 一次 mix。
+   */
+  bordersUrl?: string;
   /**
    * 覆盖太阳直射点（度）。只为两件事存在：
    * 1. ACCEPTANCE M5-3 的取证——必须在春分/夏至/秋分三个时刻各截一张图，
@@ -183,7 +193,7 @@ void main() {
  * 片元着色器。导出仅为测试（GLSL 语法防回归：尾逗号等 TS 合法但 GLSL 非法的写法），
  * 运行时无额外成本——懒加载模块内不构建 WebGL 上下文。
  */
-export const FRAG = `
+const FRAG_BASE = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -194,6 +204,7 @@ uniform vec2  uRes;      // drawingBuffer 尺寸（物理像素）
 uniform vec4  uCam;      // x=spin(rad) y=pitch(rad) z=camZ w=focal
 uniform vec3  uSun;      // 太阳方向（地理空间单位向量）
 uniform sampler2D uMap;  // 陆地掩码：1=陆地 0=海洋
+/*__BORDER_UNIFORMS__*/
 
 const float PI  = 3.141592653589793;
 const float TAU = 6.283185307179586;
@@ -346,6 +357,8 @@ void main() {
   float lampGlow = lamp * lampDot * night * smoothstep(0.12, -0.04, lam);
   col += vec3(1.0, 0.72, 0.34) * lampGlow * 0.9;
 
+  /*__BORDER_DRAW__*/
+
   // 球缘大气：法线越背离视线越亮。指数 6 让亮圈收得很紧，只在最外 ~1.5% 可见。
   // 夜面几乎不给（0.04）：否则整颗球会被一圈青光描边，比背景还亮，很假
   float rim = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 6.0);
@@ -373,6 +386,37 @@ void main() {
   float outAlpha = mix(haloEdge * 0.38, 1.0, cover);
   gl_FragColor = vec4(outCol, outAlpha);
 }`;
+
+/**
+ * 基础 shader（无边界层）。二级页与 globe-shader.test 断言的都是它。
+ * 两个 `/*__BORDER_*__*\/` 占位是合法 GLSL 注释，编译期无副作用。
+ */
+export const FRAG = FRAG_BASE;
+
+/**
+ * 带边界层的 shader（仅主页）：编译期字符串替换注入，基础 shader 一个字节不改。
+ * 三通道纹理 R=国界 G=洲界 B=时区界，uBorderMix 三个权重由页面层按缩放级别给出。
+ * 夜面边界压暗一档但保留（否则夜半球没有行政区划感），又不能盖过城市灯光。
+ */
+export const FRAG_WITH_BORDERS = FRAG_BASE
+  .replace(
+    '/*__BORDER_UNIFORMS__*/',
+    `uniform sampler2D uBorders;
+uniform vec3 uBorderMix;`,
+  )
+  .replace(
+    '/*__BORDER_DRAW__*/',
+    `  vec3 bd = texture2D(uBorders, vec2(0.5 + lng / TAU, 0.5 - lat / PI)).rgb;
+  float bCountry   = bd.r * uBorderMix.x;
+  float bContinent = bd.g * uBorderMix.y;
+  float bZone      = bd.b * uBorderMix.z;
+  float borderAmt = clamp(bCountry + bContinent + bZone, 0.0, 1.0);
+  vec3 borderInk = vec3(0.92, 0.90, 0.78) * bCountry
+                 + vec3(0.35, 0.92, 0.82) * bContinent
+                 + vec3(0.82, 0.55, 0.96) * bZone;
+  float borderLight = mix(0.46, 1.0, day);
+  col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);`,
+  );
 
 /* ── GL 辅助 ──────────────────────────────────────────── */
 
@@ -520,18 +564,22 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   if (!gl) throw new Error('globe: WebGL 不可用');
 
-  // 本 shader 只用 4 个片元 uniform 槽位（uCam / uSun / uMap / uRes）。
-  // WebGL 规范保证至少 16 个，这个检查只是为了不让「上限为 0」的假实现混过去
+  // 基础 shader 用 4 个片元 uniform 槽位（uCam / uSun / uMap / uRes），
+  // 带边界版多 2 个（uBorders / uBorderMix）。WebGL 规范保证至少 16 个，
+  // 这个检查只是为了不让「上限为 0」的假实现混过去。
+  const withBorders = Boolean(options.bordersUrl);
   const maxVec = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
-  if (maxVec < 8) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
+  if (maxVec < (withBorders ? 10 : 8)) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
 
-  const program = linkProgram(gl, VERT, FRAG);
+  const program = linkProgram(gl, VERT, withBorders ? FRAG_WITH_BORDERS : FRAG);
 
   const loc = {
     res: gl.getUniformLocation(program, 'uRes'),
     cam: gl.getUniformLocation(program, 'uCam'),
     sun: gl.getUniformLocation(program, 'uSun'),
     map: gl.getUniformLocation(program, 'uMap'),
+    borders: withBorders ? gl.getUniformLocation(program, 'uBorders') : null,
+    borderMix: withBorders ? gl.getUniformLocation(program, 'uBorderMix') : null,
   };
   const aPos = gl.getAttribLocation(program, 'aPos');
 
@@ -570,6 +618,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let nextSunAt = 0;
   /** 时间漫游偏移（分钟，±12h）。null = 按真实时钟 */
   let sunOffsetMin: number | null = null;
+  /** 边界三通道权重，页面层按缩放级别设置（默认全关） */
+  let borderWeights: readonly [number, number, number] = [0, 0, 0];
 
   // 拖拽状态。必须在 `frame` 之前声明：`frame` 每帧都会读它，
   // 放到后面虽然运行时不炸（闭包），但 TS 的 use-before-declare 检查会拦。
@@ -579,6 +629,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   const anchors = new Map<string, HTMLDivElement>();
   const lastTransform = new Map<string, string>();
+  /** 已创建的纹理，destroy 时统一释放（含 mask 与可选的边界图） */
+  const textures: WebGLTexture[] = [];
 
   /* 尺寸 */
 
@@ -770,6 +822,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     gl.uniform4f(loc.cam, spin, pitch, camZ, FOCAL);
     gl.uniform3f(loc.sun, sunVec[0], sunVec[1], sunVec[2]);
     gl.uniform1i(loc.map, 0);
+    if (withBorders) {
+      gl.uniform1i(loc.borders, 1);
+      gl.uniform3f(loc.borderMix, borderWeights[0], borderWeights[1], borderWeights[2]);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
@@ -959,12 +1015,23 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   const ready = (async (): Promise<void> => {
     const tex = await loadMaskTexture(gl, maskUrl);
+    textures.push(tex);
     if (destroyed) {
-      gl.deleteTexture(tex);
       return;
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (withBorders && options.bordersUrl) {
+      // loadMaskTexture 内部 bindTexture 绑到「当前活动单元」，先切到 1 再加载，
+      // 否则会覆盖刚绑到单元 0 的 mask。
+      gl.activeTexture(gl.TEXTURE1);
+      const borderTex = await loadMaskTexture(gl, options.bordersUrl);
+      textures.push(borderTex);
+      if (destroyed) {
+        return;
+      }
+      gl.activeTexture(gl.TEXTURE0); // 恢复默认单元，draw() 不依赖活动单元状态
+    }
     updateSun(performance.now());
     // 首帧同步画一次，保证 ready resolve 时像素已经在 canvas 上
     draw();
@@ -1045,6 +1112,11 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         sunPoint = subsolarPoint(at);
       }
     },
+    /** 边界三通道权重 [国界, 洲界, 时区界]（主页专属，基础 shader 无 uniform 直接忽略） */
+    setBorderWeights(weights: readonly [number, number, number]) {
+      borderWeights = weights;
+      if (running) draw();
+    },
     destroy() {
       destroyed = true;
       stop();
@@ -1060,6 +1132,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       host.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('visibilitychange', onVisibility);
       for (const id of [...anchors.keys()]) dropAnchor(id);
+      for (const tex of textures) gl.deleteTexture(tex);
       gl.deleteBuffer(quad);
       gl.deleteProgram(program);
     },

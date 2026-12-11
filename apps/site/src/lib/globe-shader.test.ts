@@ -7,7 +7,7 @@
  * 页面静默降级 —— 本地 build 与 astro check 都拦不住这种错。
  */
 import { describe, expect, it } from 'vitest';
-import { FRAG } from './globe';
+import { FRAG, FRAG_WITH_BORDERS } from './globe';
 
 describe('globe shader 源码', () => {
   it('不含尾逗号（GLSL 非法，TS 合法——曾让球体静默消失）', () => {
@@ -18,5 +18,22 @@ describe('globe shader 源码', () => {
     for (const uniform of ['uRes', 'uCam', 'uSun', 'uMap']) {
       expect(FRAG).toContain(uniform);
     }
+  });
+
+  describe('边界变体（主页专属）', () => {
+    it('注入后不含尾逗号', () => {
+      expect(FRAG_WITH_BORDERS).not.toMatch(/,\s*\)/);
+    });
+    it('两个占位符都被真实代码替换，没有残留 GLSL 注释', () => {
+      expect(FRAG_WITH_BORDERS).not.toContain('__BORDER_');
+      expect(FRAG_WITH_BORDERS).toContain('uniform sampler2D uBorders');
+      expect(FRAG_WITH_BORDERS).toContain('uniform vec3 uBorderMix');
+      expect(FRAG_WITH_BORDERS).toContain('texture2D(uBorders');
+    });
+    it('基础变体保留占位注释且完全不提 uBorders（二级页零开销）', () => {
+      expect(FRAG).toContain('__BORDER_UNIFORMS__');
+      expect(FRAG).not.toContain('uniform sampler2D uBorders');
+      expect(FRAG).not.toContain('texture2D(uBorders');
+    });
   });
 });

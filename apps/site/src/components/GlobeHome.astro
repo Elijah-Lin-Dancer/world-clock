@@ -578,10 +578,13 @@ const starsB = starShadows(1337, 38);
           const handle = mod.mountGlobe(canvas, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             sunOverride,
+            bordersUrl: `${import.meta.env.BASE_URL}earth-borders.png`,
           });
           globe = handle;
           return handle.ready.then(() => {
             stage.dataset.globeState = 'ready';
+            // 全球视图：洲界明显、国界中等、时区界留到放大后才亮（批次3 按 camZ 分级）
+            handle.setBorderWeights([0.55, 0.85, 0]);
             syncGlobe();
             if (wantSpin) handle.setSpinMode('spin');
             arcsLoop();

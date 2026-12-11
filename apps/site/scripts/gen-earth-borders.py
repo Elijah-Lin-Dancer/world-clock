@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""
+生成地球边界纹理 `apps/site/public/earth-borders.png`（RGB，2048×1024）。
+
+三个通道各存一种边界，shader 采样后按缩放级别选择性显示：
+  R = 国界（细线）
+  G = 洲界（较粗，只保留陆地内部的洲际分界，不沿海岸线）
+  B = 时区界（细线，只保留陆地内部）
+
+为什么烘焙进纹理而不是运行时画矢量：
+- 构建期一次性任务，运行时零开销（shader 多一次采样）
+- 与海陆掩码共用同一套等距圆柱投影，UV 完全对齐
+
+数据源（公有领域，与 earth-mask.png 的 ne_50m_land 同源）：
+  ne_50m_admin_0_boundary_lines_land.geojson  国界线
+  ne_50m_admin_0_countries.geojson            国家多边形（CONTINENT 字段）
+  ne_10m_time_zones.geojson                   时区多边形
+
+用法：
+    python3 apps/site/scripts/gen-earth-borders.py \\
+      /tmp/ne_50m_admin_0_boundary_lines_land.geojson \\
+      /tmp/ne_50m_admin_0_countries.geojson \\
+      /tmp/ne_10m_time_zones.geojson \\
+      apps/site/public/earth-borders.png
+
+输出约定（改这里必须同步改 globe.ts）：R=国界 G=洲界 B=时区界，白=有线。
+"""
+
+import json
+import sys
+
+from PIL import Image, ImageDraw
+from shapely.geometry import shape
+from shapely.ops import unary_union
+
+W, H = 2048, 1024
+
+
+def load(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def xy(lon, lat):
+    """等距圆柱投影：经纬度 → 纹理像素（与 earth-mask 同一约定）"""
+    return ((lon + 180.0) / 360.0 * W, (90.0 - lat) / 180.0 * H)
+
+
+def coords_of(geom):
+    """递归取出几何对象里所有线段的经纬度坐标序列"""
+    gt = geom.geom_type
+    if gt == "LineString":
+        yield list(geom.coords)
+    elif gt == "MultiLineString":
+        for line in geom.geoms:
+            yield list(line.coords)
+    elif gt == "Polygon":
+        yield list(geom.exterior.coords)
+    elif gt == "MultiPolygon":
+        for poly in geom.geoms:
+            yield list(poly.exterior.coords)
+    elif gt == "LinearRing":
+        yield list(geom.coords)
+
+
+def paint(layer, geoms, width, value=255):
+    """把一组 shapely 几何画进单通道图层（ImageDraw 跨 180° 经线自然断开）"""
+    draw = ImageDraw.Draw(layer)
+    for geom in geoms:
+        for coords in coords_of(geom):
+            if len(coords) < 2:
+                continue
+            pts = [xy(lon, lat) for lon, lat, *_ in coords]
+            draw.line(pts, fill=value, width=width, joint="curve")
+    return layer
+
+
+def main():
+    borders_src, countries_src, tz_src, dst = sys.argv[1:5]
+
+    countries = load(countries_src)["features"]
+    land = unary_union([shape(f["geometry"]) for f in countries])
+    # 内缩 0.15°：把海岸线从「洲界/时区界」里剔掉，只留陆地内部的分界线。
+    # 不内缩的话洲界会沿着海岸线描一圈，和已有的 shore 青色描边打架。
+    inner = land.buffer(-0.15)
+
+    # ── R 通道：国界 ──────────────────────────────────────
+    border_lines = load(borders_src)["features"]
+    r = paint(Image.new("L", (W, H), 0), [shape(f["geometry"]) for f in border_lines], 2)
+
+    # ── G 通道：洲界（同洲合并 → 取环 → 裁到陆地内部） ──────
+    by_continent = {}
+    for f in countries:
+        cont = f["properties"].get("CONTINENT")
+        if not cont:
+            continue
+        by_continent.setdefault(cont, []).append(shape(f["geometry"]))
+    cont_lines = []
+    for cont, geoms in by_continent.items():
+        merged = unary_union(geoms)
+        if merged.is_empty:
+            continue
+        cont_lines.append(merged.boundary.intersection(inner))
+    g = paint(Image.new("L", (W, H), 0), cont_lines, 3)
+
+    # ── B 通道：时区界（多边形环 → 裁到陆地内部） ──────────
+    tz_geoms = [shape(f["geometry"]) for f in load(tz_src)["features"]]
+    tz_lines = [geom.boundary.intersection(inner) for geom in tz_geoms]
+    b = paint(Image.new("L", (W, H), 0), tz_lines, 2)
+
+    out = Image.merge("RGB", (r, g, b))
+    out.save(dst, optimize=True)
+    print(f"{dst}: {W}x{H} 国界/洲界/时区界三通道，{len(border_lines)} 国界线 / {len(by_continent)} 洲 / {len(tz_geoms)} 时区")
+
+
+if __name__ == "__main__":
+    main()
