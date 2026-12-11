@@ -20,6 +20,8 @@
  */
 import SiteNav from './SiteNav.astro';
 import { citySlugOf, listCities } from '@world-clock/tz-core';
+// 全量城市入口（ADR 0017）：主页只做构建期消费（算城市层的点），不进客户端闭包
+import { allCities } from '@world-clock/tz-core/all-cities';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -30,6 +32,38 @@ interface Props {
 const { lang, altHref } = Astro.props;
 const messages = messagesFor(lang);
 const base = lang === 'zh' ? '' : '/en';
+
+/**
+ * 城市层（第 7 条反馈）：球面上「城市这一层」的点位。
+ *
+ * 为什么构建期算好塞进 HTML，而不是客户端再拉一次城市表：
+ * 客户端的 all-cities 是 15 KB 的懒加载块（ADR 0017 的首屏判据），
+ * 为了几个点把它拉进首屏不值；构建期算完只剩 2–3 KB 的紧凑数组。
+ *
+ * 选取规则：按人口降序，**每个国家最多 5 座**。单纯取人口 top N 会把
+ * 印度+中国+美国塞满 400 个点、非洲几乎空白，看起来像「点到哪哪没人」；
+ * 按国家配额，点铺开成真实的城市分布。每国第一座强制 `rank ≥ 2`，
+ * 保证哪怕小国也能在近景看到名字。
+ */
+const CITY_DOT_BUDGET = 420;
+const CITY_DOT_PER_COUNTRY = 5;
+
+const cityDots = ((): [number, number, string, number][] => {
+  const byCountry = new Map<string, number>();
+  const picked: [number, number, string, number][] = [];
+  const sorted = [...allCities({ locale: lang })].sort((a, b) => b.population - a.population);
+  for (const c of sorted) {
+    const seen = byCountry.get(c.countryCode) ?? 0;
+    if (seen >= CITY_DOT_PER_COUNTRY) continue;
+    byCountry.set(c.countryCode, seen + 1);
+    const byPop = c.population >= 8_000_000 ? 3 : c.population >= 3_000_000 ? 2 : c.population >= 800_000 ? 1 : 0;
+    const rank = seen === 0 ? Math.max(2, byPop) : byPop;
+    picked.push([Number(c.lat.toFixed(2)), Number(c.lng.toFixed(2)), lang === 'zh' ? c.city : c.cityEn, rank]);
+    if (picked.length >= CITY_DOT_BUDGET) break;
+  }
+  return picked;
+})();
+
 
 /**
  * 默认对比：北京 × 伦敦。与时钟页同一对——它们是 FEATURES 里最典型的组合，
@@ -93,6 +127,9 @@ const starsB = starShadows(1337, 38);
         主页在 BaseLayout 上锁了 darkPage，这里保留属性作为双保险。
       -->
       <canvas data-role="globe-canvas" role="img" aria-label={t(lang, 'globe.alt')}></canvas>
+      <!-- 城市层点位（第 7 条反馈）：[lat, lng, name, rank] 紧凑数组，客户端画在独立的
+           canvas 覆盖层上。只有放大到近景才出现（阈值见 globe.ts 的 CITY_LAYER_FROM）。 -->
+      <script type="application/json" data-role="globe-city-dots" set:html={JSON.stringify(cityDots)} />
       <!-- 飞行弧线层（批次3）：已选城市链的大圆弧，客户端每帧重画 -->
       <svg class="globe-arcs" data-role="globe-arcs" aria-hidden="true"></svg>
       <!-- 城市点 ↔ 时间卡连线层（本轮重做）：真实几何连线，客户端每帧重画。
@@ -176,8 +213,26 @@ const starsB = starShadows(1337, 38);
       <p class="dock-empty" data-role="dock-empty">{t(lang, 'home.dockEmpty')}</p>
     </section>
 
+    <!-- 定位（第 5 条反馈）：自动尝试一次，失败后这颗按钮就是重试入口。
+         浏览器要求「用户手势」才给位置（Safari 尤其严格），所以不能只靠自动那次。 -->
+    <button
+      type="button"
+      class="here-btn"
+      data-role="here-btn"
+      title={t(lang, 'home.hereBtn')}
+      aria-label={t(lang, 'home.hereBtn')}
+      data-label-here={t(lang, 'home.here')}
+      data-label-denied={t(lang, 'home.hereDenied')}
+    >
+      <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" stroke-linejoin="round" />
+        <circle cx="12" cy="10" r="2.6" />
+      </svg>
+    </button>
+
     <!-- 时间漫游：独立浮在右下角（用户要求——底部只留城市卡，滑条别占中轴）。 -->
     <div class="time-roam" data-role="time-roam">
+
       <div class="roam-head">
         <span class="roam-title">{t(lang, 'home.timeTravel')}</span>
         <span class="roam-readout font-mono" data-role="roam-label">{t(lang, 'home.timeNow')}</span>
@@ -583,6 +638,63 @@ const starsB = starShadows(1337, 38);
       render();
     }
 
+    /**
+     * 城市层点位：构建期写进 HTML 的紧凑数组 → 渲染器的 canvas 覆盖层。
+     *
+     * 解析失败不抛：城市层只是「看得见的分层」，坏了不该连累球体本身。
+     */
+    function syncCityDots(): void {
+      if (!globe) return;
+      const el = root.querySelector<HTMLScriptElement>('[data-role="globe-city-dots"]');
+      if (!el?.textContent) return;
+      try {
+        const rows = JSON.parse(el.textContent) as [number, number, string, number][];
+        globe.setCityDots(rows.map(([lat, lng, name, rank]) => ({ lat, lng, name, rank })));
+      } catch {
+        /* 城市层缺席，球体照常 */
+      }
+    }
+
+    /* ── 「你在这里」（第 5 条反馈）─────────────────────────
+     * 自动尝试一次浏览器定位，成功就在球上打一个薄荷色脉冲标记并转过去。
+     * 被拒绝/超时不清空任何东西：按钮留着，点一下再试——Safari 与 Chrome
+     * 都会因为「没有用户手势」直接拒绝自动请求，只靠自动那次等于没做。
+     */
+    const hereBtn = root.querySelector<HTMLButtonElement>('[data-role="here-btn"]');
+    const hereLabel = hereBtn?.dataset.labelHere ?? '';
+
+    function paintHere(lat: number, lng: number): void {
+      if (!globe) return;
+      globe.setHere({ lat, lng, label: hereLabel });
+      globe.focusLng(lng);
+      if (hereBtn) {
+        hereBtn.dataset.state = 'on';
+        hereBtn.title = hereLabel;
+        hereBtn.setAttribute('aria-label', hereLabel);
+      }
+    }
+
+    function locate(): void {
+      const geo = navigator.geolocation;
+      if (!geo) {
+        if (hereBtn) hereBtn.dataset.state = 'denied';
+        return;
+      }
+      if (hereBtn && hereBtn.dataset.state !== 'on') hereBtn.dataset.state = 'busy';
+      geo.getCurrentPosition(
+        (pos) => paintHere(pos.coords.latitude, pos.coords.longitude),
+        () => {
+          if (hereBtn && hereBtn.dataset.state !== 'on') {
+            hereBtn.dataset.state = 'denied';
+            hereBtn.title = hereBtn.dataset.labelDenied ?? '';
+          }
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 600_000 },
+      );
+    }
+
+    hereBtn?.addEventListener('click', locate);
+
     function initGlobe(): void {
       const stage = root.querySelector<HTMLElement>('[data-role="globe-stage"]');
       const canvas = stage?.querySelector<HTMLCanvasElement>('[data-role="globe-canvas"]');
@@ -628,6 +740,9 @@ const starsB = starShadows(1337, 38);
             // 具体显现比例由渲染器按 camZ 分级（见 effectiveBorderWeights）。
             handle.setBorderWeights([0.62, 0.9, 0.78]);
             syncGlobe();
+            syncCityDots();
+            // 等进场推近动画（1.8s）走完再弹定位权限，别和镜头运动抢注意力
+            window.setTimeout(locate, 1600);
             if (wantSpin) handle.setSpinMode('spin');
             arcsLoop();
           });

@@ -21,6 +21,7 @@ import { BUILD_INSTANT } from '../lib/zone-page';
 import { countryPageHeading, type CountryPageModel } from '../lib/country-page';
 import { dateLong, offsetLabel, splitHours, timeHMS } from '../lib/time-format';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
+import COUNTRY_MAPS from '../lib/country-maps.json';
 
 interface Props {
   lang: Lang;
@@ -33,6 +34,27 @@ const m = messagesFor(lang);
 
 const base = lang === 'zh' ? '' : '/en';
 const colon = lang === 'zh' ? '：' : ': ';
+
+/**
+ * 国旗与地图（用户第 3、6 条反馈）。
+ *
+ * 两张资源都是**构建期静态文件**（`public/flags/{cc}.svg`、`public/country-maps/{slug}.svg`），
+ * 页面只写 `<img>`：国旗 17 面共 264 KB、地图 17 张共 800 KB，
+ * 放在 public 下按需加载，比内联进 34 个 HTML 省得多。
+ *
+ * 缺文件时组件自动不渲染（`COUNTRY_MAPS[slug]` 未命中），
+ * 而不是给用户一个破图 —— 这层判断放在页面里，而不是靠构建时人肉保证。
+ */
+// 静态资源在 public 根下，**不带语言前缀**：`/en/flags/cn.svg` 是 404
+// （`base` 是页面路由前缀，不是资源前缀）
+const assetBase = import.meta.env.BASE_URL;
+const flagUrl = model.countryCode ? `${assetBase}flags/${model.countryCode.toLowerCase()}.svg` : null;
+const map = (COUNTRY_MAPS as Record<string, { width: number; height: number; cities: number; borderless: boolean }>)[
+  model.slug
+];
+// 地图按语言各一张：SVG 里的城市名是文字，不能靠 CSS 切换
+const mapUrl = map ? `${assetBase}country-maps/${model.slug}${lang === 'en' ? '.en' : ''}.svg` : null;
+
 
 /**
  * 跨区差的拆解。整数小时时省略分钟，别让用户读「3 小时 0 分」。
@@ -103,8 +125,19 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
 
     <section class="mt-5 sm:mt-8">
       <p class="label">{t(lang, 'countrypage.kicker')}</p>
-      <h1 class="mt-2.5 break-words text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
-        {countryPageHeading(model, lang)}
+      <h1 class="mt-2.5 flex items-center gap-3 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+        {flagUrl && (
+          <img
+            class="country-flag"
+            src={flagUrl}
+            alt={tf(lang, 'countrypage.flagAlt', { country: model.country })}
+            width="48"
+            height="36"
+            loading="eager"
+            decoding="async"
+          />
+        )}
+        <span class="break-words">{countryPageHeading(model, lang)}</span>
       </h1>
       <p class="mt-2 text-sm text-ink-dim">
         {tf(lang, 'countrypage.zonesIntro', { n: model.zones.length })}
@@ -150,6 +183,33 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         </span>
       </div>
     </section>
+
+    {/* 本国地图（用户第 3 条反馈）：城市点 + 时区色带 + 一级行政区界线。
+        放在时区一览之前 —— 先看「这些时区长在哪片地上」，再读具体钟点。 */}
+    {
+      mapUrl && map && (
+        <section class="mt-8" aria-labelledby="map-label">
+          <h2 class="text-sm font-semibold" id="map-label">
+            {t(lang, 'countrypage.mapTitle')}
+          </h2>
+          <p class="mt-1 text-xs leading-relaxed text-ink-faint">
+            {map.borderless
+              ? tf(lang, 'countrypage.mapNoteNoBorder', { n: map.cities })
+              : tf(lang, 'countrypage.mapNote', { n: map.cities })}
+          </p>
+          <figure class="country-map mt-3">
+            <img
+              src={mapUrl}
+              alt={tf(lang, 'countrypage.mapAlt', { country: model.country })}
+              width={map.width}
+              height={map.height}
+              loading="lazy"
+              decoding="async"
+            />
+          </figure>
+        </section>
+      )
+    }
 
     {/* 境内时区一览：横向对照，时区页给不出这一层。 */}
     <section class="mt-8" aria-labelledby="zones-label">

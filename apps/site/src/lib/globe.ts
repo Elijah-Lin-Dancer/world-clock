@@ -70,6 +70,24 @@ const PITCH_LIMIT = 1.15;
  */
 const MAX_CITY_POINTS = 16;
 
+/**
+ * 城市层（城市点 + 城市名 + 光斑）的显现区间，按 zoom = (CAM_Z_MAX−camZ)/(MAX−MIN)。
+ *
+ * 默认视角 zoom≈0.677 —— 必须落在区间外（大球只留洲界/国界，这是用户
+ * 第 4 条反馈的原始要求）；滚一格（×1.22）后 zoom≈0.795，混到 0.47，
+ * 屏幕上已经是一片看得见的城市点；0.90 满显。
+ *
+ * 这两个数被 `globe-shader.test.ts` 直接读去做数值验算：曾经把起点定在
+ * 0.72 而滚轮的单格只到 0.70 附近，用户滚了也说「没实现」。
+ */
+export const CITY_LAYER_FROM = 0.7;
+export const CITY_LAYER_FULL = 0.9;
+
+/** zoom（0 远、1 近）→ 城市层显现比例 0–1。shader 光斑与 canvas 点共用同一档 */
+export function cityLayerMix(zoom: number): number {
+  return Math.max(0, Math.min(1, (zoom - CITY_LAYER_FROM) / (CITY_LAYER_FULL - CITY_LAYER_FROM)));
+}
+
 export interface GlobeCity {
   /** 稳定 id，用于锚点与 data 属性（只能含 [a-z0-9-]） */
   readonly id: string;
@@ -94,6 +112,23 @@ export interface GlobeCity {
 
 export type SpinMode = 'follow' | 'spin';
 
+/**
+ * 城市层（用户第 7 条反馈）的一个点。
+ *
+ * 与 `GlobeCity` 是两回事：`GlobeCity` 是**会展开时间卡与钉子**的 16 个主角，
+ * 这里是「地图上的城市这一层」——几百个只有点（近景再带名字）的次级城市。
+ * 用 canvas 画而不是 DOM：几百个绝对定位元素每帧改 transform，在 4× CPU 节流的
+ * 机器上会把主线程吃满；canvas 一次 clear + N 个 arc 便宜一个数量级。
+ */
+export interface GlobeCityDot {
+  readonly lat: number;
+  readonly lng: number;
+  /** 城市名（按当前语言）。近景才画，远景只画点 */
+  readonly name: string;
+  /** 0–3：越大越是「主要城市」，决定点半径与名字的优先权 */
+  readonly rank: number;
+}
+
 export interface GlobeHandle {
   /** 首帧画完（纹理已就绪）。ClockApp 等它再摘掉占位球，避免白块跳变。 */
   readonly ready: Promise<void>;
@@ -102,8 +137,25 @@ export interface GlobeHandle {
    * id 相同的锚点会被复用，标签 DOM 不重建，焦点与悬停状态不丢。
    */
   setCities(next: readonly GlobeCity[]): void;
+  /**
+   * 城市层（第 7 条反馈）：几百个次级城市点，**只在放大时**出现。
+   *
+   * 为什么单独一层而不是并进 `setCities`：`setCities` 每个城市要建锚点、量标签、
+   * 跑避让布局，上限 16；城市层是「面上的分布」，要的是几百个廉价点。
+   * 两者混在一起，结果就是「要么只有 16 个点、要么布局器被 400 个标签拖死」。
+   */
+  setCityDots(next: readonly GlobeCityDot[]): void;
+  /**
+   * 「你在这里」（第 5 条反馈）：访问者的真实位置，**常显**、与城市点区分开。
+   *
+   * 传 null 清除。位置不吸附到最近的城市——用户要的是「我在球上的哪个点」，
+   * 吸到城市名上反而告诉他一个错的位置（市界内 20km 外的人会被标到市中心）。
+   */
+  setHere(point: { lat: number; lng: number; label: string } | null): void;
   /** 视角对准这些城市的中点 */
   focus(cities: readonly GlobeCity[]): void;
+  /** 视角对准某条经线（定位到访客位置后转过去用） */
+  focusLng(lng: number): void;
   /**
    * 取某个城市的「锚点元素」。本模块每帧更新它的 `transform` 与
    * `data-visible`，并做标签避让后写入 `data-place` / `data-shown`。
@@ -659,6 +711,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   const animate = !options.reducedMotion;
 
   let cities: readonly GlobeCity[] = [];
+  /** 城市层：次级城市点（canvas 绘制，见 GlobeCityDot） */
+  let cityDots: readonly GlobeCityDot[] = [];
+  /** 城市层覆盖画布。仅主页（传了 citiesUrl）创建；二级页为 null，零开销 */
+  let dotsCanvas: HTMLCanvasElement | null = null;
+  let dotsCtx: CanvasRenderingContext2D | null = null;
+  /** 上一帧城市层是否真的画了东西：mix 归零时只清一次，不必每帧 clearRect */
+  let dotsPainted = false;
+  /** 访问者位置（第 5 条反馈）。null = 没定位到，不画 */
+  let herePoint: { lat: number; lng: number; label: string } | null = null;
   let spin = 58 * DEG; // 北京 116.4 与伦敦 −0.1 的环形中点
   let pitch = 0.20;
   /**
@@ -697,8 +758,11 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
    *   国界：中景起显现（zoom≥0.28）
    *   时区界：近景才亮（zoom≥0.62），避免全球视图时区线糊成一片
    */
+  /** 当前缩放级别（0 远、1 近）。边界分级、光斑、城市点都读它，只有一处定义 */
+  const zoomNow = (): number => (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
+
   const effectiveBorderWeights = (): readonly [number, number, number] => {
-    const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
+    const zoom = zoomNow();
     const cont = 1;
     const country = Math.max(0, Math.min(1, (zoom - 0.18) / 0.30));
     const zone = Math.max(0, Math.min(1, (zoom - 0.60) / 0.28));
@@ -727,12 +791,35 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     ch = Math.max(1, Math.round(rect.height));
   };
 
+  /*
+   * 城市层画布：挂在 stage 里、主 canvas 之上、锚点之下。
+   * 用独立 canvas 而不是往 SVG 里塞几百个 <circle>：circle 每帧要改 cx/cy 属性，
+   * 会触发 SVG 重排；canvas 只重画位图，且 clearRect 一次就干净。
+   */
+  if (withCities) {
+    dotsCanvas = document.createElement('canvas');
+    dotsCanvas.className = 'globe-city-layer';
+    dotsCanvas.setAttribute('aria-hidden', 'true');
+    /*
+     * 紧跟主 canvas 之后插入（而不是 appendChild 到末尾）：层叠顺序靠 DOM 而非
+     * z-index —— 后面还有 .globe-links（钉子）与 .globe-anchor（时间卡），
+     * 追加到末尾会把城市点画在钉子与卡片上面。
+     */
+    canvas.insertAdjacentElement('afterend', dotsCanvas);
+    dotsCtx = dotsCanvas.getContext('2d');
+  }
+
   const syncCanvasSize = (): void => {
     const w = Math.round(cw * dpr);
     const h = Math.round(ch * dpr);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
+    }
+    if (dotsCanvas && (dotsCanvas.width !== w || dotsCanvas.height !== h)) {
+      dotsCanvas.width = w;
+      dotsCanvas.height = h;
+      dotsPainted = false;
     }
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
@@ -885,6 +972,145 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     layoutAnchors(now, forceLayout);
   };
 
+  /* ── 城市层（第 7 条反馈：缩放时出现的「城市这一层」）────────
+   *
+   * 前几版只做了贴图光斑，用户三次反馈「没实现」。原因不是没画，而是
+   * **看不出是城市**：4096 宽的纹理跨 360°，赤道上 1 纹素 ≈ 0.11px，
+   * 12 纹素的光斑落屏只有 1.3px，和底图自带的夜间灯光糊在一起。
+   * 所以这一层改成 canvas 点 + 近景城市名：点径按屏幕像素算，与缩放无关地
+   * 保持可辨；名字按 rank 抢占，密度自然由屏幕空间决定。
+   */
+
+  /** 城市名宽度缓存：measureText 是同步布局，每帧对上百个名字调用太贵 */
+  const nameWidth = new Map<string, number>();
+
+  const dotRadius = (rank: number, mix: number): number => (1.0 + rank * 0.5) * (0.6 + 0.8 * mix);
+
+  const NAME_LIMIT = 28;
+
+  const drawCityLayer = (mix: number, now: number): void => {
+    const ctx = dotsCtx;
+    const el = dotsCanvas;
+    if (!ctx || !el) return;
+
+    // 「你在这里」始终要画（默认视角也画），所以清屏条件不能只看城市层的 mix
+    if ((mix <= 0.002 || cityDots.length === 0) && herePoint === null) {
+      // 只在「上一帧画过」时清一次，之后每帧直接返回
+      if (dotsPainted) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, el.width, el.height);
+        dotsPainted = false;
+      }
+      return;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    dotsPainted = true;
+
+    interface Shown {
+      x: number;
+      y: number;
+      r: number;
+      rank: number;
+      name: string;
+    }
+    const shown: Shown[] = [];
+    if (mix > 0.002) {
+      for (const d of cityDots) {
+        const p = project(d.lat, d.lng, spin, pitch, camZ);
+        if (!p.visible) continue;
+        const q = toPx(p, cw, ch);
+        shown.push({ x: q.x, y: q.y, r: dotRadius(d.rank, mix), rank: d.rank, name: d.name });
+      }
+    }
+
+    // 点：深色底环 + 暖白芯。单一颜色的点要么被白天浅绿吞掉，要么在夜面过曝
+    ctx.globalAlpha = 0.30 + 0.70 * mix;
+    for (const s of shown) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r + 1.15, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6, 10, 18, 0.6)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 228, 172, 0.96)';
+      ctx.fill();
+    }
+
+    // 城市名：近景才出，rank 高的先占位，撞了就跳过（不做二次排布，避免抖动）
+    if (mix > 0.5 && shown.length > 0) {
+      const alpha = Math.min(1, (mix - 0.5) / 0.3);
+      ctx.font = '600 10px ui-sans-serif, system-ui, -apple-system, "Noto Sans SC", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+      const named = shown.filter((s) => s.rank >= 2).sort((a, b) => b.rank - a.rank || a.y - b.y);
+      let count = 0;
+      for (const s of named) {
+        if (count >= NAME_LIMIT) break;
+        let w = nameWidth.get(s.name);
+        if (w === undefined) {
+          w = ctx.measureText(s.name).width;
+          nameWidth.set(s.name, w);
+        }
+        const x = s.x + s.r + 4;
+        const y = s.y;
+        const box = { x0: x - 1, y0: y - 6.5, x1: x + w + 1, y1: y + 6.5 };
+        if (box.x1 > cw - 4 || box.y0 < 4) continue;
+        if (placed.some((r) => box.x0 < r.x1 && box.x1 > r.x0 && box.y0 < r.y1 && box.y1 > r.y0)) continue;
+        placed.push(box);
+        count += 1;
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(6, 10, 18, 0.85)';
+        ctx.strokeText(s.name, x, y);
+        ctx.fillStyle = 'rgba(255, 242, 218, 0.96)';
+        ctx.fillText(s.name, x, y);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    /* 「你在这里」：薄荷色脉冲环 + 实心点 + 标签。
+     * 与城市点（暖白小点）在颜色、大小、动效三个维度上都不同，
+     * 用户一眼能认出哪个是自己——这正是「特别显示」的要求。 */
+    if (herePoint) {
+      const p = project(herePoint.lat, herePoint.lng, spin, pitch, camZ);
+      if (p.visible) {
+        const q = toPx(p, cw, ch);
+        for (const phase of [0, 0.5]) {
+          const t = ((now / 2400 + phase) % 1 + 1) % 1;
+          ctx.globalAlpha = (1 - t) * 0.6;
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 5 + t * 17, 0, Math.PI * 2);
+          ctx.strokeStyle = '#2ee6c5';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#2ee6c5';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 4.2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(6,10,18,0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, "Noto Sans SC", sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = 'rgba(6,10,18,0.9)';
+        ctx.strokeText(herePoint.label, q.x + 9, q.y);
+        ctx.fillStyle = '#8ff3e0';
+        ctx.fillText(herePoint.label, q.x + 9, q.y);
+      }
+    }
+  };
+
   const setHovered = (id: string | null): void => {
     if (id === hovered) return;
     hovered = id;
@@ -927,14 +1153,25 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     if (withCities) {
       // 城市层分级：**默认关闭，放大才出**（用户 2026-12-11 明确要求：
       // 「当地图大时只需要国家/洲际层的范围界限，缩放时再展现城市」）。
-      // 默认视角 zoom≈0.677 → cityMix=0；滚到 0.72 开始渐显，0.90 满显。
-      // 前几版反过来（默认满显），在 1000px 高的球面上城市光斑反而糊成噪点。
+      // 阈值与 canvas 点层共用 cityLayerMix，避免「光斑出来了点没出来」的错位。
       const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
-      const cityMix = Math.max(0, Math.min(1, (zoom - 0.72) / 0.18));
       gl.uniform1i(loc.cities, 2);
-      gl.uniform1f(loc.cityMix, cityMix);
+      gl.uniform1f(loc.cityMix, cityLayerMix(zoom));
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
+  /**
+   * 静止状态下的一次完整重绘：球面 shader + 城市层 + 标签锚点。
+   *
+   * 所有「不等 rAF、立刻重绘」的路径（首帧、resize、pinch、拖拽、换城市、
+   * 改边界权重）都必须走这里——否则会出现「球变了城市层没变」的错位，
+   * 表现为缩放后城市点留在上一帧的位置。
+   */
+  const redraw = (now = performance.now(), forceLayout = false): void => {
+    draw();
+    drawCityLayer(cityLayerMix(zoomNow()), now);
+    syncAnchors(now, forceLayout);
   };
 
   /* 进场动画（批次3）：相机从远处推近 + 附加自旋，1.8s ease-out。
@@ -991,8 +1228,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch));
 
     gl.useProgram(program);
-    draw();
-    syncAnchors(now);
+    redraw(now);
 
     raf = requestAnimationFrame(frame);
   };
@@ -1051,8 +1287,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       lastPinchDist = dist;
       if (!running) {
         camZ = targetCamZ;
-        draw();
-        syncAnchors(performance.now());
+        redraw();
       }
       return;
     }
@@ -1072,8 +1307,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
     // 立刻重绘一帧，拖动时不等 rAF（低帧率设备上手感差别很大）
     if (!running) {
-      draw();
-      syncAnchors(performance.now());
+      redraw();
     }
   };
 
@@ -1173,8 +1407,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     measure();
     if (cw !== prevW || ch !== prevH) {
       syncCanvasSize();
-      draw();
-      syncAnchors(performance.now(), true);
+      redraw(performance.now(), true);
     }
   });
   ro.observe(host);
@@ -1216,8 +1449,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     }
     updateSun(performance.now());
     // 首帧同步画一次，保证 ready resolve 时像素已经在 canvas 上
-    draw();
-    syncAnchors(performance.now(), true);
+    redraw(performance.now(), true);
     start();
   })();
 
@@ -1235,10 +1467,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       for (const c of next) ensureAnchor(c.id);
       // 这里不强制做标签布局：此刻页面层还没往锚点里放标签，量到的尺寸全是 0，
       // 强制布局只是白读 16 次 offsetWidth。页面层放完标签会调 invalidateLabelSizes()
-      if (running) {
-        draw();
-        syncAnchors(performance.now());
-      }
+      if (running) redraw();
       // 换城市是明确的意图，镜头必须跟过去（缓动，不瞬移）。
       // 这里只看已选城市（tier ≥ 1）：16 个推荐城市的环形中点没有意义，
       // 而且用户在地球另一侧点了一个城市后，想看的就是那一个。
@@ -1248,10 +1477,22 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         targetSpin = focusSpinLng(focusOn);
       }
     },
+    setCityDots(next) {
+      cityDots = next;
+      if (running) redraw();
+    },
+    setHere(point) {
+      herePoint = point;
+      if (running) redraw();
+    },
     focus(list) {
       if (list.length === 0) return;
       mode = 'follow';
       targetSpin = focusSpinLng(list);
+    },
+    focusLng(lng) {
+      mode = 'follow';
+      targetSpin = lng;
     },
     anchor(id) {
       return anchors.get(id) ?? null;
@@ -1299,7 +1540,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     /** 边界三通道最大权重 [国界, 洲界, 时区界]（主页专属，基础 shader 无 uniform 直接忽略） */
     setBorderWeights(weights: readonly [number, number, number]) {
       borderWeights = weights;
-      if (running) draw();
+      if (running) redraw();
     },
     zoomBy(factor: number) {
       targetCamZ = Math.max(CAM_Z_MIN, Math.min(CAM_Z_MAX, targetCamZ * Math.max(0.2, factor)));
@@ -1327,6 +1568,9 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       host.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('visibilitychange', onVisibility);
       for (const id of [...anchors.keys()]) dropAnchor(id);
+      dotsCanvas?.remove();
+      dotsCanvas = null;
+      dotsCtx = null;
       for (const tex of textures) gl.deleteTexture(tex);
       gl.deleteBuffer(quad);
       gl.deleteProgram(program);

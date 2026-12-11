@@ -205,6 +205,46 @@ body::before {
   }
   .city-hero figcaption a:hover { color: var(--color-mint); }
 
+  /* 国家页的国旗（第 6 条反馈）：挨着 h1，4:3、圆角、一圈极细的描边，
+   * 免得白底国旗（如日本式样的浅色旗）在深色页面上"漂"出去。 */
+  .country-flag {
+    flex: 0 0 auto;
+    width: 2.75rem;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    border-radius: 4px;
+    object-fit: cover;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16), 0 2px 8px rgb(0 0 0 / 0.35);
+  }
+  @media (min-width: 40rem) {
+    .country-flag { width: 3.25rem; }
+  }
+
+  /* 国家页的本国地图（第 3 条反馈）：SVG 本身是深色底，
+   * 用卡片同款描边包起来；宽度铺满内容列，高度交给宽高比。
+   * 地图里已经画了城市名，图下不再重复列清单。 */
+  .country-map {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* 固定高度而不是「按宽度自适应」：17 国的宽高比从 3.9:1（俄罗斯）到 0.96:1
+     * （西班牙）差 4 倍，自适应会让中国页占满一屏、印尼页只剩一条。
+     * 统一高度后每页版面节奏一致，宽扁的国家左右留白，细高的国家上下留白。 */
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    background: #0b1018;
+  }
+  .country-map img {
+    display: block;
+    width: 100%;
+    height: auto;
+    /* 宽扁的国家（俄罗斯 1.9:1）按宽度排满；细高的（西班牙 0.96:1）
+     * 到 26rem 就停，剩下的交给 contain 居中，不裁切也不变形。 */
+    max-height: clamp(15rem, 46vh, 26rem);
+    object-fit: contain;
+  }
+
   /* 时间数字：等宽 + 紧字距，跳分钟时不会左右抖 */
   .clock {
     font-variant-numeric: tabular-nums;
@@ -432,6 +472,24 @@ body::before {
   display: block;
   /* 球体本身不抢点击，标签才是交互目标 */
   pointer-events: auto;
+}
+
+/*
+ * 城市层（第 7 条反馈）：渲染器在运行时插到主 canvas 之后的覆盖画布。
+ * 绝对定位铺满 stage；DOM 顺序在 .globe-links（钉子）与 .globe-anchor（时间卡）之前，
+ * 所以不用 z-index 也自然压在它们下面、盖在主球之上。
+ */
+.globe-city-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+/* 上一行同特异性输给 `.globe-stage canvas`（0,1,1），这里补一个够高的选择器：
+ * 覆盖层一旦吃掉 pointer 事件，整颗球就拖不动了（实测过）。 */
+.globe-stage canvas.globe-city-layer {
+  pointer-events: none;
 }
 
 /*
@@ -1179,11 +1237,16 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
  * 最显眼的位置。用户要求：滑条移到右下角，最下方的城市框位置不动。
  * 这里改成 fixed 右下，让开底部城市卡（--dock-clear 由布局给，缺省 6.4rem）。
  * dock 只留城市卡，仍在底部居中。
+ *
+ * 第二轮（用户：「虽然移动了，但是不太靠下，整体视觉不协调」）：
+ * 桌面把底边压到 1.1rem，与 `right: 1.1rem` 对称——右下角落对齐才「沉」得下去。
+ * 这一带只有 hero-foot 的居中链接行，宽屏下右侧是空的，不会压字。
+ * 窄屏则相反：dock 卡片换行铺满整宽，滑条必须退回它上方（见文件末尾的媒体查询）。
  */
 .time-roam {
   position: fixed;
   right: 1.1rem;
-  bottom: var(--dock-clear, 6.4rem);
+  bottom: 1.1rem;
   z-index: 31;
   width: min(17.5rem, calc(100vw - 2rem));
   padding: 0.5rem 0.8rem 0.55rem;
@@ -1194,6 +1257,59 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   -webkit-backdrop-filter: blur(10px);
   pointer-events: auto;
 }
+@media (max-width: 47.99rem) {
+  /* 移动端：dock 卡片铺满底部一行以上，滑条上移到 dock 顶上，别压卡片 */
+  .time-roam {
+    bottom: var(--dock-clear, 6.4rem);
+    right: 0.75rem;
+  }
+}
+
+/* 定位按钮（第 5 条反馈）：贴在滑条正上方，同一列右对齐。
+ * 36px 的圆形按钮，与 zoom-controls 的尺寸语言一致，但用薄荷色区分「这是关于你的」。 */
+.here-btn {
+  position: fixed;
+  right: 1.1rem;
+  bottom: 6.4rem;
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-panel) 90%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--color-ink-dim);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.here-btn:hover,
+.here-btn:focus-visible {
+  color: var(--color-mint);
+  border-color: color-mix(in srgb, var(--color-mint) 55%, transparent);
+}
+.here-btn[data-state="on"] {
+  color: var(--color-mint);
+  border-color: color-mix(in srgb, var(--color-mint) 70%, transparent);
+  box-shadow: 0 0 0 3px rgb(46 230 197 / 0.14);
+}
+.here-btn[data-state="denied"] { opacity: 0.45; }
+.here-btn[data-state="busy"] { animation: here-pulse 1.1s ease-in-out infinite; }
+@keyframes here-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(46 230 197 / 0.35); }
+  50% { box-shadow: 0 0 0 6px rgb(46 230 197 / 0); }
+}
+@media (max-width: 47.99rem) {
+  /* 移动端滑条在 dock 之上，按钮再往上让一格 */
+  .here-btn { bottom: 11.6rem; right: 0.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .here-btn[data-state="busy"] { animation: none; }
+}
+
 .roam-head {
   display: flex;
   align-items: center;
@@ -1346,6 +1462,31 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
     max-width: none;
     padding: 0.25rem 1.25rem 0.5rem;
     pointer-events: auto;
+  }
+  /* 窄屏的空间不够「球 + 文案 + 滑条 + 时间卡」四段竖排：
+   * 文案留在球下方时，h1 正好落在 fixed dock（83px）与滑条那一带，
+   * 实测 390×844 压成三层叠字。
+   * 所以窄屏把文案挪到球**上方**（与桌面「左上角文案」同一读法），
+   * 主列底部再留出 dock 的净空。 */
+  .hero-main { padding-bottom: 7.6rem; }
+  .hero-copy {
+    order: -1;
+    padding-top: 3.2rem;
+  }
+  .hero-stage { order: 0; }
+  /* footer 链接行在窄屏被 fixed 滑条压住右半（「全部城市 · 全…」）。
+   * 挪到文案上方当一行面包屑：既是内链入口，又不与任何浮层抢底部。 */
+  .hero-foot {
+    order: -1;
+    margin-top: 0;
+    padding: 0.35rem 1.25rem 0.2rem;
+    text-align: left;
+  }
+  .hero-sub {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 }
 
@@ -1616,6 +1757,7 @@ html[data-focus="1"] .hero-dock,
 html[data-focus="1"] .hero-drawer,
 html[data-focus="1"] .hero-foot,
 html[data-focus="1"] .time-roam,
+html[data-focus="1"] .here-btn,
 html[data-focus="1"] .globe-hint {
   opacity: 0;
   pointer-events: none;

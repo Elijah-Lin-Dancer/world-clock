@@ -105,12 +105,13 @@ describe('globe shader 源码', () => {
       const camZ = num(/const CAM_Z = ([\d.]+);/);
       const min = num(/const CAM_Z_MIN = ([\d.]+);/);
       const max = num(/const CAM_Z_MAX = ([\d.]+);/);
-      const grade = src.match(
-        /cityMix = Math\.max\(0, Math\.min\(1, \(zoom - ([\d.]+)\) \/ ([\d.]+)\)\)/,
-      );
-      expect(grade, '找不到 cityMix 分级表达式').not.toBeNull();
-      const start = Number(grade![1]);
-      const span = Number(grade![2]);
+      /* 阈值现在是具名常量 + 纯函数（`cityLayerMix`），shader 光斑与 canvas 点层
+       * 共用同一档。早先各写一份表达式，改一处忘一处，就会出现
+       * 「光斑已出现、城市点还没出现」的错位。 */
+      const start = num(/export const CITY_LAYER_FROM = ([\d.]+);/);
+      const full = num(/export const CITY_LAYER_FULL = ([\d.]+);/);
+      expect(full, '满显阈值必须大于起始阈值').toBeGreaterThan(start);
+      const span = full - start;
 
       const mixAt = (z: number): number => Math.max(0, Math.min(1, (z - start) / span));
       const defaultZoom = (max - camZ) / (max - min);
