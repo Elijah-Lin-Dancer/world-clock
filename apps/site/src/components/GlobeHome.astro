@@ -125,6 +125,13 @@ const starsB = starShadows(1337, 38);
       </p>
     </div>
 
+    <!-- 缩放控件（批次3）：右缘竖排 +/−/回正，专注模式下保留 -->
+    <div class="zoom-controls" data-role="zoom-controls" aria-label={t(lang, 'home.zoomLabel')}>
+      <button type="button" data-role="zoom-in" aria-label={t(lang, 'home.zoomIn')} title={t(lang, 'home.zoomIn')}>+</button>
+      <button type="button" data-role="zoom-out" aria-label={t(lang, 'home.zoomOut')} title={t(lang, 'home.zoomOut')}>−</button>
+      <button type="button" data-role="zoom-reset" aria-label={t(lang, 'home.zoomReset')} title={t(lang, 'home.zoomReset')}>◎</button>
+    </div>
+
     <!-- 猎时钟挑战（批次4）：右上角入口，专注模式下保留（游戏性主打全屏） -->
     <button type="button" class="hunt-enter" data-role="hunt-enter">
       <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -584,8 +591,9 @@ const starsB = starShadows(1337, 38);
           globe = handle;
           return handle.ready.then(() => {
             stage.dataset.globeState = 'ready';
-            // 全球视图：洲界明显、国界中等、时区界留到放大后才亮（批次3 按 camZ 分级）
-            handle.setBorderWeights([0.55, 0.85, 0]);
+            // 三通道「最大权重」：洲界全程显、国界中景起、时区界近景起——
+            // 具体显现比例由渲染器按 camZ 分级（见 effectiveBorderWeights）。
+            handle.setBorderWeights([0.62, 0.9, 0.78]);
             syncGlobe();
             if (wantSpin) handle.setSpinMode('spin');
             arcsLoop();
@@ -973,6 +981,11 @@ const starsB = starShadows(1337, 38);
     root.querySelector('[data-role="hunt-exit"]')?.addEventListener('click', exitHunt);
     root.querySelector('[data-role="hunt-close"]')?.addEventListener('click', exitHunt);
     root.querySelector('[data-role="hunt-again"]')?.addEventListener('click', startHunt);
+
+    // 缩放按钮：与滚轮/双击/pinch 走同一个 zoomBy，targetCamZ 由渲染器 clamp
+    root.querySelector('[data-role="zoom-in"]')?.addEventListener('click', () => globe?.zoomBy(1 / 1.35));
+    root.querySelector('[data-role="zoom-out"]')?.addEventListener('click', () => globe?.zoomBy(1.35));
+    root.querySelector('[data-role="zoom-reset"]')?.addEventListener('click', () => globe?.zoomReset());
 
     /* ── 启动 ───────────────────────────────────────────── */
 

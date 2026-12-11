@@ -1316,6 +1316,46 @@ html[data-focus="1"] .focus-exit:hover {
 
 /* ── 猎时钟挑战（批次4）────────────────────────────────── */
 
+/* ── 缩放控件（批次3）：右缘竖排 +/−/回正，专注模式保留 ───── */
+.zoom-controls {
+  position: fixed;
+  right: 1.4rem;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.zoom-controls button {
+  width: 2.1rem;
+  height: 2.1rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--color-panel) 88%, transparent);
+  color: var(--color-ink-dim);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.zoom-controls button:hover {
+  color: var(--color-mint);
+  border-color: rgb(46 230 197 / 0.55);
+  background: color-mix(in srgb, var(--color-panel) 96%, transparent);
+}
+.zoom-controls button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
+  outline-offset: 2px;
+}
+@media (max-width: 47.99rem) {
+  .zoom-controls { right: 0.7rem; top: 46%; }
+  .zoom-controls button { width: 1.9rem; height: 1.9rem; }
+}
+
 .hunt-enter {
   position: fixed;
   top: 3.6rem;

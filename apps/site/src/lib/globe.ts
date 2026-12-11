@@ -43,6 +43,13 @@ const FOCAL = 1 / Math.tan(FOV / 2);
 const CAM_Z = 3.05;
 const SPHERE_RADIUS_NDC = FOCAL / Math.sqrt(CAM_Z * CAM_Z - 1);
 
+/** 缩放范围（批次3）：camZ 越小球越大。1.55 ≈ 球占满视口看局部，6.2 ≈ 球缩成小半屏看全球 */
+const CAM_Z_MIN = 1.55;
+const CAM_Z_MAX = 6.2;
+/** 滚轮/按钮缩放的每档倍率与平滑系数 */
+const ZOOM_STEP = 1.22;
+const ZOOM_EASE = 0.22;
+
 /** 真实自转：每小时 15° */
 const SPIN_DEG_PER_MS = 15 / 3_600_000;
 
@@ -133,10 +140,19 @@ export interface GlobeHandle {
   /** 时间漫游（批次3）：分钟偏移 ±720，null 恢复真实时钟 */
   setSunOffset(minutes: number | null): void;
   /**
-   * 边界三通道权重（批次1，主页专属）：[国界, 洲界, 时区界]，0–1。
-   * 页面层按缩放级别给不同组合；球体缩放本身不改变 shader。
+   * 边界三通道「最大权重」（批次1，主页专属）：[国界, 洲界, 时区界]，0–1。
+   * 实际显示值由渲染器按 camZ 分级（远景洲界、中景+国界、近景+时区界）。
    */
   setBorderWeights(weights: readonly [number, number, number]): void;
+  /**
+   * 缩放（批次3）。factor<1 放大、>1 缩小；page 的 +/− 按钮与双击复用它。
+   * 结果 clamp  CAM_Z_MIN..CAM_Z_MAX，平滑缓动到目标。
+   */
+  zoomBy(factor: number): void;
+  /** 当前缩放级别 0（最远）..1（最近），供 UI 显示档位 */
+  zoomLevel(): number;
+  /** 回正到默认缩放（ marched CAM_Z） */
+  zoomReset(): void;
   /** 当前直射点，供 UI 显示「太阳在 xx」 */
   sun(): SubsolarPoint;
   /**
@@ -600,8 +616,13 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let cities: readonly GlobeCity[] = [];
   let spin = 58 * DEG; // 北京 116.4 与伦敦 −0.1 的环形中点
   let pitch = 0.20;
-  /** 相机距离。进场动画从远处推近到 CAM_Z，平时恒为 CAM_Z（批次3） */
+  /**
+   * 相机距离。进场动画从远处推近到 targetCamZ（默认 CAM_Z）。
+   * 用户缩放改 targetCamZ，camZ 每帧缓动逼近它——两套状态分开，
+   * 否则进场动画的 `camZ = CAM_Z` 会把用户的缩放一帧抹掉。
+   */
   let camZ = CAM_Z;
+  let targetCamZ = CAM_Z;
   let spinVel = 0;
   let pitchVel = 0;
   let targetSpin: number | null = null;
@@ -618,14 +639,35 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let nextSunAt = 0;
   /** 时间漫游偏移（分钟，±12h）。null = 按真实时钟 */
   let sunOffsetMin: number | null = null;
-  /** 边界三通道权重，页面层按缩放级别设置（默认全关） */
+  /**
+   * 边界三通道权重 [国界, 洲界, 时区界]，页面层设置的「最大权重」。
+   * 实际绘制值 = 最大权重 × 当前缩放级别的显示比例（见 effectiveBorderWeights），
+   * 这样页面层只管「想显示哪几层」，缩放分级由渲染器统一处理。
+   */
   let borderWeights: readonly [number, number, number] = [0, 0, 0];
+
+  /**
+   * 缩放 → 边界分级（只主页生效）。zoom = (CAM_Z_MAX−camZ)/(MAX−MIN)，0远1近：
+   *   洲界：全程常显（最大洲界 = 板块轮廓，缩到最小也要看得见）
+   *   国界：中景起显现（zoom≥0.28）
+   *   时区界：近景才亮（zoom≥0.62），避免全球视图时区线糊成一片
+   */
+  const effectiveBorderWeights = (): readonly [number, number, number] => {
+    const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
+    const cont = 1;
+    const country = Math.max(0, Math.min(1, (zoom - 0.18) / 0.30));
+    const zone = Math.max(0, Math.min(1, (zoom - 0.60) / 0.28));
+    return [borderWeights[0] * country, borderWeights[1] * cont, borderWeights[2] * zone];
+  };
 
   // 拖拽状态。必须在 `frame` 之前声明：`frame` 每帧都会读它，
   // 放到后面虽然运行时不炸（闭包），但 TS 的 use-before-declare 检查会拦。
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
+  /** 双指 pinch：记录两个活动指针的上一帧距离（像素） */
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let lastPinchDist = 0;
 
   const anchors = new Map<string, HTMLDivElement>();
   const lastTransform = new Map<string, string>();
@@ -823,8 +865,9 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     gl.uniform3f(loc.sun, sunVec[0], sunVec[1], sunVec[2]);
     gl.uniform1i(loc.map, 0);
     if (withBorders) {
+      const bw = effectiveBorderWeights();
       gl.uniform1i(loc.borders, 1);
-      gl.uniform3f(loc.borderMix, borderWeights[0], borderWeights[1], borderWeights[2]);
+      gl.uniform3f(loc.borderMix, bw[0], bw[1], bw[2]);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -847,10 +890,13 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     if (introT < 1) {
       introT = Math.min(1, introT + dt / INTRO_MS);
       const eased = 1 - Math.pow(1 - introT, 3);
-      camZ = INTRO_CAM_FROM - (INTRO_CAM_FROM - CAM_Z) * eased;
+      // 进场推近到用户当前的目标缩放（进场期间通常是默认值，但 URL 带 zoom 时尊重它）
+      camZ = INTRO_CAM_FROM - (INTRO_CAM_FROM - targetCamZ) * eased;
       if (!dragging) spin += dt * 0.00006 * (1 - eased);
-    } else if (camZ !== CAM_Z) {
-      camZ = CAM_Z;
+    } else if (Math.abs(camZ - targetCamZ) > 0.001) {
+      // 用户缩放：缓动逼近目标。缩放本身不改 shader，只改相机 + 边界分级。
+      camZ += (targetCamZ - camZ) * Math.min(1, ZOOM_EASE * dt / 16.7);
+      if (Math.abs(camZ - targetCamZ) <= 0.001) camZ = targetCamZ;
     }
 
     if (!dragging) {
@@ -900,20 +946,52 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   /* 交互 */
 
+  /** 把两个活动指针的中心距算出来，作为 pinch 的基准 */
+  const pinchDistance = (): number => {
+    const pts = [...activePointers.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+  };
+
   const onPointerDown = (event: PointerEvent): void => {
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    canvas.setPointerCapture(event.pointerId);
+    if (activePointers.size >= 2) {
+      // 第二指落下：进入 pinch，暂停单指拖拽惯性与球自转
+      dragging = false;
+      lastPinchDist = pinchDistance();
+      return;
+    }
     dragging = true;
     spinVel = 0;
     pitchVel = 0;
     targetSpin = null;
     lastX = event.clientX;
     lastY = event.clientY;
-    canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = 'grabbing';
     // 用户一旦拖动，就退出「跟随」，否则松手后会被拉回原位
     mode = 'spin';
   };
 
   const onPointerMove = (event: PointerEvent): void => {
+    if (!activePointers.has(event.pointerId)) return;
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (activePointers.size >= 2) {
+      // 双指：距离变大 = 放大（camZ 变小）
+      const dist = pinchDistance();
+      if (lastPinchDist > 0 && dist > 0) {
+        targetCamZ = Math.max(CAM_Z_MIN, Math.min(CAM_Z_MAX, targetCamZ * (lastPinchDist / dist)));
+      }
+      lastPinchDist = dist;
+      if (!running) {
+        camZ = targetCamZ;
+        draw();
+        syncAnchors(performance.now());
+      }
+      return;
+    }
+
     if (!dragging) return;
     const dx = event.clientX - lastX;
     const dy = event.clientY - lastY;
@@ -935,10 +1013,38 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   };
 
   const onPointerUp = (event: PointerEvent): void => {
+    activePointers.delete(event.pointerId);
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    if (activePointers.size >= 2) {
+      lastPinchDist = pinchDistance();
+      return;
+    }
+    if (activePointers.size === 1) {
+      // 两指松一指：用剩下那指继续单指拖拽，避免跳动
+      const [id, pt] = [...activePointers.entries()][0]!;
+      dragging = true;
+      lastX = pt.x;
+      lastY = pt.y;
+      canvas.setPointerCapture(id);
+      return;
+    }
     if (!dragging) return;
     dragging = false;
     canvas.style.cursor = 'grab';
-    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  };
+
+  /** 滚轮缩放：deltaY>0（向下/远离）= 缩小；preventDefault 阻止页面滚动 */
+  const onWheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    const factor = Math.pow(ZOOM_STEP, Math.max(-3, Math.min(3, event.deltaY / 100)));
+    targetCamZ = Math.max(CAM_Z_MIN, Math.min(CAM_Z_MAX, targetCamZ * factor));
+  };
+
+  /** 双击：在「当前缩放」与「默认」之间切换，方便一键回正 */
+  const onDoubleClick = (event: MouseEvent): void => {
+    event.preventDefault();
+    const zoomed = Math.abs(targetCamZ - CAM_Z) > 0.15;
+    targetCamZ = zoomed ? CAM_Z : CAM_Z_MIN + 0.35;
   };
 
   canvas.style.cursor = 'grab';
@@ -947,6 +1053,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('dblclick', onDoubleClick);
 
   /*
    * 悬停 / 键盘聚焦委托。点击不在这里处理——「点了城市点该干什么」是页面层的
@@ -1112,10 +1220,19 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         sunPoint = subsolarPoint(at);
       }
     },
-    /** 边界三通道权重 [国界, 洲界, 时区界]（主页专属，基础 shader 无 uniform 直接忽略） */
+    /** 边界三通道最大权重 [国界, 洲界, 时区界]（主页专属，基础 shader 无 uniform 直接忽略） */
     setBorderWeights(weights: readonly [number, number, number]) {
       borderWeights = weights;
       if (running) draw();
+    },
+    zoomBy(factor: number) {
+      targetCamZ = Math.max(CAM_Z_MIN, Math.min(CAM_Z_MAX, targetCamZ * Math.max(0.2, factor)));
+    },
+    zoomLevel() {
+      return (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
+    },
+    zoomReset() {
+      targetCamZ = CAM_Z;
     },
     destroy() {
       destroyed = true;
@@ -1126,6 +1243,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('dblclick', onDoubleClick);
       host.removeEventListener('pointermove', onHostPointerMove);
       host.removeEventListener('pointerleave', onHostPointerLeave);
       host.removeEventListener('focusin', onFocusIn);
