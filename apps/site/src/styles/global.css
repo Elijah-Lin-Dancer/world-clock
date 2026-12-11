@@ -177,6 +177,34 @@ body::before {
     color: var(--color-ink-faint);
   }
 
+  /* 城市详情页的地标横幅：与信息卡同一张图（16:9 裁切后 16:7 显示），
+   * 圆角与 .card 对齐。署名压在图上，用半透明胶囊保证在任何照片上都读得清。 */
+  .city-hero {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    background: var(--color-panel);
+  }
+  .city-hero img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 7;
+    object-fit: cover;
+  }
+  .city-hero figcaption {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.45rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: rgb(6 9 15 / 0.62);
+    font-size: 0.625rem;
+    line-height: 1.5;
+    color: rgb(255 255 255 / 0.82);
+  }
+  .city-hero figcaption a:hover { color: var(--color-mint); }
+
   /* 时间数字：等宽 + 紧字距，跳分钟时不会左右抖 */
   .clock {
     font-variant-numeric: tabular-nums;
@@ -485,8 +513,12 @@ body::before {
   width: 6px;
   height: 6px;
   background: #d8eef8;
-  /* 深色描边：亮色的陆地/海面高光上也能看清 */
-  box-shadow: 0 0 0 1.5px rgb(13 19 31 / 0.85);
+  /* 深色描边 + 一点向下的接触阴影：这颗点必须读作「钉进球面的实心亮点」，
+   * 而不是飘在球前面的一颗圆珠。只有深色环时仍像贴在玻璃上，
+   * 加了下方的软阴影才有「压在球面上」的重量。 */
+  box-shadow:
+    0 0 0 1.5px rgb(13 19 31 / 0.88),
+    0 1.5px 4px 0.5px rgb(0 0 0 / 0.55);
 }
 .globe-label::after {
   width: 18px;
@@ -562,15 +594,20 @@ body::before {
 .globe-label:hover .box,
 .globe-label:focus-visible .box { opacity: 1; }
 
-/* ── 城市点 ↔ 悬浮时间卡的连线（本轮重做：stage 级 SVG，真实几何）──
- * 旧实现（CSS 伪元素 14px 淡线 / 更早的 21px 齐闪）都是"代码在、看不见"：
- * 固定长度穿角、opacity 0.34 被发光球面吞掉。彻底换成 SVG overlay：
- *   每帧从 anchor（球上城市投影点）真实连线到时间卡矩形的最近边缘点，
- *   随自转/拖拽/缩放/resize 全跟随，线长不再是拍脑袋的常数。
+/* ── 城市点 ↔ 悬浮时间卡：钉在地球上的一根「钉子」─────────────
  *
- *   .link-base = 常驻 2px 青线（明显但不刺眼；9 条同时存在也不乱）
- *   .link-from / .link-to = 球上点 + 卡片端的双落点（把"这卡属于这城"钉死）
- *   .link-flow = hover/聚焦那条额外跑一颗光点，0→末端滑一次即熄（一闪一熄灭）
+ * 用户给的原型是「钉子钉地球仪」：扎进球里的尖端＝球上实心亮点，翘在外面的
+ * 钉帽＝卡片那端的点，中间的钉身＝连线。上一版两端各画一个等大圆点、中间一根
+ * 等宽直线，看起来就是「两个点用线穿着」——两个点都在飘。
+ *
+ * 现在：
+ *   .link-base = **锥形**钉身（球端 1.5px → 卡片端 2.1px，path 是多边形不是线）。
+ *                近大远小是唯一能把「线」读成「杆」的线索，等宽线永远像 UI 元素。
+ *   .link-cap  = 钉帽：垂直钉身的一横（深色底 + 亮面）——球面端是「圆点」、
+ *                卡片端是「一横」，形状不同才不会读成哑铃。
+ *   .link-flow = hover/聚焦时那道一次性的光，沿钉身跑一遍就熄。
+ *   钉尖不画在这里 —— 就是 `.globe-label::before` 那颗实心点（见上方城市点样式，
+ *   已带深色环 + 接触阴影）。
  *
  * 二级页球体没有 [data-role="globe-links"]，也没有注入的 .box → 零命中、零变化。
  */
@@ -582,36 +619,40 @@ body::before {
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.25s ease;
-  z-index: 1;              /* 在 canvas 之上、anchor(z-index≥1) 之下 */
+  z-index: 1;              /* 在 canvas 之上、anchor(z-index≥1) 之下：钉身从球面点后面长出来 */
 }
 .globe-links[data-on="1"] { opacity: 1; }
 .globe-links path { fill: none; stroke-linecap: round; }
 
+/* 钉身：填充而非描边（锥形要靠多边形，stroke 做不出两端不等宽） */
 .globe-links .link-base {
-  stroke: color-mix(in srgb, var(--color-mint) 72%, transparent);
-  stroke-width: 2.4;
-  filter: drop-shadow(0 0 4px rgb(46 230 197 / 0.65));
-  transition: stroke 140ms ease, stroke-width 140ms ease;
+  fill: color-mix(in srgb, var(--color-mint) 74%, transparent);
+  stroke: none;
+  filter: drop-shadow(0 0 3px rgb(46 230 197 / 0.55));
+  transition: fill 140ms ease;
 }
 .globe-links .link-base[data-hot="1"] {
-  stroke: color-mix(in srgb, var(--color-mint) 96%, white);
-  stroke-width: 3;
+  fill: color-mix(in srgb, var(--color-mint) 98%, white);
+  filter: drop-shadow(0 0 6px rgb(46 230 197 / 0.8));
 }
-.globe-links .link-from {
-  r: 3.4;
-  fill: color-mix(in srgb, var(--color-mint) 92%, transparent);
-  filter: drop-shadow(0 0 5px rgb(46 230 197 / 0.95));
+/* 钉帽：垂直钉身的一横（钉子侧面看到的就是这个形状）。
+ *
+ * 这是「钉子」和「两个点用线穿起来」的分界：球面端是一颗**圆**点，
+ * 卡片端是一道**横**杠，形状不同，眼睛就不会把两端读成同一种东西。
+ * 早先两端都是圆点（半径 3.4 / 3），无论怎么调大小都像哑铃。
+ */
+.globe-links .link-cap-rim,
+.globe-links .link-cap {
+  stroke-linecap: round;
+  transition: stroke 140ms ease;
 }
-.globe-links .link-to {
-  r: 3;
-  fill: color-mix(in srgb, var(--color-mint) 26%, transparent);
-  stroke: color-mix(in srgb, var(--color-mint) 88%, transparent);
-  stroke-width: 1.3;
-}
+.globe-links .link-cap-rim { stroke: rgb(8 13 22 / 0.92); stroke-width: 5; }
+.globe-links .link-cap { stroke: color-mix(in srgb, var(--color-mint) 88%, white); stroke-width: 2.8; }
+.globe-links .link-cap[data-hot="1"] { stroke: #ffffff; }
 /* 光点：一条线长归一化到 100 的 path，用 pathLength 让 dash 百分比稳定 */
 .globe-links .link-flow {
   stroke: #ffffff;
-  stroke-width: 3.2;
+  stroke-width: 2.6;
   stroke-dasharray: 6 94;
   stroke-dashoffset: 100;
   filter: drop-shadow(0 0 5px rgb(125 255 232 / 1));
@@ -627,12 +668,11 @@ body::before {
   100% { stroke-dashoffset: 0; opacity: 0; }
 }
 
-/* 老浏览器不支持 color-mix（S3 约定）：连线退化为固定青色，仍清晰可见 */
+/* 老浏览器不支持 color-mix（S3 约定）：钉身/钉帽退化为固定青色，仍清晰可见 */
 @supports not (color: color-mix(in srgb, red, blue)) {
-  .globe-links .link-base { stroke: rgb(46 230 197 / 0.72); }
-  .globe-links .link-base[data-hot="1"] { stroke: #a8fff0; }
-  .globe-links .link-from { fill: rgb(46 230 197 / 0.92); }
-  .globe-links .link-to { fill: rgb(46 230 197 / 0.26); stroke: rgb(46 230 197 / 0.88); }
+  .globe-links .link-base { fill: rgb(46 230 197 / 0.74); }
+  .globe-links .link-base[data-hot="1"] { fill: #a8fff0; }
+  .globe-links .link-cap { stroke: rgb(46 230 197 / 0.95); }
 }
 
 /* 看得见的标签必须点得到。隐藏时保持 none：否则 14 个透明的大盒子互相覆盖，
@@ -921,7 +961,7 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 @media (prefers-reduced-motion: reduce) {
   .globe-arcs .arc-flow { animation: none; }
   .globe-links .link-flow { animation: none !important; opacity: 0 !important; }
-  .globe-links .link-base[data-hot="1"] { stroke-width: 3; }
+  .globe-links .link-base[data-hot="1"] { fill: color-mix(in srgb, var(--color-mint) 98%, white); }
 }
 
 /* ── 城市信息卡（批次2）──────────────────────────────────
@@ -1134,17 +1174,22 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   .info-hero { aspect-ratio: 2 / 1; }
 }
 
-/* ── 时间漫游控制条（批次4 并入 dock）─────────────────────
- * 原先是绝对定位在 hero 文案下方，长文案 + 动态数值挤在 19rem 宽里折行重叠
- * （截图里的 bug）。现在作为 dock 顶部的一张紧凑卡片：标题/数值/复位一行，
- * 滑块 + 刻度独占一行，彻底分开，窄屏也不重叠。
+/* ── 时间漫游控制条（右下角浮层）─────────────────────────
+ * 原先并进底部 dock 的中轴，把「已选城市卡」挤到最下沿，滑条还占了屏幕正中
+ * 最显眼的位置。用户要求：滑条移到右下角，最下方的城市框位置不动。
+ * 这里改成 fixed 右下，让开底部城市卡（--dock-clear 由布局给，缺省 6.4rem）。
+ * dock 只留城市卡，仍在底部居中。
  */
 .time-roam {
-  width: min(24rem, calc(100vw - 2rem));
+  position: fixed;
+  right: 1.1rem;
+  bottom: var(--dock-clear, 6.4rem);
+  z-index: 31;
+  width: min(17.5rem, calc(100vw - 2rem));
   padding: 0.5rem 0.8rem 0.55rem;
   border: 1px solid var(--color-line);
   border-radius: 0.9rem;
-  background: color-mix(in srgb, var(--color-panel) 86%, transparent);
+  background: color-mix(in srgb, var(--color-panel) 92%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   pointer-events: auto;

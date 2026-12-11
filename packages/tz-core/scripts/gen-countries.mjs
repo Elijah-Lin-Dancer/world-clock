@@ -46,6 +46,8 @@ const cityMapping = ctMod.cityMapping ?? ctMod.default?.cityMapping ?? [];
 const { CITY_ZH, CITY_NAME_FIX, ZONE_FIX } = await import(
   '../data/country-cities.ts'
 );
+/** 属地 → 主权国。属地不是国家，不能进国家页名单（格陵兰属丹麦）。 */
+const { SOVEREIGN_OF } = await import('../data/region-owner.ts');
 /**
  * slug 规则从 `src/country-slug.ts` 导入，**不在这里复制一份**。
  *
@@ -56,8 +58,14 @@ const { resolveCountrySlug } = await import('../src/country-slug.ts');
 /** 现有 309 城市表 —— 提供每个时区的代表城市（名字/中文名/坐标都核对过）。 */
 const { CITY_ROWS } = await import('../src/generated/cities.ts');
 
-/** 做国家页的数量。规则见 ADR 0013 决策 3.1（v2：18 国）。 */
-const COUNTRY_COUNT = 18;
+/**
+ * 做国家页的数量。规则见 ADR 0013 决策 3.1（v3：17 国）。
+ *
+ * v2 的 18 国里含 **GL（格陵兰）**——把丹麦的自治领地当国家列出来是政治错误，
+ * 用户直接指出后剔除。**不补位**：补齐要拿下一个合格国家顶上，
+ * 但那会顺手把「属地算国家」的机会留给下一次，17 国是干净的。
+ */
+const COUNTRY_COUNT = 17;
 
 /**
  * 入选的第二个硬门槛（v2，ADR 0013 决策 3.1 修订）：
@@ -124,6 +132,9 @@ for (const c of cityMapping) {
  * 那一步依赖 `resolveZone`，放在函数定义之后（见下方 selected）。
  */
 const multiZone = [...zonesByCountry.entries()]
+  // 属地不出国家页：格陵兰（GL）属丹麦、法罗群岛（FO）同理。
+  // 它们仍出现在城市页与时区页，国家名显示成「丹麦（格陵兰）」。
+  .filter(([cc]) => !SOVEREIGN_OF[cc])
   .filter(([, zones]) => zones.length >= 2)
   .map(([cc, zones]) => ({ cc, zones, population: popByCountry.get(cc) ?? 0 }))
   .sort((a, b) => b.population - a.population || (a.cc < b.cc ? -1 : 1));
@@ -299,7 +310,7 @@ for (const r of rows) {
 // 名单必须与 ADR 0013 决策 3.1 一致。名单变了要改 ADR，不是改这个数组。
 const EXPECTED = [
   'CN', 'US', 'BR', 'RU', 'MX', 'ID', 'CA', 'AU', 'UA', 'ES', 'CD', 'CL',
-  'EC', 'PT', 'NZ', 'MN', 'PG', 'GL',
+  'EC', 'PT', 'NZ', 'MN', 'PG',
 ];
 const actual = rows.map((r) => r.cc);
 if (actual.join(',') !== EXPECTED.join(',')) {
@@ -358,7 +369,7 @@ const code = `/**
  *     pnpm -F @world-clock/tz-core gen:countries
  *
  * 源：@vvo/tzdb@${tzdbVersion}（${rawTimeZones.length} zone） × city-timezones@${ctMod.default?.version ?? '1.3.4'}（${cityMapping.length} 城）
- * 规则：多时区且境内有 ≥12 座带中文名城市的国家，按 city-timezones 总人口降序取前 ${COUNTRY_COUNT}（ADR 0013 决策 3.1 v2）
+ * 规则：多时区且境内有 ≥12 座带中文名城市的国家，按 city-timezones 总人口降序取前 ${COUNTRY_COUNT}（ADR 0013 决策 3.1 v3，排除属地）
  * 人工资产：data/country-cities.ts（时区错配修正 / 中文名 / 显示名修正）
  * 代表城市：取自现有 309 城市表（\`src/generated/cities.ts\`），不另行重建
  *

@@ -15,6 +15,7 @@
  * **元数据里没有任何 UTC 偏移**（铁律 3）。偏移一律在运行时由 `Intl` 计算。
  */
 import { ZONE_ROWS } from './generated/zones';
+import { countryDisplayName } from './cities';
 import type { ZoneId } from './types';
 
 type Locale = 'zh' | 'en';
@@ -47,31 +48,9 @@ export interface ZoneMeta {
   readonly aliases: readonly string[];
 }
 
-/**
- * `Intl.DisplayNames` 实例很贵，按 locale 缓存；缺失时回退国家码而不是崩。
- */
-const regionNames = new Map<Locale, Intl.DisplayNames | null>();
-
-function countryName(code: string, locale: Locale): string {
-  if (code === '') return '';
-  let dn = regionNames.get(locale);
-  if (dn === undefined) {
-    try {
-      dn = new Intl.DisplayNames([locale === 'zh' ? 'zh-CN' : 'en'], {
-        type: 'region',
-        style: 'short',
-      });
-    } catch {
-      dn = null;
-    }
-    regionNames.set(locale, dn);
-  }
-  try {
-    return dn?.of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
+/* 国家名不在这里另算一份：`cities.ts` 的 `countryDisplayName` 带着
+ * 「非主权地区 → 主权国」的归属表（格陵兰属丹麦、中国港/澳/台冠中国）。
+ * 时区页与国家页各写一份，等于给同一个政治错误留三处入口。 */
 
 const zoneCache = new Map<Locale, readonly ZoneMeta[]>();
 const byIdCache = new Map<string, ZoneMeta>();
@@ -121,5 +100,5 @@ export function zoneById(zone: string): ZoneMeta | undefined {
 export function zoneCountryName(zone: string, locale: Locale): string {
   const meta = zoneById(zone);
   if (!meta) return '';
-  return countryName(meta.countryCode, locale);
+  return countryDisplayName(meta.countryCode, locale);
 }

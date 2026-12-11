@@ -18,6 +18,7 @@
  * 3. **空关键词返回推荐城市**，不是全部 309 条。城市选择器一打开就该有内容可点，
  *    「先滚 300 条再找到北京」是 M1 的反例。
  */
+import { CHINA_REGIONS, SOVEREIGN_OF } from '../data/region-owner';
 import { CITY_ROWS, FEATURED_ZONE_ORDER } from './generated/cities';
 import { citySlugOf, slugOfCity } from './slug';
 import type { CityMeta } from './types';
@@ -32,13 +33,17 @@ const featuredRank = new Map<string, number>(
 /** `Intl.DisplayNames` 实例很贵，按 locale 缓存；缺失时回退国家码而不是崩。 */
 const regionNames = new Map<Locale, Intl.DisplayNames | null>();
 
-function countryName(code: string, locale: Locale): string {
+/** `Intl` 的原始地区名；不可用时回退代码本身。 */
+function regionName(code: string, locale: Locale): string {
   let dn = regionNames.get(locale);
   if (dn === undefined) {
     try {
       dn = new Intl.DisplayNames([locale === 'zh' ? 'zh-CN' : 'en'], {
         type: 'region',
-        style: 'short',
+        // 必须 'long'：'short' 在英文下给的是 ISO 缩写（US、UK），
+        // 页面上会出现「US」这种像国家码的东西。中文下两者完全一样，
+        // 港/澳/台走 CHINA_REGIONS 覆盖，也不受 'long' 的「特别行政区」影响。
+        style: 'long',
       });
     } catch {
       dn = null;
@@ -50,6 +55,19 @@ function countryName(code: string, locale: Locale): string {
   } catch {
     return code;
   }
+}
+
+export function countryDisplayName(code: string, locale: Locale): string {
+  if (code === '') return '';
+  const cn = CHINA_REGIONS[code];
+  if (cn) return locale === 'zh' ? cn.zh : cn.en;
+
+  const sovereign = SOVEREIGN_OF[code];
+  if (!sovereign) return regionName(code, locale);
+
+  const base = regionName(sovereign, locale);
+  const region = regionName(code, locale);
+  return locale === 'zh' ? `${base}（${region}）` : `${base} (${region})`;
 }
 
 const listCache = new Map<Locale, readonly CityMeta[]>();
@@ -82,7 +100,7 @@ export function cityMetaFromRow(row: CityRowLike, locale: Locale): CityMeta {
     slug,
     city: locale === 'zh' && zh !== '' ? zh : cityEn,
     cityEn,
-    country: countryName(countryCode, locale),
+    country: countryDisplayName(countryCode, locale),
     countryCode,
     lat,
     lng,

@@ -29,15 +29,39 @@ describe('主页球体连线（SVG 真实几何）源码契约', () => {
     expect(css).not.toMatch(/@keyframes beam-run/);
   });
 
-  it('四段式 SVG 结构齐全：常驻线 / 光点线 / 双端落点', () => {
+  it('按「钉子」分件：锥形钉身 / 光点 / 钉帽，不再有第二个球面圆点', () => {
     expect(home).toContain("mk('link-base')");
     expect(home).toContain("mk('link-flow')");
-    expect(home).toContain("'link-from'");
-    expect(home).toContain("'link-to'");
+    expect(home).toContain("line('link-cap')");
     expect(css).toMatch(/\.globe-links \.link-base\s*\{/);
     expect(css).toMatch(/\.globe-links \.link-flow\s*\{/);
-    expect(css).toMatch(/\.globe-links \.link-from\s*\{/);
-    expect(css).toMatch(/\.globe-links \.link-to\s*\{/);
+    // 钉帽是「一横」而不是又一个圆点：形状必须与球面圆点区分开
+    expect(css).toMatch(/\.globe-links \.link-cap\s*\{/);
+    expect(css).toMatch(/\.globe-links \.link-cap-rim\s*\{/);
+    expect(home).toMatch(/PIN_HEAD_HALF\s*=/);
+    /* 关键回归点：上一版在球面端又画了一个 SVG 圆（link-from），
+     * 与标签自带的实心点重叠成「两个点」，用户的原话是「两个点都在悬浮」。
+     * 球面端只能有一个点，且必须是 .globe-label::before 那颗（同一套投影）。 */
+    expect(home).not.toContain("'link-from'");
+    expect(css).not.toMatch(/\.globe-links \.link-from/);
+  });
+
+  it('钉身是锥形多边形（近大远小），不是等宽直线', () => {
+    expect(home).toMatch(/PIN_HALF_TIP\s*=\s*[\d.]+/);
+    expect(home).toMatch(/PIN_HALF_HEAD\s*=\s*[\d.]+/);
+    const tip = Number(home.match(/PIN_HALF_TIP\s*=\s*([\d.]+)/)?.[1]);
+    const head = Number(home.match(/PIN_HALF_HEAD\s*=\s*([\d.]+)/)?.[1]);
+    expect(head, '钉帽端必须比钉尖端粗，否则又变回一根等宽直线').toBeGreaterThan(tip);
+    // 闭合多边形（Z 收尾）而不是两点一线
+    expect(home).toMatch(/Z`/);
+  });
+
+  it('钉尖（球上实心点）带接触阴影，读作压在球面上', () => {
+    const dot = css.match(/\.globe-label::before\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(dot).toMatch(/box-shadow/);
+    // 深色环把点从球面「抠」出来，向下的软阴影给它重量
+    expect(dot).toMatch(/0 0 0 1\.5px/);
+    expect(dot).toMatch(/0 1\.5px 4px/);
   });
 
   it('连线接进每帧循环（跟随自转/拖拽/缩放），不是静态一次画', () => {
@@ -51,9 +75,9 @@ describe('主页球体连线（SVG 真实几何）源码契约', () => {
     expect(home).toMatch(/Math\.max\(t,\s*Math\.min\(btm, py\)\)/);
   });
 
-  it('常驻线足够明显（stroke-width ≥ 2、非极低透明度），光点只跑一次', () => {
+  it('钉身足够明显（有填色、无低透明度），光点只跑一次', () => {
     const base = css.match(/\.globe-links \.link-base\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(base).toMatch(/stroke-width:\s*2/);
+    expect(base).toMatch(/fill:/);
     expect(base).not.toMatch(/opacity:\s*0\.[0-2]\b/); // 不是 0.2 以下的隐身值
     const run = css.match(/animation:\s*link-run[^;]+;/)?.[0] ?? '';
     expect(run).toContain('1');

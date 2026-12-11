@@ -17,6 +17,8 @@ import ThemeToggle from './ThemeToggle.astro';
 import { cityPageHeading, type CityPageModel } from '../lib/city-page';
 import { dateLong, deltaLabel, offsetLabel, splitHours, timeHM, timeHMS, wallDateTimeShort, wallHM } from '../lib/time-format';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
+import { CITY_PHOTOS } from '../lib/city-photos';
+import { creditParts } from '../lib/credit';
 
 interface Props {
   lang: Lang;
@@ -33,6 +35,15 @@ const base = lang === 'zh' ? '' : '/en';
 /** 中文用全角冒号，英文用半角加空格——两种语言的正字法不一样，不能共用一套标点 */
 const colon = lang === 'zh' ? '：' : ': ';
 const cityHref = (slug: string) => `${base}/city/${slug}`;
+
+/* 城市地标横幅：信息卡上有的图，这里也要有（用户明确要求「详情页也必须有」）。
+ * 59/308 城有图；没有的城市不渲染占位——详情页首屏本来就有时钟卡，
+ * 塞一条灰色空条只会让页面显得残缺。图片放站点根，不带语言前缀。 */
+const photo = CITY_PHOTOS[model.slug] ?? null;
+const photoUrl = `${import.meta.env.BASE_URL}city-photos/${model.slug}.webp`;
+/* 作者名单独一段：Commons 用户名可能是中文，英文页要照写原名（署名权），
+ * 用 data-foreign-name 标出来让 CJK 检查跳过。 */
+const credit = photo ? creditParts(lang, photo.author, photo.license) : null;
 
 const phase = daylightPhase(sunAltitude(model.lat, model.lng, model.now.instant));
 const phaseKey =
@@ -135,6 +146,21 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         {model.city}{model.city !== model.cityEn ? ` · ${model.cityEn}` : ''} · {model.country}
       </p>
     </section>
+
+    {photo && (
+      <figure class="city-hero mt-4 sm:mt-6">
+        <img src={photoUrl} alt="" width="1200" height="525" loading="eager" decoding="async" />
+        <figcaption>
+          <a href={photo.source} target="_blank" rel="noopener noreferrer">
+            {credit!.before}{credit!.cjk ? (
+              <span data-foreign-name lang="zh-Hans">{credit!.author}</span>
+            ) : (
+              credit!.author
+            )}{credit!.after}
+          </a>
+        </figcaption>
+      </figure>
+    )}
 
     <section class="card mt-5 p-5 sm:mt-7 sm:p-7" aria-labelledby="now-label">
       <div class="label" id="now-label">{t(lang, 'citypage.now')}</div>

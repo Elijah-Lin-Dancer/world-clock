@@ -132,9 +132,12 @@ export interface GlobeHandle {
   /** 'follow' = 视角锁定选中城市（默认）；'spin' = 真实自转（M5-4 取证用） */
   setSpinMode(mode: SpinMode): void;
   /**
-   * 任意经纬度的当前屏幕投影（0–1 相对 stage）。飞行弧线用：
+   * 任意经纬度的当前**画布像素**投影（相对 stage 左上角）。飞行弧线用：
    * 每帧把大圆插值点投到 SVG 层，与 shader 同一套公式。
    * alt > 0 把点抬离地表（弧线的拱高）。
+   *
+   * 返回的是像素而不是 0–1：横向按高度换算（球面是圆的），
+   * 调用方自己乘宽高会把弧线在宽屏上拉成椭圆。
    */
   projectPoint(lat: number, lng: number, alt?: number): { x: number; y: number; visible: boolean };
   /** 时间漫游（批次3）：分钟偏移 ±720，null 恢复真实时钟 */
@@ -446,8 +449,11 @@ uniform float uCityMix;`,
   // 径向衰减的光点——单个城市在球面上只有几像素，不这么做就等于没画。
   // 白天是浅青建成区，夜面转暖黄城市灯光，和夜半球的灯光语言一致。
   float cityAmt = texture2D(uCities, uv).r * uCityMix;
-  vec3 cityInk = mix(vec3(1.00, 0.82, 0.48), vec3(0.84, 1.00, 0.90), day);
-  float cityLight = mix(0.62, 1.0, day);
+  // 白天：更深的墨绿——建成区是「更密的地表」，压深比提亮更像地图；
+  // 早先提亮成浅青，在浅绿陆地上等于雾块（截图里像脏东西）。
+  // 夜面：暖黄城市灯光，与夜半球灯光同一套语言。
+  vec3 cityInk = mix(vec3(1.00, 0.78, 0.38), vec3(0.97, 0.86, 0.64), day);
+  float cityLight = mix(0.9, 1.0, day);
   col = mix(col, cityInk, cityAmt * cityLight * 0.62 * land);`,
   );
 
@@ -515,10 +521,28 @@ async function loadMaskTexture(gl: WebGLRenderingContext, url: string): Promise<
 /* ── 投影（JS 侧，必须与 shader 完全一致） ─────────────── */
 
 interface Projection {
-  /** 相对 canvas 的 0–1 坐标 */
+  /**
+   * **以画布高度为单位**的归一化坐标（0–1 在高度方向），不是「x 占宽度几成」。
+   *
+   * shader 里 `p = (gl_FragCoord.xy * 2 - uRes) / uRes.y`：x 与 y 同除高度，
+   * 球在宽屏上才是正圆而不是椭圆。所以 x 的 0.67 表示「离中心 0.67 个半高」，
+   * 换算像素时必须乘**高度**（见 `toPx`）。
+   */
   readonly x: number;
   readonly y: number;
   readonly visible: boolean;
+}
+
+/**
+ * 归一化投影 → stage 内像素坐标。
+ *
+ * 曾经两个轴各乘自己的宽高（`p.x * cw`、`p.y * ch`），在 1600×860 的桌面上
+ * 把横向拉伸 1.86 倍：北京、伦敦、新加坡的点被甩到球外的夜空里，
+ * 悬浮时间卡却还在原处——用户看到的就是「两个点都在飘，没钉在球上」。
+ * 球面是圆的，横向也必须按高度换算。
+ */
+function toPx(p: Projection, cw: number, ch: number): { x: number; y: number } {
+  return { x: cw / 2 + (p.x - 0.5) * ch, y: ch / 2 + (p.y - 0.5) * ch };
 }
 
 function project(
@@ -812,10 +836,11 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         labelSizes.set(city.id, size);
       }
       const p = project(city.lat, city.lng, spin, pitch, camZ);
+      const q = toPx(p, cw, ch);
       items.push({
         id: city.id,
-        x: p.x * cw,
-        y: p.y * ch,
+        x: q.x,
+        y: q.y,
         w: size.w,
         h: size.h,
         visible: p.visible,
@@ -846,7 +871,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       const el = anchors.get(city.id);
       if (!el) continue;
       const p = project(city.lat, city.lng, spin, pitch, camZ);
-      const tx = `${(p.x * cw).toFixed(2)}px, ${(p.y * ch).toFixed(2)}px`;
+      const q = toPx(p, cw, ch);
+      const tx = `${q.x.toFixed(2)}px, ${q.y.toFixed(2)}px`;
       const prev = lastTransform.get(city.id);
       if (prev !== tx) {
         el.style.transform = `translate3d(${tx}, 0)`;
@@ -854,7 +880,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       }
       const vis = p.visible ? '1' : '0';
       if (el.dataset.visible !== vis) el.dataset.visible = vis;
-      screenPos.set(city.id, { x: p.x * cw, y: p.y * ch, visible: p.visible });
+      screenPos.set(city.id, { x: q.x, y: q.y, visible: p.visible });
     }
     layoutAnchors(now, forceLayout);
   };
@@ -899,12 +925,12 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       gl.uniform3f(loc.borderMix, bw[0], bw[1], bw[2]);
     }
     if (withCities) {
-      // 城市层分级：zoom≥0.34 起渐显，0.62 满显。
-      // 默认视角 zoom≈0.677 即满显——用户打开主页就该看到「城市这一层」，
-      // 而不是必须滚轮放大才发现（前两版阈值 0.58/0.30，默认视角几乎不可见，
-      // 被反馈成「城市划分没实现」）。远景 zoom<0.34 仍隐藏，避免整球糊成亮斑。
+      // 城市层分级：**默认关闭，放大才出**（用户 2026-12-11 明确要求：
+      // 「当地图大时只需要国家/洲际层的范围界限，缩放时再展现城市」）。
+      // 默认视角 zoom≈0.677 → cityMix=0；滚到 0.72 开始渐显，0.90 满显。
+      // 前几版反过来（默认满显），在 1000px 高的球面上城市光斑反而糊成噪点。
       const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
-      const cityMix = Math.max(0, Math.min(1, (zoom - 0.34) / 0.28));
+      const cityMix = Math.max(0, Math.min(1, (zoom - 0.72) / 0.18));
       gl.uniform1i(loc.cities, 2);
       gl.uniform1f(loc.cityMix, cityMix);
     }
@@ -1252,12 +1278,14 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       return spin / DEG;
     },
     /**
-     * 任意经纬度（可带高度 alt）的当前屏幕投影，0–1 相对 stage。
+     * 任意经纬度（可带高度 alt）的当前**画布像素**投影。
      * 飞行弧线每帧用它把大圆插值点画到 SVG 层——与 shader 同一套公式，
      * 球转到背面时 visible=false，弧线段随之断开。
      */
     projectPoint(lat: number, lng: number, alt = 0) {
-      return project(lat, lng, spin, pitch, camZ, alt);
+      const p = project(lat, lng, spin, pitch, camZ, alt);
+      const q = toPx(p, cw, ch);
+      return { x: q.x, y: q.y, visible: p.visible };
     },
     /** 时间漫游：分钟偏移（±720），null 恢复真实时钟 */
     setSunOffset(minutes: number | null) {

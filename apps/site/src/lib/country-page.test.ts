@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   citySlugOf,
+  listCities,
   listCountries,
   listZones,
   nextTransition,
@@ -236,7 +237,7 @@ describe('夏令时概况', () => {
 });
 
 describe('description 必须全站唯一（check-seo.mjs 判据 1）', () => {
-  it('18 个国家的 description 两两不同', () => {
+  it('17 个国家的 description 两两不同', () => {
     const descs = slugs.map((slug) => countryPageDescription(countryPageModel(slug, 'zh')!, 'zh'));
     expect(new Set(descs).size, '有国家的 description 重复了').toBe(descs.length);
   });
@@ -254,9 +255,9 @@ describe('description 必须全站唯一（check-seo.mjs 判据 1）', () => {
 });
 
 describe('国家索引页', () => {
-  it('列出全部 18 个国家，按时区数降序', () => {
+  it('列出全部 17 个国家，按时区数降序', () => {
     const rows = countryIndex('zh');
-    expect(rows.length).toBe(18);
+    expect(rows.length).toBe(17);
     const counts = rows.map((r) => r.zoneCount);
     expect(counts).toEqual([...counts].sort((a, b) => b - a));
   });
@@ -273,5 +274,32 @@ describe('国家索引页', () => {
     const en = countryIndex('en');
     expect(en.find((r) => r.slug === 'china')?.country).toBe('China');
     expect(en.find((r) => r.slug === 'united-states')?.country).toBe('United States');
+  });
+});
+
+/**
+ * 格陵兰事件（用户 2026-12-11）：`/countries` 把丹麦的自治领地当成国家列了出来。
+ * 这是政治错误，不是排版问题——所以闸门放在「索引页不能出现属地名字」这一层，
+ * 而不是只检查数据行（数据行修了，页面文案里仍可能有人手写）。
+ */
+describe('国家索引页不把属地当国家', () => {
+  it('索引里没有格陵兰/法罗群岛这类属地', () => {
+    for (const lang of ['zh', 'en'] as const) {
+      const names = countryIndex(lang).map((r) => r.country);
+      expect(names, `${lang} 索引里出现了属地`).not.toContain(lang === 'zh' ? '格陵兰' : 'Greenland');
+      expect(names).not.toContain(lang === 'zh' ? '法罗群岛' : 'Faroe Islands');
+    }
+  });
+
+  it('格陵兰没有独立国家页（丹麦也没有：单时区国家不进这张表）', () => {
+    expect(countryPageModel('greenland', 'zh')).toBeNull();
+    const slugs = countryIndex('zh').map((r) => r.slug);
+    expect(slugs).not.toContain('greenland');
+    expect(slugs).not.toContain('denmark');
+  });
+
+  it('但努克这座城仍在，国家显示成「丹麦（格陵兰）」', () => {
+    const nuuk = listCities({ locale: 'zh' }).find((c) => c.slug === 'nuuk');
+    expect(nuuk?.country).toBe('丹麦（格陵兰）');
   });
 });

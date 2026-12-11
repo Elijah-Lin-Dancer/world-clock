@@ -10,6 +10,7 @@ import {
   resolveCountrySlug,
   countryZoneCount,
   listCountries,
+  SOVEREIGN_OF,
 } from '../src/index';
 import { listZones } from '../src/index';
 
@@ -23,12 +24,28 @@ import { listZones } from '../src/index';
  * - 跨区时间差必须能用运行时偏移算出来（决策 3.3）
  */
 describe('listCountries', () => {
-  it('恰好 18 个国家，与 ADR 0013 决策 3.1 v2 的名单一致', () => {
+  it('恰好 17 个国家，与 ADR 0013 决策 3.1 v3 的名单一致（不含属地）', () => {
     const codes = listCountries().map((c) => c.countryCode);
-    expect(codes.length).toBe(18);
+    expect(codes.length).toBe(17);
     expect([...codes].sort()).toEqual(
-      ['AU', 'BR', 'CA', 'CD', 'CL', 'CN', 'EC', 'ES', 'GL', 'ID', 'MN', 'MX', 'NZ', 'PG', 'PT', 'RU', 'UA', 'US'].sort(),
+      ['AU', 'BR', 'CA', 'CD', 'CL', 'CN', 'EC', 'ES', 'ID', 'MN', 'MX', 'NZ', 'PG', 'PT', 'RU', 'UA', 'US'].sort(),
     );
+  });
+
+  /*
+   * 用户 2026-12-11 的原话：「你敢把格陵兰单独列出来？这是丹麦的领土，
+   * 这样写是让我们背上政治错误。」
+   *
+   * 这条用例是那次事故的闸门：国家名单里出现任何**非主权地区**就红。
+   * 判据不是「有没有格陵兰」这种具体名字，而是查归属表——
+   * 以后数据里再冒出一个属地（法罗群岛、新喀里多尼亚……），
+   * 只要在 SOVEREIGN_OF 里登记过，就不可能再混进国家页。
+   */
+  it('国家名单里不许出现属地 / 自治领（格陵兰事件的闸门）', () => {
+    const territories = listCountries()
+      .map((c) => c.countryCode)
+      .filter((code) => code in SOVEREIGN_OF);
+    expect(territories, `这些是属地不是国家：${territories.join(', ')}`).toEqual([]);
   });
 
   it('每个国家都是多时区国家（境内 ≥2 个 canonical 时区）', () => {
@@ -76,9 +93,9 @@ describe('时区集合与 tzdb 归组完全一致（ADR 0013 验收判据 4）',
     }
   });
 
-  it('18 国合计覆盖 75 个 canonical 时区', () => {
+  it('17 国合计覆盖 72 个 canonical 时区（去掉格陵兰的 3 个）', () => {
     const total = listCountries().reduce((s, c) => s + c.zones.length, 0);
-    expect(total).toBe(75);
+    expect(total).toBe(72);
   });
 
   it('代表时区必定属于该国', () => {
@@ -210,7 +227,7 @@ describe('跨区时间差（ADR 0013 验收判据 5 · 国家页的独占内容�
 describe('国家 slug（第三条 slug 空间）', () => {
   it('slug 唯一且双向可逆', () => {
     const entries = allCountrySlugs();
-    expect(entries.length).toBe(18);
+    expect(entries.length).toBe(17);
     const slugs = entries.map((e) => e.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     for (const { slug, countryCode } of entries) {

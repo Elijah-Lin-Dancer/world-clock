@@ -60,6 +60,20 @@ const CITY_SLUG_REDIRECTS: readonly (readonly [from: string, to: string])[] = [
   ['sevastapol', 'simferopol'], // Europe/Simferopol
 ];
 
+/**
+ * 国家页的人工重定向。
+ *
+ * 格陵兰（GL）原本因为「有 3 个时区」被算进国家名单——那是把丹麦的自治领地
+ * 当成国家，用户直接指出是政治错误（2026-12-11）。剔除后 `/country/greenland/`
+ * 会 404，而它多半已经被搜索引擎收录，所以 301 引到同一块土地上真正有内容的
+ * 页面：努克（格陵兰首府、也是 America/Nuuk 的代表城）。
+ *
+ * 不引到 `/countries/`：那是索引页，用户搜「格陵兰 时间」要的是时间。
+ */
+const COUNTRY_SLUG_REDIRECTS: readonly (readonly [from: string, to: string])[] = [
+  ['greenland', '/city/nuuk/'],
+];
+
 /** 每条重定向声明有 1000 字符上限。 */
 const MAX_LINE_LENGTH = 1000;
 
@@ -79,6 +93,11 @@ export default function redirects(): AstroIntegration {
         for (const [from, to] of CITY_SLUG_REDIRECTS) {
           rules.push(`/city/${from}/ /city/${to}/ 301`);
           rules.push(`/en/city/${from}/ /en/city/${to}/ 301`);
+        }
+        for (const [from, to] of COUNTRY_SLUG_REDIRECTS) {
+          // to 写的是站内绝对路径（城市页），中英各一条
+          rules.push(`/country/${from}/ ${to} 301`);
+          rules.push(`/en/country/${from}/ /en${to} 301`);
         }
 
         if (rules.length > MAX_STATIC_RULES) {
@@ -115,7 +134,7 @@ export default function redirects(): AstroIntegration {
         writeFileSync(filePath, body, 'utf8');
 
         logger.info(
-          `已生成 _redirects：${pairs.length} 个时区别名 + ${CITY_SLUG_REDIRECTS.length} 条城市修正 → ${rules.length} 条 301 规则`,
+          `已生成 _redirects：${pairs.length} 个时区别名 + ${CITY_SLUG_REDIRECTS.length} 条城市修正 + ${COUNTRY_SLUG_REDIRECTS.length} 条国家页修正 → ${rules.length} 条 301 规则`,
         );
       },
     },

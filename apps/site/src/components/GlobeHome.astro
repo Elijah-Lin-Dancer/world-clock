@@ -169,35 +169,36 @@ const starsB = starShadows(1337, 38);
       >{t(lang, 'home.drawerTitle')}</button>
     </aside>
 
-    <!-- 底部 dock：时间漫游控制条 + 已选城市时间卡 -->
+    <!-- 底部 dock：只放已选城市时间卡（滑条已移到右下角） -->
     <section class="hero-dock" aria-label={t(lang, 'site.title')}>
-      <!-- 时间漫游（批次4 并入 dock）：标题行 / 滑块+刻度 / 复位，三行不重叠 -->
-      <div class="time-roam" data-role="time-roam">
-        <div class="roam-head">
-          <span class="roam-title">{t(lang, 'home.timeTravel')}</span>
-          <span class="roam-readout font-mono" data-role="roam-label">{t(lang, 'home.timeNow')}</span>
-          <button type="button" class="roam-reset" data-role="roam-reset" title={t(lang, 'home.timeReset')} aria-label={t(lang, 'home.timeReset')}>↺</button>
-        </div>
-        <div class="roam-track">
-          <input
-            id="time-roam-slider"
-            type="range"
-            min="-720"
-            max="720"
-            value="0"
-            step="5"
-            data-role="roam-slider"
-            aria-label={t(lang, 'home.timeTravel')}
-          />
-          <p class="roam-scale">
-            <span>-12h</span><span>{t(lang, 'home.timeNow')}</span><span>+12h</span>
-          </p>
-        </div>
-      </div>
       <p class="dock-toast" data-role="dock-toast" aria-live="polite"></p>
       <ul class="dock-inner" data-role="dock-list"></ul>
       <p class="dock-empty" data-role="dock-empty">{t(lang, 'home.dockEmpty')}</p>
     </section>
+
+    <!-- 时间漫游：独立浮在右下角（用户要求——底部只留城市卡，滑条别占中轴）。 -->
+    <div class="time-roam" data-role="time-roam">
+      <div class="roam-head">
+        <span class="roam-title">{t(lang, 'home.timeTravel')}</span>
+        <span class="roam-readout font-mono" data-role="roam-label">{t(lang, 'home.timeNow')}</span>
+        <button type="button" class="roam-reset" data-role="roam-reset" title={t(lang, 'home.timeReset')} aria-label={t(lang, 'home.timeReset')}>↺</button>
+      </div>
+      <div class="roam-track">
+        <input
+          id="time-roam-slider"
+          type="range"
+          min="-720"
+          max="720"
+          value="0"
+          step="5"
+          data-role="roam-slider"
+          aria-label={t(lang, 'home.timeTravel')}
+        />
+        <p class="roam-scale">
+          <span>-12h</span><span>{t(lang, 'home.timeNow')}</span><span>+12h</span>
+        </p>
+      </div>
+    </div>
 
     <!-- 城市信息卡（批次2）：点时间卡/dock 上的 ⓘ 弹出，自包含浮层。
          SSR 里存在但 hidden；客户端按 slug 填内容，每秒随当地时间刷新。 -->
@@ -241,6 +242,8 @@ const starsB = starShadows(1337, 38);
   } from '@world-clock/tz-core';
   import { deltaLabel } from '../lib/time-format';
   import { CITY_PHOTOS, hasCityPhoto } from '../lib/city-photos';
+  import { creditParts } from '../lib/credit';
+  import { plainText } from '../lib/plain-text';
   import {
     HUNT_LIVES,
     HUNT_ROUNDS,
@@ -271,13 +274,6 @@ const starsB = starShadows(1337, 38);
       s.replace(/[&<>"']/g, (c) =>
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
       );
-
-    /** Commons 的 Artist 字段常带 <a href> 链接，署名行只要纯文本 */
-    const plainText = (s: string): string =>
-      s
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
 
     /* ── 状态 ───────────────────────────────────────────── */
 
@@ -367,6 +363,17 @@ const starsB = starShadows(1337, 38);
     const drawerList = root.querySelector<HTMLElement>('[data-role="drawer-list"]')!;
 
     /* ── dock（时间卡） ─────────────────────────────────── */
+
+    /* 右下角滑条要让开底部城市卡：dock 高度随卡片数量/换行变化（1 行 ↔ 2 行），
+     * 写死 bottom 会在大字号或窄屏时压住城市卡，所以实测后写进 CSS 变量。
+     * ResizeObserver 只在尺寸真的变时回调，比每帧量一次便宜。 */
+    const dock = root.querySelector<HTMLElement>('.hero-dock')!;
+    const syncDockClear = (): void => {
+      const h = dock.getBoundingClientRect().height;
+      if (h > 0) root.style.setProperty('--dock-clear', `${Math.round(h + 8)}px`);
+    };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncDockClear).observe(dock);
+    syncDockClear();
 
     function renderDock(): void {
       dockList.innerHTML = slugs
@@ -704,8 +711,8 @@ const starsB = starShadows(1337, 38);
           pen = false;
           continue;
         }
-        const x = (p.x * arcsW).toFixed(1);
-        const y = (p.y * arcsH).toFixed(1);
+        const x = p.x.toFixed(1);
+        const y = p.y.toFixed(1);
         d += pen ? ` L${x} ${y}` : ` M${x} ${y}`;
         pen = true;
       }
@@ -736,18 +743,42 @@ const starsB = starShadows(1337, 38);
       arcsSvg.dataset.on = empty ? '0' : '1';
     }
 
-    /* ── 城市点 ↔ 时间卡连线（本轮重做）───────────────────
-     * 之前用 CSS 伪元素画固定 14px 淡线（opacity 0.34），被发光球面吞掉＝看不见。
-     * 改成 stage 级 SVG overlay：每帧从 anchor（球上城市投影点）真实连线到
-     * 时间卡矩形的最近边缘点，随自转/拖拽/缩放/resize 全跟随。
-     * 常驻线加粗到 2px 并提亮；hover/聚焦那条额外跑一颗光点（一闪一熄灭一次）。
-     * 二级页球体没有 [data-role="globe-links"]，且标签无 .box/.beam → 天然零命中。
+    /* ── 城市点 ↔ 时间卡：一根钉在地球上的「钉子」───────────
+     *
+     * 用户的原话：像拿一颗钉子钉在地球仪上——扎进球里的那一端是「球上实心亮点」，
+     * 翘在外面的那一端是「钉帽」，两点之间是「钉子的身体」。
+     *
+     * 之前是两端各画一个同样大小的圆点 + 一条等宽直线，视觉上就是「两个圆点
+     * 用一根线穿着」，两个点都在飘，看不出哪个嵌在球里。现在按钉子来分件：
+     *
+     *   钉尖（球上端）—— 不在这里画：就是 `.globe-label::before` 那颗实心点本身
+     *                    （它由与 shader 同一套公式投影，本来就在球面上）。
+     *                    再叠一个 SVG 圆点只会变成「两个点」，所以去掉。
+     *   钉身（这条线）—— 一个**锥形**多边形：靠球的一端细（1.5px），靠卡片
+     *                    的一端粗（2.0px）。近大远小是唯一能把「线」看成「杆」的
+     *                    线索——等宽线永远像屏幕上飘着的 UI 元素。
+     *   钉帽（卡片端）—— 压在卡片边缘上的实心圆盘（r 4.2）+ 深色外环，
+     *                    像把卡片铆在钉子上的铆钉头。
+     *
+     * hover/聚焦时那头额外跑一道光（一闪一熄灭一次），只在那一根上跑。
+     * 二级页球体没有 [data-role="globe-links"]，也没有注入的 .box → 零命中。
      */
     const linksSvg = root.querySelector<SVGSVGElement>('[data-role="globe-links"]')!;
     let linksW = 0;
     let linksH = 0;
     const SVG_NS = 'http://www.w3.org/2000/svg';
-    type LinkPair = { base: SVGPathElement; flow: SVGPathElement; from: SVGCircleElement; to: SVGCircleElement };
+    /** 钉身两端的半宽（px）：球面端细、卡片端粗（近大远小） */
+    const PIN_HALF_TIP = 0.9;
+    const PIN_HALF_HEAD = 1.6;
+    /** 钉帽：垂直于钉身的一道短横（钉子侧面看就是一横），半长与粗 */
+    const PIN_HEAD_HALF = 4.6;
+    const PIN_HEAD_W = 2.8;
+    type LinkPair = {
+      body: SVGPathElement;
+      flow: SVGPathElement;
+      capRim: SVGLineElement;
+      cap: SVGLineElement;
+    };
     const linkPaths = new Map<string, LinkPair>();
 
     function linkPair(id: string): LinkPair {
@@ -758,15 +789,19 @@ const starsB = starShadows(1337, 38);
         el.setAttribute('class', cls);
         return el as SVGPathElement;
       };
-      const base = mk('link-base') as SVGPathElement;
-      const flow = mk('link-flow') as SVGPathElement;
+      const body = mk('link-base');
+      const flow = mk('link-flow');
       flow.setAttribute('pathLength', '100'); // dashoffset 百分比与线长无关，光点匀速跑
-      const from = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
-      const to = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
-      from.setAttribute('class', 'link-from');
-      to.setAttribute('class', 'link-to');
-      linksSvg.append(base, flow, from, to);
-      pair = { base, flow, from, to };
+      const line = (cls: string): SVGLineElement => {
+        const el = document.createElementNS(SVG_NS, 'line');
+        el.setAttribute('class', cls);
+        return el as SVGLineElement;
+      };
+      // 钉帽是「一横」：深色底 + 亮面，和球面那颗圆点在形状上彻底区分开
+      const capRim = line('link-cap-rim');
+      const cap = line('link-cap');
+      linksSvg.append(body, flow, capRim, cap);
+      pair = { body, flow, capRim, cap };
       linkPaths.set(id, pair);
       return pair;
     }
@@ -781,6 +816,9 @@ const starsB = starShadows(1337, 38);
         linksSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
       }
       const svgRect = linksSvg.getBoundingClientRect();
+      // 钉尖压在球面点上，钉身从点后面长出来：把 SVG 端点往卡片方向让 2px，
+      // 免得锥形的钝头从实心点旁边露出一小截毛边。
+      const TIP_INSET = 2;
       const seen = new Set<string>();
       for (const anchor of root.querySelectorAll<HTMLElement>('.globe-anchor[data-shown="1"]')) {
         const id = anchor.dataset.globeAnchor;
@@ -791,35 +829,60 @@ const starsB = starShadows(1337, 38);
         // 球上点 = anchor 的 1×1 左上角（transform 落点），相对 SVG
         const px = aRect.left - svgRect.left;
         const py = aRect.top - svgRect.top;
-        // 卡片矩形上离球上点最近的点 —— 线真正"接到卡片边"，不是固定长度穿角
+        // 卡片矩形上离球上点最近的点 —— 钉子真正钉在卡片边上，不是固定长度穿角
         const l = bRect.left - svgRect.left;
         const t = bRect.top - svgRect.top;
         const r = bRect.right - svgRect.left;
         const btm = bRect.bottom - svgRect.top;
         const cx = Math.max(l, Math.min(r, px));
         const cy = Math.max(t, Math.min(btm, py));
+
+        const dx = cx - px;
+        const dy = cy - py;
+        const len = Math.hypot(dx, dy);
+        if (len < TIP_INSET + 2) continue;
+        // 单位方向 + 法线：锥形钉身就是沿法线各让半宽的两个端点
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        const sx = px + ux * TIP_INSET;
+        const sy = py + uy * TIP_INSET;
         seen.add(id);
         const pair = linkPair(id);
-        const d = `M${px.toFixed(1)} ${py.toFixed(1)} L${cx.toFixed(1)} ${cy.toFixed(1)}`;
-        pair.base.setAttribute('d', d);
-        pair.flow.setAttribute('d', d);
-        pair.from.setAttribute('cx', px.toFixed(1));
-        pair.from.setAttribute('cy', py.toFixed(1));
-        pair.to.setAttribute('cx', cx.toFixed(1));
-        pair.to.setAttribute('cy', cy.toFixed(1));
+        const d = `M${(sx + nx * PIN_HALF_TIP).toFixed(1)} ${(sy + ny * PIN_HALF_TIP).toFixed(1)}`
+          + ` L${(cx + nx * PIN_HALF_HEAD).toFixed(1)} ${(cy + ny * PIN_HALF_HEAD).toFixed(1)}`
+          + ` L${(cx - nx * PIN_HALF_HEAD).toFixed(1)} ${(cy - ny * PIN_HALF_HEAD).toFixed(1)}`
+          + ` L${(sx - nx * PIN_HALF_TIP).toFixed(1)} ${(sy - ny * PIN_HALF_TIP).toFixed(1)} Z`;
+        pair.body.setAttribute('d', d);
+        pair.flow.setAttribute('d', `M${sx.toFixed(1)} ${sy.toFixed(1)} L${cx.toFixed(1)} ${cy.toFixed(1)}`);
+        /* 钉帽：垂直于钉身的一横，贴卡片外沿 1.8px（SVG 在卡片下层，
+         * 压在边上的话会被卡片吃掉一半，看起来像个小缺口）。 */
+        const hx = cx - ux * 1.8;
+        const hy = cy - uy * 1.8;
+        const ex = nx * PIN_HEAD_HALF;
+        const ey = ny * PIN_HEAD_HALF;
+        for (const [el, extra] of [[pair.capRim, 0.9], [pair.cap, 0]] as const) {
+          el.setAttribute('x1', (hx - ex * (1 + extra / PIN_HEAD_HALF)).toFixed(1));
+          el.setAttribute('y1', (hy - ey * (1 + extra / PIN_HEAD_HALF)).toFixed(1));
+          el.setAttribute('x2', (hx + ex * (1 + extra / PIN_HEAD_HALF)).toFixed(1));
+          el.setAttribute('y2', (hy + ey * (1 + extra / PIN_HEAD_HALF)).toFixed(1));
+        }
         const hot = anchor.dataset.hover === '1'
           || anchor.matches(':hover')
           || anchor.querySelector('.globe-label:focus-visible') !== null;
-        pair.base.dataset.hot = hot ? '1' : '0';
+        pair.body.dataset.hot = hot ? '1' : '0';
         pair.flow.dataset.hot = hot ? '1' : '0';
+        pair.cap.dataset.hot = hot ? '1' : '0';
+        pair.capRim.dataset.hot = hot ? '1' : '0';
       }
       // 标签收起：移除其连线节点，避免球背面残留
       for (const [id, pair] of linkPaths) {
         if (seen.has(id)) continue;
-        pair.base.remove();
+        pair.body.remove();
         pair.flow.remove();
-        pair.from.remove();
-        pair.to.remove();
+        pair.capRim.remove();
+        pair.cap.remove();
         linkPaths.delete(id);
       }
       linksSvg.dataset.on = seen.size ? '1' : '0';
@@ -885,6 +948,18 @@ const starsB = starShadows(1337, 38);
         el.textContent = `${dateLine(at.local)} · ${offsetLabel(at.utcOffsetMinutes)}`;
       }
       refreshInfoClock(now);
+    }
+
+    /* 地标照署名。作者名可能是中文（Commons 用户名），英文页照写原名，
+     * 用 data-foreign-name 标出来——详情页同一套（见 lib/credit.ts）。 */
+    function creditLine(photo: { author: string; license: string; source: string }): string {
+      const author = plainText(photo.author) || 'Wikimedia Commons';
+      const parts = creditParts(lang, author, photo.license || 'CC');
+      const name = parts.cjk
+        ? `<span data-foreign-name lang="zh-Hans">${escapeHtml(parts.author)}</span>`
+        : escapeHtml(parts.author);
+      return `<a class="info-credit" href="${escapeHtml(photo.source)}" target="_blank" rel="noopener noreferrer">`
+        + `${escapeHtml(parts.before)}${name}${escapeHtml(parts.after)}</a>`;
     }
 
     /* ── 城市信息卡（批次2）───────────────────────────────
@@ -971,16 +1046,7 @@ const starsB = starShadows(1337, 38);
         </dl>
         <div class="info-vs"><p class="info-sub">${escapeHtml(tr('info.vsTitle'))}</p>${vsLines(meta, now)}</div>
         <a class="info-link" href="${cityHref}">${escapeHtml(tr('info.viewCity', { city: meta.city }))}</a>
-        ${
-          photo
-            ? `<a class="info-credit" href="${escapeHtml(photo.source)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
-                tr('info.credit', {
-                  author: plainText(photo.author) || 'Wikimedia Commons',
-                  license: photo.license || 'CC',
-                }),
-              )}</a>`
-            : ''
-        }`;
+        ${photo ? creditLine(photo) : ''}`;
 
       // 图挂了（文件被删 / 离线）就退回渐变占位，不给用户看破图
       infoPanel.querySelector('.info-hero-img')?.addEventListener('error', (event) => {

@@ -35,7 +35,12 @@ export {
   zonedAt,
 } from './clock';
 export { CITY_TZDB_VERSION, FEATURED_ZONE_ORDER } from './generated/cities';
-export { listCities, searchCities, cityByZone } from './cities';
+export { listCities, searchCities, cityByZone, countryDisplayName } from './cities';
+/**
+ * 属地 → 主权国的归属表（格陵兰属丹麦、中国港/澳/台冠中国）。
+ * 国家页/时区页/城市页都靠它出显示名，测试也用它做「名单里不许有属地」的闸门。
+ */
+export { CHINA_REGIONS, SOVEREIGN_OF, sovereignCodeOf } from '../data/region-owner';
 export { citySlug, citySlugOf, zoneBySlug, allCitySlugs, type CitySlugEntry } from './slug';
 /**
  * 城市级条目（ADR 0017）。未加载 `./all-cities` 时只有 featured 309 条；

@@ -12,7 +12,7 @@
  * 2. **不写 `@context` 在节点里**，只有最外层图写一次。
  * 3. **文本必须与页面可见文本一致**（FAQ 尤其如此）：参数从字典取，与组件同源。
  */
-import { listCities, zoneSlug } from '@world-clock/tz-core';
+import { countryDisplayName, listCities, sovereignCodeOf, zoneSlug } from '@world-clock/tz-core';
 import { allCities } from '@world-clock/tz-core/all-cities';
 import { SITE_URL } from '../config';
 import { htmlLang, t, tf, type Lang } from '../i18n/ui';
@@ -97,9 +97,14 @@ export function cityNode(model: CityPageModel, lang: Lang): LdNode {
     '@id': `${abs(`/city/${model.slug}/`)}#place`,
     name: model.city,
     alternateName: model.city === model.cityEn ? undefined : model.cityEn,
-    address: { '@type': 'PostalAddress', addressCountry: model.countryCode },
+    // 属地不冒充国家：努克的 addressCountry 是 DK 而不是 GL，
+    // containedInPlace 也只写主权国名字（页面上的「丹麦（格陵兰）」是展示层的叫法）。
+    address: { '@type': 'PostalAddress', addressCountry: sovereignCodeOf(model.countryCode) },
     geo: { '@type': 'GeoCoordinates', latitude: model.lat, longitude: model.lng },
-    containedInPlace: { '@type': 'Country', name: model.country },
+    containedInPlace: {
+      '@type': 'Country',
+      name: countryDisplayName(sovereignCodeOf(model.countryCode), lang),
+    },
   };
 }
 

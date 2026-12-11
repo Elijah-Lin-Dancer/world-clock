@@ -90,10 +90,12 @@ describe('globe shader 源码', () => {
       expect(FRAG).not.toContain('uCityMix');
     });
 
-    /* 城市层曾被反馈两次「没实现」：纹理在、shader 在，但默认视角的 cityMix
-     * 只有 0.32，肉眼看不见。用户不会先放大再判断，所以「默认视角必须满显」
-     * 是一条要钉住的可见性底线，不是审美偏好。 */
-    it('城市层在默认视角就满显（阈值过高会被看成"没实现"）', () => {
+    /* 城市层的可见性策略变过两次，两次都是用户视角的修正：
+     * - 2026-12-11 之前：默认满显（怕「看不见」）；
+     * - 2026-12-11 起：**默认关闭，放大才出**——用户明确说「地图大时只需要
+     *   国家/洲际界限，缩放时再展现城市」。
+     * 这条测试钉住新的语义：默认 zoom 下必须是 0，近景必须满。 */
+    it('城市层默认关闭、近景满显（大视野只留国界/洲界）', () => {
       const src = readFileSync(join(process.cwd(), 'src/lib/globe.ts'), 'utf8');
       const num = (re: RegExp): number => {
         const m = src.match(re);
@@ -110,9 +112,12 @@ describe('globe shader 源码', () => {
       const start = Number(grade![1]);
       const span = Number(grade![2]);
 
+      const mixAt = (z: number): number => Math.max(0, Math.min(1, (z - start) / span));
       const defaultZoom = (max - camZ) / (max - min);
-      const mixAtDefault = Math.max(0, Math.min(1, (defaultZoom - start) / span));
-      expect(mixAtDefault, `默认视角 cityMix 只有 ${mixAtDefault.toFixed(2)}，城市层会看不见`).toBeGreaterThanOrEqual(1);
+      expect(mixAt(defaultZoom), `默认视角 cityMix 是 ${mixAt(defaultZoom).toFixed(2)}，应关闭`).toBe(0);
+      expect(mixAt(1), '放到最大时城市层必须完全显出来').toBe(1);
+      // 阈值不能贴着默认视角：滚一格就冒出来等于没分层
+      expect(start, '阈值离默认视角太近，稍微一动就整球城市光斑').toBeGreaterThan(defaultZoom + 0.02);
     });
 
     it('城市纹理的填充/边缘足够亮（46/210 在默认视角几乎不可辨）', () => {

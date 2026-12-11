@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CITY_TZDB_VERSION,
   cityByZone,
+  countryDisplayName,
   listCities,
   searchCities,
 } from '../src/index';
@@ -157,5 +158,48 @@ describe('cityByZone', () => {
 
   it('南极站点按决策排除，不在地球上画假点', () => {
     expect(cityByZone('Antarctica/McMurdo')).toBeUndefined();
+  });
+});
+
+/**
+ * 国家/地区显示名（格陵兰事件）。
+ *
+ * 用户 2026-12-11：「你把格陵兰单独列出来了？这是丹麦的领土，这样写是让我们
+ * 背上政治错误。」起因是 `Intl.DisplayNames` 只查「地区码 → 当地叫法」，
+ * 它不判断主权：GL → 「格陵兰」、HK → 「香港」，直接上屏就是把属地和中国的
+ * 特别行政区写成了国家。
+ *
+ * 这两组用例钉死两条规则：
+ *   1. 中国的港/澳/台冠「中国」且**不套括号**（中国香港，不是 中国（香港））；
+ *   2. 其余属地写成「主权国（地区）」——格陵兰写成 丹麦（格陵兰），
+ *      读者一眼能看出它不是国家。
+ */
+describe('countryDisplayName（属地不当作国家）', () => {
+  it('格陵兰显示为「丹麦（格陵兰）」，不是「格陵兰」', () => {
+    expect(countryDisplayName('GL', 'zh')).toBe('丹麦（格陵兰）');
+    expect(countryDisplayName('GL', 'en')).toBe('Denmark (Greenland)');
+  });
+
+  it('中国港/澳/台冠「中国」且不套括号', () => {
+    expect(countryDisplayName('HK', 'zh')).toBe('中国香港');
+    expect(countryDisplayName('MO', 'zh')).toBe('中国澳门');
+    expect(countryDisplayName('TW', 'zh')).toBe('中国台湾');
+    expect(countryDisplayName('HK', 'en')).toBe('Hong Kong, China');
+    expect(countryDisplayName('TW', 'en')).toBe('Taiwan, China');
+  });
+
+  it('主权国家原样输出，不被括号污染', () => {
+    expect(countryDisplayName('CN', 'zh')).toBe('中国');
+    expect(countryDisplayName('DK', 'zh')).toBe('丹麦');
+    expect(countryDisplayName('US', 'en')).toBe('United States');
+    // 空码（南极站等被排除的条目）不崩，返回空串
+    expect(countryDisplayName('', 'zh')).toBe('');
+  });
+
+  it('城市表里带属地的城市，国家字段已经是「主权国（地区）」', () => {
+    const nuuk = listCities({ locale: 'zh' }).find((c) => c.slug === 'nuuk');
+    expect(nuuk?.country).toBe('丹麦（格陵兰）');
+    const hk = listCities({ locale: 'zh' }).find((c) => c.slug === 'hong-kong');
+    expect(hk?.country).toBe('中国香港');
   });
 });
