@@ -6,6 +6,10 @@ dist/
 .vercel/
 .wrangler/
 
+# 资源脚本的中间产物（原图缓存，体积大；成品 webp 在 public/city-photos）
+.cache/
+__pycache__/
+
 # 环境与密钥（铁律 3e：绝不入库）
 .env
 .env.*

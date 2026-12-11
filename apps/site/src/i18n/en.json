@@ -329,11 +329,13 @@
   "info.dstOn": "Daylight saving",
   "info.dstOff": "Standard time",
   "info.sun": "Sunrise / sunset",
+  "info.sunLine": "↑ {sunrise} ↓ {sunset} · {dayLength}",
   "info.vs": "vs {city}",
   "info.vsTitle": "Offset vs selected cities",
   "info.sameTime": "Same time now",
   "info.viewCity": "See more about {city} →",
   "info.vsNone": "Add another city to compare offsets",
   "info.popLabel": "Population",
+  "info.credit": "Photo {author} · {license}",
   "zonepage.sunLabel": "Today in {city} (rep. city)"
 }

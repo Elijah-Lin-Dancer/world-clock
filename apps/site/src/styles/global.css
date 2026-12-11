@@ -974,7 +974,10 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   padding: 1.1rem 1.15rem 1.2rem;
   border: 1px solid color-mix(in srgb, var(--color-mint) 42%, var(--color-line));
   border-radius: 1rem;
-  background: color-mix(in srgb, var(--color-panel) 96%, transparent);
+  /* 实色底，不留透光。移动端卡片压在球体中央、背后有亮的城市标签，半透明时
+     会透出「18:53 北京」这种清晰重影；backdrop-filter 在没有 GPU 合成的环境下
+     （软件渲染、部分低端机）根本不生效，不能靠它兜底。玻璃感交给边框光与阴影。 */
+  background: var(--color-panel);
   box-shadow: 0 18px 60px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.25);
   color: var(--color-ink);
   animation: info-in 180ms ease-out;
@@ -984,6 +987,93 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   from { opacity: 0; transform: translateY(-50%) translateX(12px); }
   to   { opacity: 1; transform: translateY(-50%) translateX(0); }
 }
+/* ── 信息卡顶部的城市横幅图 ─────────────────────────────
+ * 一张真实地标照把「抽象的时间数字」变成「有温度的地方」。图片由
+ * scripts/fetch-city-photos.py + optimize-city-photos.py 离线烘焙成 16:9 WebP，
+ * 只对 featured 与部分重要城市有图；没图的城市走 .info-hero-empty 的渐变 +
+ * 首位字水印，绝不留破图。
+ *
+ * 出血处理：卡片自身有 1.1rem/1.15rem 的 padding，这里用负 margin 把图顶到
+ * 卡片圆角边缘，否则四周会留一圈「相框」显得局促。
+ */
+.info-hero {
+  position: relative;
+  margin: -1.1rem -1.15rem 0.85rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 1rem 1rem 0 0;
+  background: linear-gradient(145deg, #17333c, #0d1a21);
+}
+.info-hero-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 底部压暗：城市名叠在照片上仍要读得清，同时把视线引到名字 */
+.info-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgb(4 10 14 / 0.94) 0%,
+    rgb(4 10 14 / 0.62) 26%,
+    rgb(4 10 14 / 0.12) 58%,
+    transparent 100%
+  );
+}
+/* 无图占位：青绿径向渐变 + 城市首字水印。
+ * 高度比 16:9 矮——没有照片时留一大块空白会像「图没加载出来」，收成一条
+ * 装饰带反而显得是有意为之。 */
+.info-hero-empty {
+  aspect-ratio: auto;
+  height: 6.4rem;
+  background: radial-gradient(130% 130% at 18% 0%, #1b3f49 0%, #0c1a21 62%);
+}
+.info-hero-mark {
+  position: absolute;
+  right: 3.6rem;   /* 让开右上角关闭按钮 */
+  top: -0.2rem;
+  font-size: 4.4rem;
+  font-weight: 700;
+  line-height: 1;
+  color: color-mix(in srgb, var(--color-mint) 22%, transparent);
+  user-select: none;
+}
+.info-hero .info-head {
+  position: absolute;
+  left: 1.15rem;
+  right: 1.15rem;
+  bottom: 0.62rem;
+  z-index: 1;
+}
+/* 城市名与国家名竖排左对齐（横排时 flex 会把国家名甩到最右，看着像两件不相干的事） */
+.info-titles { display: flex; flex-direction: column; gap: 0.05rem; }
+.info-hero .info-close {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.6rem;
+  z-index: 2;
+  background: rgb(4 10 14 / 0.42);
+  backdrop-filter: blur(6px);
+}
+.info-hero-empty .info-close { background: color-mix(in srgb, var(--color-mint) 12%, transparent); }
+.info-credit {
+  display: block;
+  margin-top: 0.55rem;
+  text-align: right;
+  font-size: 0.64rem;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--color-ink-faint) 76%, transparent);
+  text-decoration: none;
+}
+.info-credit:hover,
+.info-credit:focus-visible { color: var(--color-ink-faint); text-decoration: underline; }
+
 .info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
 .info-city { margin: 0; font-size: 1.35rem; font-weight: 650; line-height: 1.15; }
 .info-country { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--color-ink-faint); }
@@ -1004,7 +1094,7 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 .info-date { font-size: 0.82rem; color: var(--color-ink-faint); }
 .info-grid { display: grid; gap: 0.55rem; margin: 0 0 0.9rem; }
 .info-grid > div { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; }
-.info-grid dt { color: var(--color-ink-faint); }
+.info-grid dt { color: var(--color-ink-faint); white-space: nowrap; }
 .info-grid dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .info-vs { border-top: 1px solid var(--color-line); padding-top: 0.7rem; }
 .info-sub { margin: 0 0 0.4rem; font-size: 0.72rem; color: var(--color-ink-faint); }
@@ -1037,6 +1127,8 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
     from { opacity: 0; transform: translateX(50%) translateY(12px); }
     to   { opacity: 1; transform: translateX(50%) translateY(0); }
   }
+  /* 窄屏卡片限高 62vh，横幅图再按 16:9 会把内容挤出去，压成 2:1 */
+  .info-hero { aspect-ratio: 2 / 1; }
 }
 
 /* ── 时间漫游控制条（批次4 并入 dock）─────────────────────

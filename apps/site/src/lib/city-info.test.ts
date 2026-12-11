@@ -15,8 +15,8 @@ const home = readFileSync(join(process.cwd(), 'src/components/GlobeHome.astro'),
 
 const INFO_KEYS = [
   'info.open', 'info.close', 'info.timezone', 'info.offset',
-  'info.dstOn', 'info.dstOff', 'info.sun', 'info.vs', 'info.vsTitle',
-  'info.sameTime', 'info.viewCity', 'info.vsNone', 'info.popLabel',
+  'info.dstOn', 'info.dstOff', 'info.sun', 'info.sunLine', 'info.vs', 'info.vsTitle',
+  'info.sameTime', 'info.viewCity', 'info.vsNone', 'info.popLabel', 'info.credit',
 ];
 
 describe('主页城市信息卡契约', () => {

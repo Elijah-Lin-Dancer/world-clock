@@ -240,6 +240,7 @@ const starsB = starShadows(1337, 38);
     type CityMeta,
   } from '@world-clock/tz-core';
   import { deltaLabel } from '../lib/time-format';
+  import { CITY_PHOTOS, hasCityPhoto } from '../lib/city-photos';
   import {
     HUNT_LIVES,
     HUNT_ROUNDS,
@@ -270,6 +271,13 @@ const starsB = starShadows(1337, 38);
       s.replace(/[&<>"']/g, (c) =>
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
       );
+
+    /** Commons 的 Artist 字段常带 <a href> 链接，署名行只要纯文本 */
+    const plainText = (s: string): string =>
+      s
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 
     /* ── 状态 ───────────────────────────────────────────── */
 
@@ -897,7 +905,9 @@ const starsB = starShadows(1337, 38);
       return String(n);
     };
 
-    /** 日出日落行（复用 ClockApp 同款逻辑：sun.ts 真算，极地显式标注） */
+    /** 日出日落行（复用 ClockApp 同款逻辑：sun.ts 真算，极地显式标注）
+     *  信息卡用 info.sunLine 的紧凑格式（不带 "daylight"/"昼长" 词——dt 已经说明了，
+     *  英文页否则会在窄卡里折成两行）。 */
     const sunLineFor = (meta: CityMeta, now: ReturnType<typeof nowInstant>): string => {
       const s = sunTimes(meta.lat, meta.lng, now);
       if (s.kind === 'polar-day') return tr('clock.polarDay');
@@ -906,7 +916,7 @@ const starsB = starShadows(1337, 38);
       const set = s.sunset ? hhmm(zonedAt(meta.zone, s.sunset).local) : '—';
       const dm = s.dayLengthMinutes;
       const len = lang === 'zh' ? `${Math.floor(dm / 60)}时${dm % 60}分` : `${Math.floor(dm / 60)}h${dm % 60}m`;
-      return tr('clock.sunLine', { sunrise: rise, sunset: set, dayLength: len });
+      return tr('info.sunLine', { sunrise: rise, sunset: set, dayLength: len });
     };
 
     /** 与 dock 其余城市的时差（同一绝对时刻的偏移差） */
@@ -936,13 +946,25 @@ const starsB = starShadows(1337, 38);
       const at = zonedAt(meta.zone, now);
       const dst = at.isDST ? tr('info.dstOn') : tr('info.dstOff');
       const cityHref = `${base}/city/${encodeURIComponent(meta.slug)}/`;
+      // 有横幅图才渲染 <img>；没有就走渐变 + 首位字水印，不留破图。
+      const photo = hasCityPhoto(meta.slug) ? CITY_PHOTOS[meta.slug] : null;
+      // 图片放在站点根（public 是部署根），不能带语言前缀——否则 /en/ 页会去请求
+      // /en/city-photos/x.webp 直接 404。路由前缀（base）与静态资源根是两回事。
+      const photoUrl = `${import.meta.env.BASE_URL}city-photos/${meta.slug}.webp`;
       infoPanel.innerHTML = `
-        <div class="info-head">
-          <div>
-            <p class="info-city">${escapeHtml(meta.city)}</p>
-            <p class="info-country">${escapeHtml(meta.country)}</p>
-          </div>
+        <div class="info-hero${photo ? '' : ' info-hero-empty'}">
+          ${
+            photo
+              ? `<img class="info-hero-img" src="${photoUrl}" alt="" loading="lazy" decoding="async" />`
+              : `<span class="info-hero-mark" aria-hidden="true">${escapeHtml(meta.city.slice(0, 1))}</span>`
+          }
           <button type="button" class="info-close" data-role="info-close" aria-label="${escapeHtml(tr('info.close'))}" title="${escapeHtml(tr('info.close'))}">×</button>
+          <div class="info-head">
+            <div class="info-titles">
+              <p class="info-city">${escapeHtml(meta.city)}</p>
+              <p class="info-country">${escapeHtml(meta.country)}</p>
+            </div>
+          </div>
         </div>
         <div class="info-clock">
           <span class="info-time" data-info-time data-zone="${escapeHtml(meta.zone)}">${hhmm(at.local)}</span>
@@ -955,7 +977,22 @@ const starsB = starShadows(1337, 38);
           <div><dt>${escapeHtml(tr('info.popLabel'))}</dt><dd>${escapeHtml(popLabel(meta.population))}</dd></div>
         </dl>
         <div class="info-vs"><p class="info-sub">${escapeHtml(tr('info.vsTitle'))}</p>${vsLines(meta, now)}</div>
-        <a class="info-link" href="${cityHref}">${escapeHtml(tr('info.viewCity', { city: meta.city }))}</a>`;
+        <a class="info-link" href="${cityHref}">${escapeHtml(tr('info.viewCity', { city: meta.city }))}</a>
+        ${
+          photo
+            ? `<a class="info-credit" href="${escapeHtml(photo.source)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+                tr('info.credit', {
+                  author: plainText(photo.author) || 'Wikimedia Commons',
+                  license: photo.license || 'CC',
+                }),
+              )}</a>`
+            : ''
+        }`;
+
+      // 图挂了（文件被删 / 离线）就退回渐变占位，不给用户看破图
+      infoPanel.querySelector('.info-hero-img')?.addEventListener('error', (event) => {
+        (event.currentTarget as HTMLImageElement).closest('.info-hero')?.classList.add('info-hero-empty');
+      });
     }
 
     /** 每秒只刷当地时间与日出日落（跨日会翻），其余静态字段不动 */

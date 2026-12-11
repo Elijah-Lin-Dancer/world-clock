@@ -329,11 +329,13 @@
   "info.dstOn": "夏令时中",
   "info.dstOff": "标准时间",
   "info.sun": "日出日落",
+  "info.sunLine": "↑ {sunrise} ↓ {sunset} · {dayLength}",
   "info.vs": "对比 {city}",
   "info.vsTitle": "与已选城市的时差",
   "info.sameTime": "此刻相同",
   "info.viewCity": "查看 {city} 的详情 →",
   "info.vsNone": "再选一座城市即可对比时差",
   "info.popLabel": "人口",
+  "info.credit": "图 {author} · {license}",
   "zonepage.sunLabel": "代表城市 {city} 的今天"
 }

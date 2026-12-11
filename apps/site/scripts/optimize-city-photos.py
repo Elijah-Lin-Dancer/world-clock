@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""把抓来的城市地标照裁成信息卡横幅并转 WebP，同时生成前端索引。
+
+为什么单独一步
+--------------
+抓来的原图尺寸/构图都不一致（有的 4:3、有的 3:2，主体偏上或偏下）。信息卡
+顶部是固定 16:9 横幅，如果直接 `<img>` 拉伸会变形、用 `object-fit: cover` 又
+可能把地标裁掉。所以离线统一处理：居中裁 16:9 → 缩到 640 宽 → WebP。
+
+640 宽的依据：信息卡宽度约 340 CSS px，2× 屏需要 680，取 640 + `srcset` 的
+1×/2× 两档已经够清晰，单张约 30–50KB。
+
+产物
+----
+    apps/site/public/city-photos/<slug>.webp
+    apps/site/src/lib/city-photos.ts     前端索引（哪些城市有图 + 署名信息）
+
+索引必须是静态文件而不是运行时 fetch：信息卡是点开才渲染的，运行时再请求清单
+会多一次往返，而且失败时无法区分「这个城市没图」和「网络挂了」。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+from PIL import Image, ImageOps
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SITE = os.path.normpath(os.path.join(HERE, ".."))
+# 原图与 manifest 在 .cache（大、不入库），成品 WebP 在 public（随站发布）
+SRC_DIR = os.path.join(HERE, ".cache", "city-photos")
+OUT_DIR = os.path.join(SITE, "public", "city-photos")
+INDEX_TS = os.path.join(SITE, "src", "lib", "city-photos.ts")
+
+TARGET_W, TARGET_H = 640, 360  # 16:9
+ASPECT = TARGET_W / TARGET_H
+
+
+def crop_banner(im: Image.Image) -> Image.Image:
+    """按「画面信息量」定位主体后裁成 16:9。
+
+    为什么不能简单居中/偏上裁
+    --------------------------
+    这批照片构图差异极大：天际线照的城市挤在画面下方 40%，塔类地标（埃菲尔、
+    新哥特尖顶）顶在上方，航拍则均匀分布。固定 `top = 0.38h` 会把天际线整条裁掉、
+    只剩天空——第一版就是这么错的，20 张里 10 张变成「蓝天」。
+
+    做法：缩到小图后算灰度梯度（边缘能量），用一个 16:9 滑窗扫过，取窗口内能量
+    最大的位置。城市/建筑/塔尖都是高频区域，天空和纯色墙面能量低，所以这个
+    准则天然把主体留在框里。只做平移，不缩放，结果可预期。
+    """
+    import numpy as np
+
+    im = ImageOps.exif_transpose(im).convert("RGB")
+    w, h = im.size
+    if w / h > ASPECT:
+        # 太宽 → 左右裁。窗口宽度固定为 h*ASPECT
+        win_w = int(round(h * ASPECT))
+        win_h = h
+        axis = "x"
+        win = win_w
+        span = w
+    else:
+        # 太高 → 上下裁。窗口高度固定为 w/ASPECT
+        win_w = w
+        win_h = int(round(w / ASPECT))
+        axis = "y"
+        win = win_h
+        span = h
+
+    # 小图上算能量，避免大图 numpy 开销
+    small_w = 240
+    small_h = max(1, int(round(h * small_w / w)))
+    gray = np.asarray(im.convert("L").resize((small_w, small_h)), dtype=np.float64)
+
+    # 能量 = 边缘梯度 + 局部方差。
+    # 只用梯度不够：天上大朵云的边缘梯度也很高，会把窗口拽到天空去（第一版
+    # 就是「卫城照裁成一片云」）。城市/建筑是「高频 + 高方差」——砖墙、窗格、
+    # 楼群密度都不均匀；天空是「高频但低方差」——同色大面积。所以补一项局部
+    # 方差，权重比梯度高，天空就压下去了。
+    gy = np.abs(np.diff(gray, axis=0))
+    gx = np.abs(np.diff(gray, axis=1))
+    grad = np.zeros((small_h, small_w), dtype=np.float64)
+    grad[:-1, :] += gy
+    grad[:, :-1] += gx
+
+    k = 9  # 局部窗口（小图像素）
+    pad = k // 2
+    ap = np.pad(gray, pad, mode="edge")
+    ii = np.pad(ap.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    s1 = ii[k:, k:] - ii[:-k, k:] - ii[k:, :-k] + ii[:-k, :-k]
+    ap2 = np.pad(gray * gray, pad, mode="edge")
+    ii2 = np.pad(ap2.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    s2 = ii2[k:, k:] - ii2[:-k, k:] - ii2[k:, :-k] + ii2[:-k, :-k]
+    n = float(k * k)
+    local_var = np.maximum(s2 / n - (s1 / n) ** 2, 0.0)
+    var_map = np.zeros((small_h, small_w), dtype=np.float64)
+    hh, ww = min(small_h, local_var.shape[0]), min(small_w, local_var.shape[1])
+    var_map[:hh, :ww] = np.sqrt(local_var[:hh, :ww])
+
+    energy = grad + var_map * 1.6
+
+    if axis == "y":
+        profile = energy.sum(axis=1)          # 每行的信息量
+        win_small = max(1, int(round(win * small_h / h)))
+        span_small = small_h
+    else:
+        profile = energy.sum(axis=0)          # 每列的信息量
+        win_small = max(1, int(round(win * small_w / w)))
+        span_small = small_w
+
+    # 滑窗找能量最大的起点
+    cum = np.concatenate([[0.0], np.cumsum(profile)])
+    best_start, best_score = 0, -1.0
+    for start in range(0, max(1, span_small - win_small + 1)):
+        score = cum[min(start + win_small, span_small)] - cum[start]
+        if score > best_score:
+            best_score, best_start = score, start
+
+    # 把小图坐标映射回原图
+    scale = (h if axis == "y" else w) / span_small
+    offset = int(round(best_start * scale))
+    max_offset = (h - win_h) if axis == "y" else (w - win_w)
+    offset = max(0, min(offset, max_offset))
+
+    if axis == "y":
+        im = im.crop((0, offset, win_w, offset + win_h))
+    else:
+        im = im.crop((offset, 0, offset + win_w, win_h))
+
+    return im.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+
+
+def ts_escape(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
+
+
+def main() -> int:
+    manifest_path = os.path.join(SRC_DIR, "manifest.json")
+    if not os.path.exists(manifest_path):
+        print("没有 manifest.json，先跑 fetch-city-photos.py")
+        return 1
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest: dict = json.load(f)
+
+    os.makedirs(OUT_DIR, exist_ok=True)
+
+    entries: dict[str, dict] = {}
+    total = 0
+    for slug, meta in sorted(manifest.items()):
+        src = os.path.join(SRC_DIR, f"{slug}.jpg")
+        if not os.path.exists(src):
+            print(f"  skip {slug}（缺 jpg）")
+            continue
+        out = os.path.join(OUT_DIR, f"{slug}.webp")
+        try:
+            im = crop_banner(Image.open(src))
+            im.save(out, "WEBP", quality=74, method=6)
+            size = os.path.getsize(out)
+            total += size
+            entries[slug] = {
+                "license": (meta.get("license") or "").strip(),
+                "author": (meta.get("artist") or "").strip(),
+                "source": (meta.get("source") or "").strip(),
+            }
+            print(f"  ok   {slug:16s} {size // 1024:3d}KB")
+        except Exception as e:  # noqa: BLE001
+            print(f"  FAIL {slug:16s} {str(e)[:60]}")
+
+    lines = [
+        "/* 本文件由 apps/site/scripts/optimize-city-photos.py 生成，请勿手改。",
+        " *",
+        " * 记录「哪些城市有地标横幅图」以及署名信息。信息卡渲染时查这张表：",
+        " * 命中才渲染 <img>，未命中走渐变占位——避免运行时空请求 404。",
+        " *",
+        " * 图片来自 Wikimedia Commons（公有领域 / CC 授权），署名与授权见每项。",
+        " * 新增城市请改 fetch-city-photos.py 的 TARGETS 后重跑两步脚本。",
+        " */",
+        "",
+        "export interface CityPhotoCredit {",
+        "  /** 授权简称，如 CC BY-SA 4.0 / Public domain */",
+        "  license: string;",
+        "  /** 作者（可能含 HTML，渲染时按纯文本转义） */",
+        "  author: string;",
+        "  /** Commons 文件页，用作署名链接 */",
+        "  source: string;",
+        "}",
+        "",
+        "export const CITY_PHOTOS: Readonly<Record<string, CityPhotoCredit>> = {",
+    ]
+    for slug, info in sorted(entries.items()):
+        lines.append(
+            "  '{}': {{ license: '{}', author: '{}', source: '{}' }},".format(
+                slug,
+                ts_escape(info["license"]),
+                ts_escape(info["author"]),
+                ts_escape(info["source"]),
+            )
+        )
+    lines.append("};")
+    lines.append("")
+    lines.append("/** 该城市是否有可用横幅图 */")
+    lines.append("export function hasCityPhoto(slug: string): boolean {")
+    lines.append("  return Object.prototype.hasOwnProperty.call(CITY_PHOTOS, slug);")
+    lines.append("}")
+    lines.append("")
+
+    with open(INDEX_TS, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+    print(f"\n完成 {len(entries)} 张，WebP 合计 {total / 1024:.0f}KB，索引写入 {os.path.relpath(INDEX_TS, SITE)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
