@@ -585,25 +585,25 @@ body::before {
 .globe-links path { fill: none; stroke-linecap: round; }
 
 .globe-links .link-base {
-  stroke: color-mix(in srgb, var(--color-mint) 62%, transparent);
-  stroke-width: 2;
-  filter: drop-shadow(0 0 3px rgb(46 230 197 / 0.55));
+  stroke: color-mix(in srgb, var(--color-mint) 72%, transparent);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 4px rgb(46 230 197 / 0.65));
   transition: stroke 140ms ease, stroke-width 140ms ease;
 }
 .globe-links .link-base[data-hot="1"] {
   stroke: color-mix(in srgb, var(--color-mint) 96%, white);
-  stroke-width: 2.6;
+  stroke-width: 3;
 }
 .globe-links .link-from {
-  r: 3;
-  fill: color-mix(in srgb, var(--color-mint) 88%, transparent);
-  filter: drop-shadow(0 0 4px rgb(46 230 197 / 0.9));
+  r: 3.4;
+  fill: color-mix(in srgb, var(--color-mint) 92%, transparent);
+  filter: drop-shadow(0 0 5px rgb(46 230 197 / 0.95));
 }
 .globe-links .link-to {
-  r: 2.6;
-  fill: color-mix(in srgb, var(--color-mint) 22%, transparent);
-  stroke: color-mix(in srgb, var(--color-mint) 82%, transparent);
-  stroke-width: 1.2;
+  r: 3;
+  fill: color-mix(in srgb, var(--color-mint) 26%, transparent);
+  stroke: color-mix(in srgb, var(--color-mint) 88%, transparent);
+  stroke-width: 1.3;
 }
 /* 光点：一条线长归一化到 100 的 path，用 pathLength 让 dash 百分比稳定 */
 .globe-links .link-flow {
@@ -626,10 +626,10 @@ body::before {
 
 /* 老浏览器不支持 color-mix（S3 约定）：连线退化为固定青色，仍清晰可见 */
 @supports not (color: color-mix(in srgb, red, blue)) {
-  .globe-links .link-base { stroke: rgb(46 230 197 / 0.62); }
+  .globe-links .link-base { stroke: rgb(46 230 197 / 0.72); }
   .globe-links .link-base[data-hot="1"] { stroke: #a8fff0; }
-  .globe-links .link-from { fill: rgb(46 230 197 / 0.9); }
-  .globe-links .link-to { fill: rgb(46 230 197 / 0.2); stroke: rgb(46 230 197 / 0.85); }
+  .globe-links .link-from { fill: rgb(46 230 197 / 0.92); }
+  .globe-links .link-to { fill: rgb(46 230 197 / 0.26); stroke: rgb(46 230 197 / 0.88); }
 }
 
 /* 看得见的标签必须点得到。隐藏时保持 none：否则 14 个透明的大盒子互相覆盖，
@@ -918,7 +918,7 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 @media (prefers-reduced-motion: reduce) {
   .globe-arcs .arc-flow { animation: none; }
   .globe-links .link-flow { animation: none !important; opacity: 0 !important; }
-  .globe-links .link-base[data-hot="1"] { stroke-width: 2.6; }
+  .globe-links .link-base[data-hot="1"] { stroke-width: 3; }
 }
 
 /* ── 城市信息卡（批次2）──────────────────────────────────
