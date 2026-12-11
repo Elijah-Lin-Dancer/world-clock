@@ -104,27 +104,6 @@ const starsB = starShadows(1337, 38);
       </p>
     </div>
 
-    <!-- 时间漫游滑块（批次3）：拖动看晨昏线扫过地球、夜灯渐次点亮/熄灭 -->
-    <div class="time-roam" data-role="time-roam">
-      <label class="label flex items-center justify-between" for="time-roam-slider">
-        <span>{t(lang, 'home.timeTravel')}</span>
-        <span class="font-mono text-ink-dim normal-case" data-role="roam-label"></span>
-      </label>
-      <input
-        id="time-roam-slider"
-        type="range"
-        min="-720"
-        max="720"
-        value="0"
-        step="5"
-        data-role="roam-slider"
-        aria-label={t(lang, 'home.timeTravel')}
-      />
-      <p class="roam-scale">
-        <span>-12h</span><span>{t(lang, 'home.timeNow')}</span><span>+12h</span>
-      </p>
-    </div>
-
     <!-- 缩放控件（批次3）：右缘竖排 +/−/回正，专注模式下保留 -->
     <div class="zoom-controls" data-role="zoom-controls" aria-label={t(lang, 'home.zoomLabel')}>
       <button type="button" data-role="zoom-in" aria-label={t(lang, 'home.zoomIn')} title={t(lang, 'home.zoomIn')}>+</button>
@@ -187,17 +166,40 @@ const starsB = starShadows(1337, 38);
       >{t(lang, 'home.drawerTitle')}</button>
     </aside>
 
-    <!-- 底部 dock：已选城市的时间卡 -->
+    <!-- 底部 dock：时间漫游控制条 + 已选城市时间卡 -->
     <section class="hero-dock" aria-label={t(lang, 'site.title')}>
+      <!-- 时间漫游（批次4 并入 dock）：标题行 / 滑块+刻度 / 复位，三行不重叠 -->
+      <div class="time-roam" data-role="time-roam">
+        <div class="roam-head">
+          <span class="roam-title">{t(lang, 'home.timeTravel')}</span>
+          <span class="roam-readout font-mono" data-role="roam-label">{t(lang, 'home.timeNow')}</span>
+          <button type="button" class="roam-reset" data-role="roam-reset" title={t(lang, 'home.timeReset')} aria-label={t(lang, 'home.timeReset')}>↺</button>
+        </div>
+        <div class="roam-track">
+          <input
+            id="time-roam-slider"
+            type="range"
+            min="-720"
+            max="720"
+            value="0"
+            step="5"
+            data-role="roam-slider"
+            aria-label={t(lang, 'home.timeTravel')}
+          />
+          <p class="roam-scale">
+            <span>-12h</span><span>{t(lang, 'home.timeNow')}</span><span>+12h</span>
+          </p>
+        </div>
+      </div>
       <p class="dock-toast" data-role="dock-toast" aria-live="polite"></p>
       <ul class="dock-inner" data-role="dock-list"></ul>
       <p class="dock-empty" data-role="dock-empty">{t(lang, 'home.dockEmpty')}</p>
     </section>
 
+    <!-- 底部只留「内容索引」：工具页（时钟/换算/会议/挑战/冷知识）已在顶部导航，
+         这里不再重复，避免同一屏出现两组相同入口。 -->
     <footer class="hero-foot">
       <p class="flex flex-wrap items-center gap-x-2 text-xs leading-relaxed text-ink-faint">
-        <a href={`${base}/clock`} class="hero-foot-link">{t(lang, 'nav.clock')}</a>
-        <span aria-hidden="true">·</span>
         <a href={`${base}/cities`} class="hero-foot-link">{t(lang, 'citypage.indexTitle')}</a>
         <span aria-hidden="true">·</span>
         <a href={`${base}/zones`} class="hero-foot-link">{t(lang, 'zonepage.indexTitle')}</a>
@@ -207,14 +209,6 @@ const starsB = starShadows(1337, 38);
         <a href={`${base}/guides`} class="hero-foot-link">{t(lang, 'guide.indexTitle')}</a>
         <span aria-hidden="true">·</span>
         <a href={`${base}/about`} class="hero-foot-link">{t(lang, 'nav.about')}</a>
-        <span aria-hidden="true">·</span>
-        <a href={`${base}/converter`} class="hero-foot-link">{t(lang, 'nav.converter')}</a>
-        <span aria-hidden="true">·</span>
-        <a href={`${base}/meeting`} class="hero-foot-link">{t(lang, 'nav.meeting')}</a>
-        <span aria-hidden="true">·</span>
-        <a href={`${base}/play`} class="hero-foot-link">{t(lang, 'nav.play')}</a>
-        <span aria-hidden="true">·</span>
-        <a href={`${base}/facts`} class="hero-foot-link">{t(lang, 'nav.facts')}</a>
       </p>
     </footer>
   </main>
@@ -720,6 +714,7 @@ const starsB = starShadows(1337, 38);
 
     const roamSlider = root.querySelector<HTMLInputElement>('[data-role="roam-slider"]')!;
     const roamLabel = root.querySelector<HTMLElement>('[data-role="roam-label"]')!;
+    const roamReset = root.querySelector<HTMLButtonElement>('[data-role="roam-reset"]')!;
 
     function roamText(min: number): string {
       if (min === 0) return tr('home.timeNow');
@@ -730,10 +725,19 @@ const starsB = starShadows(1337, 38);
       return `${sign}${Number.isInteger(hours) ? hours : hours.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}h · ${hh} UTC`;
     }
 
-    roamSlider.addEventListener('input', () => {
-      const min = Number(roamSlider.value);
+    function applyRoam(min: number): void {
       globe?.setSunOffset(min === 0 ? null : min);
       roamLabel.textContent = roamText(min);
+      // 复位按钮：偏离 0 才高亮可点，用户一眼知道「现在不在实时」
+      if (min !== 0) roamReset.dataset.active = '1';
+      else delete roamReset.dataset.active;
+    }
+
+    roamSlider.addEventListener('input', () => applyRoam(Number(roamSlider.value)));
+    // 一键回到当前真实时间：滑块归零 + 太阳恢复真实时钟（截图里缺失的复位）
+    roamReset.addEventListener('click', () => {
+      roamSlider.value = '0';
+      applyRoam(0);
     });
 
     // 首屏稳定后再加载地球（与 ClockApp 同一策略）
@@ -901,7 +905,7 @@ const starsB = starShadows(1337, 38);
 
     function renderHuntPanel(): void {
       huntQuestionEl.textContent = tr('hunt.question', { hour: question?.targetHour ?? 0 });
-      huntLivesEl.textContent = `♥ ${huntLives}/${HUNT_LIVES}`;
+      huntLivesEl.textContent = `${tr('hunt.lives')} ♥ ${huntLives}/${HUNT_LIVES}`;
       huntStreakEl.textContent = huntStreak > 1 ? tr('hunt.streak', { n: huntStreak }) : '';
       huntScoreEl.textContent = `${tr('hunt.score')} ${huntScore}`;
     }

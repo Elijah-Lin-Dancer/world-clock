@@ -29,6 +29,28 @@ interface Props {
 const { lang, title, description, noindex = false, ld, ogType = 'website', darkPage = false } = Astro.props;
 const pathname = Astro.url.pathname;
 
+/**
+ * 二级页返回按钮（批次4）：详情页返回对应索引页，一级页返回首页；首页不显示。
+ * 集中放在 BaseLayout，不用逐页改组件——所有二级页自动获得一致的返回入口。
+ */
+const backTarget = (() => {
+  const seg = pathname.replace(/\/en\/?/, '/').split('/').filter(Boolean);
+  const prefix = lang === 'zh' ? '' : '/en';
+  const head = seg[0] ?? '';
+  const indexRoutes: Record<string, { href: string; title: 'citypage.indexTitle' | 'zonepage.indexTitle' | 'countrypage.indexTitle' | 'guide.indexTitle' }> = {
+    city: { href: `${prefix}/cities`, title: 'citypage.indexTitle' },
+    zone: { href: `${prefix}/zones`, title: 'zonepage.indexTitle' },
+    country: { href: `${prefix}/countries`, title: 'countrypage.indexTitle' },
+    guides: { href: `${prefix}/guides`, title: 'guide.indexTitle' },
+  };
+  if (head in indexRoutes && seg.length > 1) {
+    const route = indexRoutes[head];
+    return { href: route.href, label: `${t(lang, 'nav.back')} · ${t(lang, route.title)}` };
+  }
+  return { href: `${prefix}/`, label: `${t(lang, 'nav.back')} · ${t(lang, 'site.title')}` };
+})();
+const isHome = pathname === '/' || pathname === '/en/';
+
 const absolute = (p: string) => new URL(p, SITE_URL).href;
 const canonical = absolute(pathname);
 const xDefault = absolute(altPath(defaultLang, pathname));
@@ -154,6 +176,14 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     </script>
   </head>
   <body>
+    {!isHome && (
+      <a href={backTarget.href} class="global-back" aria-label={backTarget.label}>
+        <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>{backTarget.label}</span>
+      </a>
+    )}
     <slot />
   </body>
 </html>

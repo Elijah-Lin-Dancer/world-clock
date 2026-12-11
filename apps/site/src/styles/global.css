@@ -898,35 +898,68 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   .globe-label .beam { animation: none !important; opacity: 0.75; }
 }
 
-/* ── 时间漫游滑块（批次3）──────────────────────────────── */
+/* ── 时间漫游控制条（批次4 并入 dock）─────────────────────
+ * 原先是绝对定位在 hero 文案下方，长文案 + 动态数值挤在 19rem 宽里折行重叠
+ * （截图里的 bug）。现在作为 dock 顶部的一张紧凑卡片：标题/数值/复位一行，
+ * 滑块 + 刻度独占一行，彻底分开，窄屏也不重叠。
+ */
 .time-roam {
-  position: absolute;
-  top: 12.5rem;
-  left: 1.4rem;
-  z-index: 20;
-  width: 19rem;
-  pointer-events: none;
-}
-.time-roam input {
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.8rem 0.55rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--color-panel) 86%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   pointer-events: auto;
+}
+.roam-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.35rem;
+}
+.roam-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  color: var(--color-ink-dim);
+}
+.roam-readout {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--color-mint);
+  white-space: nowrap;
+}
+.roam-reset {
+  flex: 0 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--color-ink-dim);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.roam-reset:hover { color: var(--color-mint); border-color: rgb(46 230 197 / 0.55); }
+.roam-reset[data-active="1"] { color: var(--color-mint); border-color: rgb(46 230 197 / 0.6); }
+.roam-track input {
   width: 100%;
   accent-color: var(--color-mint);
+  display: block;
 }
 .roam-scale {
   display: flex;
   justify-content: space-between;
-  margin-top: 0.15rem;
+  margin-top: 0.1rem;
   font-size: 0.625rem;
   color: var(--color-ink-faint);
-}
-@media (max-width: 47.99rem) {
-  .time-roam {
-    position: static;
-    order: 3;
-    width: auto;
-    margin: 0 1.25rem 0.5rem;
-    pointer-events: auto;
-  }
 }
 
 /* ── 顶部导航 ─────────────────────────────────────────── */
@@ -1038,6 +1071,7 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 /* ── 城市抽屉（左缘，默认收起） ────────────────────────── */
 
 .hero-drawer {
+  --drawer-w: 15.5rem;
   position: fixed;
   left: 0;
   top: 50%;
@@ -1045,9 +1079,13 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   z-index: 35;
   display: flex;
   align-items: center;
+  /* 收起时整组左移 body 的宽度：drawer-body 仍占位（translate 不脱流），
+     不这样补偿的话，把手会被 body 顶到离左缘 15.5rem 的半空——截图里的 bug。 */
+  transform: translateX(calc(-1 * var(--drawer-w)));
+  transition: transform 0.28s ease;
 }
 .drawer-body {
-  width: 15.5rem;
+  width: var(--drawer-w);
   max-height: min(62dvh, 30rem);
   overflow: auto;
   display: flex;
@@ -1058,12 +1096,10 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   border: 1px solid var(--color-line);
   border-right: 0;
   border-radius: 0 1rem 1rem 0;
-  translate: -100% 0;
-  transition: translate 0.28s ease;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.hero-drawer[data-open="1"] .drawer-body { translate: 0 0; }
+.hero-drawer[data-open="1"] { transform: translateX(0); }
 
 .drawer-handle {
   writing-mode: vertical-rl;
@@ -1239,6 +1275,45 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 }
 .hero-foot-link:hover { color: var(--color-mint); }
 
+/* ── 全局二级页返回按钮（批次4）──────────────────────────
+ * BaseLayout 统一注入，详情页→索引页、一级页→首页，首页不渲染。
+ * 固定左下角，不干扰各二级页自己的顶部 header（那里已有 logo 回首页，
+ * 但缺「返回上一级」的明确入口，尤其是 city/zone 详情应回列表）。
+ */
+.global-back {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--color-line);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-panel) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--color-ink-dim);
+  font-size: 0.75rem;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.global-back:hover {
+  color: var(--color-mint);
+  border-color: rgb(46 230 197 / 0.55);
+  transform: translateX(-2px);
+}
+.global-back:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
+  outline-offset: 2px;
+}
+@media (max-width: 47.99rem) {
+  .global-back { left: 0.75rem; bottom: 0.75rem; font-size: 0.7rem; }
+}
+
 /* ── 专注模式 ──────────────────────────────────────────── */
 
 .site-nav,
@@ -1306,7 +1381,7 @@ html[data-focus="1"] .focus-exit:hover {
   .hero-drawer,
   .hero-foot,
   .focus-exit,
-  .drawer-body {
+  .hero-drawer {
     transition-duration: 0.01s;
   }
   .dock-card {
