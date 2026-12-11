@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-生成地球边界纹理 `apps/site/public/earth-borders.png`（RGB，2048×1024）。
+生成地球边界纹理 `apps/site/public/earth-borders.png`（RGB，4096×2048）。
 
 三个通道各存一种边界，shader 采样后按缩放级别选择性显示：
   R = 国界（细线）
@@ -33,7 +33,10 @@ from PIL import Image, ImageDraw
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
-W, H = 2048, 1024
+# 4096×2048：主页大球支持滚轮放大到 camZ=1.55（近 2.1×），2048 的 2px 线
+# 在那个倍率下会被线性插值糊成宽带。翻倍分辨率 + 翻倍线宽 = 相对粗细不变、
+# 放大后仍锐利。纹理体积约 120KB（gzip 后更小），首屏代价可忽略。
+W, H = 4096, 2048
 
 
 def load(path):
@@ -86,7 +89,7 @@ def main():
 
     # ── R 通道：国界 ──────────────────────────────────────
     border_lines = load(borders_src)["features"]
-    r = paint(Image.new("L", (W, H), 0), [shape(f["geometry"]) for f in border_lines], 2)
+    r = paint(Image.new("L", (W, H), 0), [shape(f["geometry"]) for f in border_lines], 4)
 
     # ── G 通道：洲界（同洲合并 → 取环 → 裁到陆地内部） ──────
     by_continent = {}
@@ -101,12 +104,12 @@ def main():
         if merged.is_empty:
             continue
         cont_lines.append(merged.boundary.intersection(inner))
-    g = paint(Image.new("L", (W, H), 0), cont_lines, 3)
+    g = paint(Image.new("L", (W, H), 0), cont_lines, 6)
 
     # ── B 通道：时区界（多边形环 → 裁到陆地内部） ──────────
     tz_geoms = [shape(f["geometry"]) for f in load(tz_src)["features"]]
     tz_lines = [geom.boundary.intersection(inner) for geom in tz_geoms]
-    b = paint(Image.new("L", (W, H), 0), tz_lines, 2)
+    b = paint(Image.new("L", (W, H), 0), tz_lines, 4)
 
     out = Image.merge("RGB", (r, g, b))
     out.save(dst, optimize=True)

@@ -7,6 +7,8 @@
  * 页面静默降级 —— 本地 build 与 astro check 都拦不住这种错。
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { FRAG, FRAG_WITH_BORDERS } from './globe';
 
 describe('globe shader 源码', () => {
@@ -18,6 +20,25 @@ describe('globe shader 源码', () => {
     for (const uniform of ['uRes', 'uCam', 'uSun', 'uMap']) {
       expect(FRAG).toContain(uniform);
     }
+  });
+
+  it('陆地噪点网格足够密（1° 会在放大极限变成马赛克大方块）', () => {
+    // 网格系数必须 ≥ 200（0.25° 或更密）。原来是 57.2958（1°），滚轮放大后
+    // 露出几十像素的格子——本测试防止有人为了「看得见地表」又把它调回去。
+    const m = FRAG.match(/floor\(vec2\(lng, lat\)\s*\*\s*([\d.]+)\)/);
+    expect(m, '应能找到陆地噪点网格系数').not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThanOrEqual(200);
+  });
+
+  describe('边界纹理分辨率（主页专属，放大极限要锐利）', () => {
+    it('earth-borders.png 至少 4096×2048（2048 在 camZ=1.55 会被插值糊成宽带）', () => {
+      const png = readFileSync(join(process.cwd(), 'public/earth-borders.png'));
+      // PNG IHDR: 宽高在字节 16..24，大端
+      const width = png.readUInt32BE(16);
+      const height = png.readUInt32BE(20);
+      expect(width).toBeGreaterThanOrEqual(4096);
+      expect(height).toBeGreaterThanOrEqual(2048);
+    });
   });
 
   describe('边界变体（主页专属）', () => {
