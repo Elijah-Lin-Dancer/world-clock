@@ -1,0 +1,101 @@
+---
+/**
+ * 统一顶部导航（球体主页专用）。
+ *
+ * 结构：logo + 工具页链接 + 语言/主题/专注模式三个按钮。
+ * 「专注模式」是本组件唯一的交互逻辑：一个按钮切换 html[data-focus]，
+ * 其余 UI（dock、抽屉、文案、footer）收起与否全部由 CSS 按 data-focus 决定——
+ * JS 只管写这一个状态，展示只有一个事实来源。
+ *
+ * 专注模式三入口：按钮点击 / URL `?focus=1`（可分享）/ Esc 退出。
+ */
+import ThemeToggle from './ThemeToggle.astro';
+import { t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  altHref: string;
+}
+
+const { lang, altHref } = Astro.props;
+const base = lang === 'zh' ? '' : '/en';
+const links: { href: string; key: Parameters<typeof t>[1] }[] = [
+  { href: `${base}/clock`, key: 'nav.clock' },
+  { href: `${base}/converter`, key: 'nav.converter' },
+  { href: `${base}/meeting`, key: 'nav.meeting' },
+  { href: `${base}/play`, key: 'nav.play' },
+  { href: `${base}/facts`, key: 'nav.facts' },
+  { href: `${base}/earth`, key: 'nav.earth' },
+];
+---
+
+<nav class="site-nav" data-role="site-nav" aria-label={t(lang, 'site.title')}>
+  <a href={`${base}/`} class="site-logo flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+    <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]" aria-hidden="true"></span>
+    {t(lang, 'site.title')}
+  </a>
+
+  <div class="site-links">
+    {links.map((l) => (
+      <a href={l.href} class="site-link">{t(lang, l.key)}</a>
+    ))}
+  </div>
+
+  <div class="site-actions">
+    <a
+      href={altHref}
+      class="site-btn"
+      hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+      aria-label={t(lang, 'nav.switch')}
+      title={t(lang, 'nav.switch')}
+    >
+      <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z" />
+      </svg>
+    </a>
+    <ThemeToggle lang={lang} />
+    <button type="button" class="site-btn" data-role="focus-toggle" aria-pressed="false" title={t(lang, 'home.focusEnter')}>
+      <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M9 3H4v6M15 3h5v6M9 21H4v-6M15 21h5v-6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span class="site-btn-text">{t(lang, 'home.focusEnter')}</span>
+    </button>
+  </div>
+</nav>
+
+<!-- 专注模式下的退出按钮：平时藏起来，data-focus 时出现在右下角 -->
+<button type="button" class="focus-exit" data-role="focus-exit" title={t(lang, 'home.focusExit')} aria-label={t(lang, 'home.focusExit')}>
+  <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+    <path d="M9 3H4v6M15 3h5v6M9 21H4v-6M15 21h5v-6" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+</button>
+
+<script>
+  /**
+   * 专注模式。html[data-focus] 是唯一状态，CSS 负责收起/展开全部 UI。
+   * URL `?focus=1` 让「全屏看球」变成一个可分享的地址；退出时把参数抹掉。
+   */
+  const html = document.documentElement;
+  const toggle = document.querySelector<HTMLButtonElement>('[data-role="focus-toggle"]');
+  const exit = document.querySelector<HTMLButtonElement>('[data-role="focus-exit"]');
+
+  function setFocus(on: boolean): void {
+    if (on) html.dataset.focus = '1';
+    else delete html.dataset.focus;
+    if (toggle) toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const url = new URL(window.location.href);
+    if (on) url.searchParams.set('focus', '1');
+    else url.searchParams.delete('focus');
+    if (url.search !== window.location.search) window.history.replaceState(null, '', url);
+  }
+
+  // 带 ?focus=1 打开（分享链接 / 上次刷新）→ 直接进入专注模式
+  if (new URLSearchParams(window.location.search).get('focus') === '1') setFocus(true);
+
+  toggle?.addEventListener('click', () => setFocus(html.dataset.focus !== '1'));
+  exit?.addEventListener('click', () => setFocus(false));
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && html.dataset.focus === '1') setFocus(false);
+  });
+</script>

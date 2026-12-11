@@ -196,7 +196,9 @@ function buildModel(meta: ZoneMeta, lang: Lang): ZonePageModel | null {
     const s = sunTimes(rep.lat, rep.lng, BUILD_INSTANT);
     const toMinutes = (instant: number | null): number | null => {
       if (instant === null) return null;
-      const local = zonedAt(zone as ZoneId, instant).local;
+      // sunTimes 返回毫秒时间戳（number），zonedAt 要 branded Instant——
+      // 同文件其它调用都从 nowInstant() 拿 branded 值，只有这里需要手工转换
+      const local = zonedAt(zone as ZoneId, instant as never).local;
       return local.hour * 60 + local.minute;
     };
     sun = {

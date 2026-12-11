@@ -775,3 +775,420 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 .globe-anchor:focus-within {
   z-index: 3;
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+ * 球体主页（GlobeHome）：全视口球体 + 顶栏 + 城市抽屉 + 时间卡 dock。
+ *
+ * 本页在 BaseLayout 上锁了 darkPage —— 球体、星空、dock 的配色只按深色调。
+ * 专注模式（html[data-focus="1"]）只有一个事实来源：SiteNav 的脚本只写这个
+ * 状态，收起/展开全部由下面的 CSS 表达。
+ * ═══════════════════════════════════════════════════════════════════ */
+
+.hero-root {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+
+.hero-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* 球体舞台：覆盖 .globe-stage 的 1:1 比例与宽度限制，撑满剩余视口 */
+.hero-stage {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+@media (max-width: 63.99rem) {
+  .hero-stage { max-width: none; margin-inline: 0; }
+}
+/* hint 上移：底部 dock 是 fixed，别让提示被时间卡压住 */
+.hero-stage .globe-hint { bottom: 4.6rem; }
+
+/* ── 顶部导航 ─────────────────────────────────────────── */
+
+.site-nav {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 1.1rem;
+  /* 空白区域不挡球的拖拽：整个条 pointer-events: none，子元素单独恢复 */
+  pointer-events: none;
+  background: linear-gradient(rgb(6 9 15 / 0.85), rgb(6 9 15 / 0.35) 72%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.site-nav > * { pointer-events: auto; }
+
+.site-logo { color: var(--color-ink); white-space: nowrap; }
+
+.site-links {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-inline: auto;
+}
+.site-link {
+  font-size: 0.8125rem;
+  color: var(--color-ink-dim);
+  padding: 0.3rem 0.6rem;
+  border-radius: 9999px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.site-link:hover {
+  color: var(--color-mint);
+  background: rgb(46 230 197 / 0.08);
+}
+
+.site-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.site-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-dim);
+  font-size: 0.75rem;
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.site-btn:hover {
+  color: var(--color-mint);
+  border-color: rgb(46 230 197 / 0.5);
+}
+
+/* 小屏：导航链接留「时钟 / 挑战」两个，专注按钮只留图标 */
+@media (max-width: 47.99rem) {
+  .site-links .site-link:nth-child(2),
+  .site-links .site-link:nth-child(3),
+  .site-links .site-link:nth-child(6) { display: none; }
+  .site-btn-text { display: none; }
+}
+
+/* ── hero 文案（SEO 底线：首屏 HTML 里真实存在） ───────── */
+
+.hero-copy {
+  position: absolute;
+  top: 3.9rem;
+  left: 1.4rem;
+  z-index: 20;
+  max-width: 20rem;
+  /* 文案不挡球拖拽 */
+  pointer-events: none;
+}
+.hero-title {
+  margin-top: 0.5rem;
+  font-size: clamp(1.35rem, 2.6vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.22;
+}
+.hero-sub {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--color-ink-dim);
+}
+@media (max-width: 47.99rem) {
+  .hero-copy {
+    position: static;
+    order: 2;
+    max-width: none;
+    padding: 0.25rem 1.25rem 0.5rem;
+    pointer-events: auto;
+  }
+}
+
+/* ── 城市抽屉（左缘，默认收起） ────────────────────────── */
+
+.hero-drawer {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+}
+.drawer-body {
+  width: 15.5rem;
+  max-height: min(62dvh, 30rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  background: color-mix(in srgb, var(--color-panel) 88%, transparent);
+  border: 1px solid var(--color-line);
+  border-right: 0;
+  border-radius: 0 1rem 1rem 0;
+  translate: -100% 0;
+  transition: translate 0.28s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.hero-drawer[data-open="1"] .drawer-body { translate: 0 0; }
+
+.drawer-handle {
+  writing-mode: vertical-rl;
+  padding: 0.75rem 0.3rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  color: var(--color-ink-dim);
+  background: color-mix(in srgb, var(--color-panel) 85%, transparent);
+  border: 1px solid var(--color-line);
+  border-left: 0;
+  border-radius: 0 0.6rem 0.6rem 0;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.drawer-handle:hover {
+  color: var(--color-mint);
+  border-color: rgb(46 230 197 / 0.5);
+}
+
+.drawer-input {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.8125rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-ink);
+}
+.drawer-input:focus {
+  border-color: rgb(46 230 197 / 0.4);
+  outline: none;
+}
+
+.drawer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.drawer-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--color-ink);
+  background: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.drawer-item:hover { background: rgb(46 230 197 / 0.08); }
+.drawer-item[aria-pressed="true"] { color: var(--color-mint); }
+.drawer-meta {
+  font-size: 0.6875rem;
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+}
+
+/* ── 底部 dock（时间卡） ───────────────────────────────── */
+
+.hero-dock {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.8rem 1rem 0.4rem;
+  pointer-events: none;
+  background: linear-gradient(transparent, rgb(6 9 15 / 0.55) 60%);
+}
+.dock-inner {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dock-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.1rem 0.7rem;
+  align-items: baseline;
+  padding: 0.5rem 1rem 0.5rem 1.1rem;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--color-panel) 86%, transparent);
+  border: 1px solid var(--color-line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: dock-in 0.25s ease;
+}
+@keyframes dock-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.dock-city { font-size: 0.75rem; color: var(--color-ink-dim); white-space: nowrap; }
+.dock-time {
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.dock-meta {
+  grid-column: 1 / -1;
+  font-size: 0.625rem;
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+}
+.dock-remove {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-faint);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.dock-remove:hover {
+  color: var(--color-amber);
+  border-color: var(--color-amber);
+}
+.dock-empty {
+  margin: 0;
+  font-size: 0.6875rem;
+  color: var(--color-ink-faint);
+  pointer-events: none;
+}
+.dock-toast {
+  margin: 0;
+  font-size: 0.6875rem;
+  color: var(--color-amber);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+.dock-toast[data-show="1"] { opacity: 1; }
+
+/* dock 悬在 footer 链接行上方，两者不重叠 */
+@media (min-width: 48rem) {
+  .hero-dock { bottom: 2.4rem; }
+}
+
+/* ── footer 链接行（全站索引入口，SEO） ────────────────── */
+
+.hero-foot {
+  position: relative;
+  z-index: 10;
+  margin-top: auto;
+  padding: 0.4rem 1.25rem 0.9rem;
+  text-align: center;
+}
+.hero-foot-link {
+  color: var(--color-ink-faint);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+.hero-foot-link:hover { color: var(--color-mint); }
+
+/* ── 专注模式 ──────────────────────────────────────────── */
+
+.site-nav,
+.hero-copy,
+.hero-dock,
+.hero-drawer,
+.hero-foot,
+.focus-exit {
+  transition: opacity 0.35s ease;
+}
+.globe-hint {
+  /* 已有 opacity 过渡，这里不改它的时长，只确保专注切换平滑 */
+}
+
+html[data-focus="1"] .site-nav,
+html[data-focus="1"] .hero-copy,
+html[data-focus="1"] .hero-dock,
+html[data-focus="1"] .hero-drawer,
+html[data-focus="1"] .hero-foot,
+html[data-focus="1"] .globe-hint {
+  opacity: 0;
+  pointer-events: none;
+}
+/* 透明化的元素连内部点击一起禁掉：看不见还能点 = 陷阱 */
+html[data-focus="1"] .site-nav *,
+html[data-focus="1"] .hero-drawer *,
+html[data-focus="1"] .hero-dock * {
+  pointer-events: none;
+}
+
+.focus-exit {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 50;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--color-ink-dim);
+  background: color-mix(in srgb, var(--color-panel) 80%, transparent);
+  border: 1px solid var(--color-line);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, color 0.15s ease, border-color 0.15s ease;
+}
+html[data-focus="1"] .focus-exit {
+  opacity: 0.35;
+  pointer-events: auto;
+}
+html[data-focus="1"] .focus-exit:hover {
+  opacity: 1;
+  color: var(--color-mint);
+  border-color: var(--color-mint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-nav,
+  .hero-copy,
+  .hero-dock,
+  .hero-drawer,
+  .hero-foot,
+  .focus-exit,
+  .drawer-body {
+    transition-duration: 0.01s;
+  }
+  .dock-card {
+    animation-duration: 0.01s;
+  }
+}

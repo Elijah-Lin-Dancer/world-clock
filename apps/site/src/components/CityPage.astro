@@ -253,7 +253,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       </ul>
     </section>
 
-    <a href={`${base}/?city=${model.slug}`} class="btn-primary mt-8 no-underline">
+    {/* 球体主页上线后，时钟工具迁到 /clock：CTA 跟着搬，ClockApp 的 ?city= 别名继续兼容 */}
+    <a href={`${base}/clock?city=${model.slug}`} class="btn-primary mt-8 no-underline">
       {tf(lang, 'citypage.cta', { city: model.city })}
     </a>
     <p class="mt-3 text-center text-xs text-ink-faint">{t(lang, 'citypage.noscript')}</p>

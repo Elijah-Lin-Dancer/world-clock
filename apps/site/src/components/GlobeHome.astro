@@ -1,0 +1,601 @@
+---
+/**
+ * 球体主页 —— 「球体即世界」。
+ *
+ * 叙事转变：首页从「时钟工具」变成「体验」——全视口 3D 地球是主角，
+ * 顶部细导航、左缘城市抽屉、底部时间卡 dock 都是围绕球体的可收起 UI。
+ *
+ * 服务端渲染的内容（SEO 底线）：
+ *   - hero 文案（kicker / h1 / subtitle）——首屏 HTML 里真实存在
+ *   - footer 索引链接行（cities / zones / countries / guides / about），
+ *     主页不再是时钟页，这些全站入口必须留在这第一页上
+ *
+ * 交互闭环（客户端）：
+ *   点球上的城市点 / 点抽屉里的城市 → 加入 dock 时间卡（≤6 座），
+ *   再点一次或点卡片 × → 移除。URL `?c=slug1,slug2` 还原状态，
+ *   `?focus=1` 进入专注模式（SiteNav 负责）。
+ *
+ * 球体仍走懒加载（requestIdleCallback 后 import('../lib/globe')），
+ * WebGL 不可用时降级为提示文案，dock 与抽屉照常可用。
+ */
+import SiteNav from './SiteNav.astro';
+import { citySlugOf, listCities } from '@world-clock/tz-core';
+import { t, messagesFor, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  altHref: string;
+}
+
+const { lang, altHref } = Astro.props;
+const messages = messagesFor(lang);
+const base = lang === 'zh' ? '' : '/en';
+
+/**
+ * 默认对比：北京 × 伦敦。与时钟页同一对——它们是 FEATURES 里最典型的组合，
+ * slug 在构建期由 citySlugOf 算出，不写死字符串。
+ */
+const initialSlugs = ['Asia/Shanghai', 'Europe/London']
+  .map((zone) => citySlugOf(zone))
+  .filter((slug): slug is string => Boolean(slug));
+
+/** 抽屉默认展示的推荐城市数量（无搜索词时） */
+const DRAWER_DEFAULTS = 14;
+---
+
+<div
+  id="globe-home"
+  class="hero-root"
+  data-lang={lang}
+  data-cities={JSON.stringify(initialSlugs)}
+  data-max={6}
+>
+  <SiteNav lang={lang} altHref={altHref} />
+
+  <main class="hero-main">
+    <section class="hero-copy">
+      <p class="label">{t(lang, 'home.kicker')}</p>
+      <h1 class="hero-title">{t(lang, 'home.title')}</h1>
+      <p class="hero-sub">{t(lang, 'home.subtitle')}</p>
+    </section>
+
+    <div class="globe-stage hero-stage" data-role="globe-stage" data-theme="dark">
+      <!--
+        data-theme="dark"（S3）：与 /earth 页同理，球的配色只按深色调过。
+        主页在 BaseLayout 上锁了 darkPage，这里保留属性作为双保险。
+      -->
+      <canvas data-role="globe-canvas" role="img" aria-label={t(lang, 'globe.alt')}></canvas>
+      <p class="globe-hint" data-role="globe-hint">
+        <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span data-hint="supported">{t(lang, 'globe.hint')}</span>
+        <span data-hint="unsupported">{t(lang, 'home.unsupported')}</span>
+      </p>
+    </div>
+
+    <!-- 左缘城市抽屉：默认收成一条竖排把手，点开滑出 -->
+    <aside class="hero-drawer" data-role="drawer" aria-label={t(lang, 'home.drawerTitle')}>
+      <div class="drawer-body">
+        <label class="label" for="drawer-search">{t(lang, 'home.drawerSearch')}</label>
+        <input
+          id="drawer-search"
+          class="drawer-input"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={t(lang, 'home.drawerSearch')}
+          data-role="drawer-search"
+        />
+        <ul class="drawer-list" data-role="drawer-list"></ul>
+      </div>
+      <button
+        type="button"
+        class="drawer-handle"
+        data-role="drawer-handle"
+        aria-expanded="false"
+      >{t(lang, 'home.drawerTitle')}</button>
+    </aside>
+
+    <!-- 底部 dock：已选城市的时间卡 -->
+    <section class="hero-dock" aria-label={t(lang, 'site.title')}>
+      <p class="dock-toast" data-role="dock-toast" aria-live="polite"></p>
+      <ul class="dock-inner" data-role="dock-list"></ul>
+      <p class="dock-empty" data-role="dock-empty">{t(lang, 'home.dockEmpty')}</p>
+    </section>
+
+    <footer class="hero-foot">
+      <p class="flex flex-wrap items-center gap-x-2 text-xs leading-relaxed text-ink-faint">
+        <a href={`${base}/clock`} class="hero-foot-link">{t(lang, 'nav.clock')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/cities`} class="hero-foot-link">{t(lang, 'citypage.indexTitle')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/zones`} class="hero-foot-link">{t(lang, 'zonepage.indexTitle')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/countries`} class="hero-foot-link">{t(lang, 'countrypage.indexTitle')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/guides`} class="hero-foot-link">{t(lang, 'guide.indexTitle')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/about`} class="hero-foot-link">{t(lang, 'nav.about')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/converter`} class="hero-foot-link">{t(lang, 'nav.converter')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/meeting`} class="hero-foot-link">{t(lang, 'nav.meeting')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/play`} class="hero-foot-link">{t(lang, 'nav.play')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/facts`} class="hero-foot-link">{t(lang, 'nav.facts')}</a>
+      </p>
+    </footer>
+  </main>
+</div>
+
+<script type="application/json" id="home-messages" set:html={JSON.stringify(messages)} />
+
+<script>
+  import {
+    listCities,
+    nowInstant,
+    searchCities,
+    zonedAt,
+    type CityMeta,
+  } from '@world-clock/tz-core';
+
+  type GlobeCity = import('../lib/globe').GlobeCity;
+  type GlobeHandle = import('../lib/globe').GlobeHandle;
+
+  const root = document.getElementById('globe-home');
+  if (root) void init(root);
+
+  function init(root: HTMLElement): void {
+    const lang = (root.dataset.lang ?? 'zh') as 'zh' | 'en';
+    const messages: Record<string, string> = JSON.parse(
+      document.getElementById('home-messages')?.textContent ?? '{}',
+    );
+    const tr = (key: string, vars: Record<string, string | number> = {}): string =>
+      (messages[key] ?? key).replace(/\{(\w+)\}/g, (whole, name: string) =>
+        name in vars ? String(vars[name]) : whole,
+      );
+
+    const escapeHtml = (s: string): string =>
+      s.replace(/[&<>"']/g, (c) =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
+      );
+
+    /* ── 状态 ───────────────────────────────────────────── */
+
+    const MAX_CITIES = Number(root.dataset.max ?? 6);
+    /** 除已选城市外，球上再放多少个推荐城市点（M5-1：总数 ≥12） */
+    const EXTRA_CITIES = 12;
+
+    let slugs: string[] = [];
+    try {
+      const wanted: unknown = JSON.parse(root.dataset.cities ?? '[]');
+      if (Array.isArray(wanted)) slugs = wanted.filter((s): s is string => typeof s === 'string');
+    } catch {
+      /* data-cities 只会由构建期 JSON.stringify 产出，防御性兜底 */
+    }
+
+    /*
+     * URL 状态还原。优先级：?c=（本页格式）> ?a=&b=（旧首页分享链接的兼容映射）> 默认。
+     * 不认识的 slug 先留着：全量库就绪后 metaBySlug 才能解析扩展城，
+     * 解析不了的城市不上球不上 dock（globeList / renderDock 都会跳过）。
+     */
+    {
+      const params = new URLSearchParams(window.location.search);
+      const c = params.get('c');
+      if (c) {
+        slugs = c.split(',').map((s) => s.trim()).filter(Boolean).slice(0, MAX_CITIES);
+      } else {
+        const legacy = [params.get('a') ?? params.get('city'), params.get('b')]
+          .filter((s): s is string => Boolean(s))
+          .slice(0, MAX_CITIES);
+        if (legacy.length > 0) slugs = legacy;
+      }
+    }
+
+    /** slug → 城市元数据。静态表只有 featured；全量表懒加载后接管 */
+    const staticMetas = new Map<string, CityMeta>();
+    for (const meta of listCities({ locale: lang })) staticMetas.set(meta.slug, meta);
+    let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
+    void import('@world-clock/tz-core/all-cities')
+      .then((mod) => {
+        fullLib = mod;
+        // 全量库就绪后重画一次：扩展城的元数据这才拿得到
+        syncGlobe();
+        renderDock();
+      })
+      .catch(() => {
+        /* 全量库加载失败不是致命的：featured 城市照常可用 */
+      });
+
+    const metaBySlug = (slug: string): CityMeta | null =>
+      fullLib?.cityMetaBySlug(slug, { locale: lang }) ?? staticMetas.get(slug) ?? null;
+
+    /* ── 时间格式化（展示层） ────────────────────────────── */
+
+    const pad2 = (n: number): string => (n < 10 ? `0${n}` : String(n));
+    const hhmm = (d: { hour: number; minute: number }): string => `${pad2(d.hour)}:${pad2(d.minute)}`;
+
+    const offsetLabel = (minutes: number): string => {
+      const sign = minutes < 0 ? '-' : '+';
+      const abs = Math.abs(minutes);
+      const h = Math.floor(abs / 60);
+      const m = abs % 60;
+      return m === 0 ? `UTC${sign}${h}` : `UTC${sign}${h}:${pad2(m)}`;
+    };
+
+    const dateLine = (d: { year: number; month: number; day: number }): string => {
+      const weekday = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {
+        weekday: 'short',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(d.year, d.month - 1, d.day)));
+      const monthDay =
+        lang === 'zh'
+          ? `${d.month}/${d.day}`
+          : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+              new Date(Date.UTC(d.year, d.month - 1, d.day)),
+            );
+      return lang === 'zh' ? `${weekday} ${monthDay}` : `${weekday}, ${monthDay}`;
+    };
+
+    /* ── DOM 引用 ───────────────────────────────────────── */
+
+    const dockList = root.querySelector<HTMLElement>('[data-role="dock-list"]')!;
+    const dockEmpty = root.querySelector<HTMLElement>('[data-role="dock-empty"]')!;
+    const dockToast = root.querySelector<HTMLElement>('[data-role="dock-toast"]')!;
+    const drawer = root.querySelector<HTMLElement>('[data-role="drawer"]')!;
+    const drawerHandle = root.querySelector<HTMLButtonElement>('[data-role="drawer-handle"]')!;
+    const drawerInput = root.querySelector<HTMLInputElement>('[data-role="drawer-search"]')!;
+    const drawerList = root.querySelector<HTMLElement>('[data-role="drawer-list"]')!;
+
+    /* ── dock（时间卡） ─────────────────────────────────── */
+
+    function renderDock(): void {
+      dockList.innerHTML = slugs
+        .map((slug) => {
+          const meta = metaBySlug(slug);
+          if (!meta) return '';
+          return `<li class="dock-card" data-slug="${escapeHtml(slug)}">
+            <button type="button" class="dock-remove" data-role="dock-remove" aria-label="${escapeHtml(tr('home.removeCity'))} ${escapeHtml(meta.city)}">
+              <svg viewBox="0 0 24 24" class="size-3" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
+              </svg>
+            </button>
+            <span class="dock-city">${escapeHtml(meta.city)}</span>
+            <span class="dock-time" data-dock-time data-zone="${escapeHtml(meta.zone)}">--:--</span>
+            <span class="dock-meta" data-dock-meta data-zone="${escapeHtml(meta.zone)}"></span>
+          </li>`;
+        })
+        .join('');
+      dockEmpty.hidden = slugs.some((slug) => metaBySlug(slug) !== null);
+      render();
+    }
+
+    let toastTimer: number | undefined;
+    function toast(msg: string): void {
+      dockToast.textContent = msg;
+      dockToast.dataset.show = '1';
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => delete dockToast.dataset.show, 2400);
+    }
+
+    function addCity(slug: string): void {
+      if (slugs.includes(slug)) return;
+      if (slugs.length >= MAX_CITIES) {
+        toast(tr('home.maxCities', { n: MAX_CITIES }));
+        return;
+      }
+      slugs = [...slugs, slug];
+      syncAll();
+    }
+
+    function removeCity(slug: string): void {
+      slugs = slugs.filter((s) => s !== slug);
+      syncAll();
+    }
+
+    /** 城市列表变化后的统一出口：球、dock、URL 三处同步 */
+    function syncAll(): void {
+      syncUrl();
+      renderDock();
+      syncGlobe();
+    }
+
+    /* ── URL（?c=slug1,slug2） ──────────────────────────── */
+
+    function syncUrl(): void {
+      if (slugs.length === 0) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('c', slugs.join(','));
+      if (url.search !== window.location.search) window.history.replaceState(null, '', url);
+    }
+
+    /* ── 3D 地球 ──────────────────────────────────────────
+     * 标签渲染与 ClockApp 同一模式：锚点由 globe.ts 每帧定位，
+     * 页面层只往锚点里放按钮；id 直接用城市 slug（只含 [a-z0-9-]）。
+     */
+
+    let globe: GlobeHandle | null = null;
+    /** 每秒要刷新的「当地时间」文本节点（标签 + dock 卡合并收集） */
+    let timeEls: HTMLElement[] = [];
+
+    function globeList(): GlobeCity[] {
+      const list: GlobeCity[] = [];
+      const seen = new Set<string>();
+      for (const slug of slugs) {
+        const meta = metaBySlug(slug);
+        if (!meta || seen.has(meta.zone)) continue;
+        seen.add(meta.zone);
+        list.push({
+          id: meta.slug,
+          zone: meta.zone,
+          city: meta.city,
+          lat: meta.lat,
+          lng: meta.lng,
+          tier: 1,
+          priority: 1000 - list.length,
+          mandatory: true,
+        });
+      }
+      for (const meta of listCities({ locale: lang })) {
+        if (!meta.featured || seen.has(meta.zone) || slugs.includes(meta.slug)) continue;
+        if (list.length >= MAX_CITIES + EXTRA_CITIES) break;
+        seen.add(meta.zone);
+        list.push({
+          id: meta.slug,
+          zone: meta.zone,
+          city: meta.city,
+          lat: meta.lat,
+          lng: meta.lng,
+          tier: 0,
+          priority: list.length,
+          mandatory: false,
+        });
+      }
+      return list;
+    }
+
+    /** 补齐或更新一个城市的标签按钮（已存在就只改属性，焦点与悬停不丢） */
+    function updateGlobeLabel(holder: HTMLElement, city: GlobeCity): void {
+      let btn = holder.querySelector<HTMLButtonElement>(':scope > .globe-label');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'globe-label';
+        btn.dataset.globeCity = city.id;
+        btn.innerHTML =
+          '<span class="box" data-globe-box aria-hidden="true"><span class="t" data-globe-time data-globe-zone></span><span class="n"></span></span>';
+        holder.replaceChildren(btn);
+      }
+      btn.dataset.tier = String(city.tier);
+      btn.dataset.selected = city.tier === 1 ? '1' : '0';
+      btn.querySelector<HTMLElement>('.n')!.textContent = city.city;
+      const time = btn.querySelector<HTMLElement>('[data-globe-time]')!;
+      time.dataset.globeZone = city.zone;
+    }
+
+    /** 标签分批创建：单批 ≤4 个，避免 4× CPU 节流下的长任务（与 ClockApp 同因） */
+    const LABEL_BATCH = 4;
+
+    function createLabelsInBatches(queue: readonly GlobeCity[], from: number): void {
+      if (!globe) return;
+      const to = Math.min(from + LABEL_BATCH, queue.length);
+      for (let i = from; i < to; i += 1) {
+        const city = queue[i]!;
+        const holder = globe.anchor(city.id);
+        if (holder) updateGlobeLabel(holder, city);
+      }
+      if (to < queue.length) {
+        requestAnimationFrame(() => createLabelsInBatches(queue, to));
+        return;
+      }
+      requestAnimationFrame(() => {
+        refreshTimeEls();
+        render();
+        globe?.invalidateLabelSizes();
+      });
+    }
+
+    function refreshTimeEls(): void {
+      timeEls = [...root.querySelectorAll<HTMLElement>('[data-globe-time], [data-dock-time]')];
+    }
+
+    function renderGlobeLabels(list: readonly GlobeCity[], attempt = 0): void {
+      if (!globe) return;
+      const pending: GlobeCity[] = [];
+      let missing = 0;
+      for (const city of list) {
+        const holder = globe.anchor(city.id);
+        if (!holder) {
+          missing += 1;
+          continue;
+        }
+        if (holder.querySelector(':scope > .globe-label')) updateGlobeLabel(holder, city);
+        else pending.push(city);
+      }
+      if (missing > 0 && attempt < 3) {
+        // 锚点要等渲染器首帧才存在，下一帧重试，最多 3 次
+        requestAnimationFrame(() => renderGlobeLabels(list, attempt + 1));
+        return;
+      }
+      if (pending.length === 0) {
+        refreshTimeEls();
+        return;
+      }
+      createLabelsInBatches(pending, 0);
+    }
+
+    function syncGlobe(): void {
+      const list = globeList();
+      if (!globe) return;
+      globe.setCities(list);
+      renderGlobeLabels(list);
+      render();
+    }
+
+    function initGlobe(): void {
+      const stage = root.querySelector<HTMLElement>('[data-role="globe-stage"]');
+      const canvas = stage?.querySelector<HTMLCanvasElement>('[data-role="globe-canvas"]');
+      if (!stage || !canvas) return;
+
+      const hasWebGL = htmlHasWebGL();
+      const markUnsupported = (): void => {
+        stage.dataset.globeState = 'unsupported';
+      };
+      if (!hasWebGL) {
+        markUnsupported();
+        return;
+      }
+
+      // 取证参数与 ClockApp 共享约定：?sunLat=&sunLng= 覆盖直射点，?spin=1 真实自转
+      const query = new URLSearchParams(window.location.search);
+      const sunLat = query.get('sunLat');
+      const sunLng = query.get('sunLng');
+      const sunOverride =
+        sunLat !== null && sunLng !== null && Number.isFinite(Number(sunLat)) && Number.isFinite(Number(sunLng))
+          ? { lat: Number(sunLat), lng: Number(sunLng) }
+          : null;
+      const wantSpin = query.get('spin') === '1';
+
+      void import('../lib/globe')
+        .then((mod) => {
+          const handle = mod.mountGlobe(canvas, {
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            sunOverride,
+          });
+          globe = handle;
+          return handle.ready.then(() => {
+            stage.dataset.globeState = 'ready';
+            syncGlobe();
+            if (wantSpin) handle.setSpinMode('spin');
+          });
+        })
+        .catch((err: unknown) => {
+          console.error('[globe] 初始化失败', err);
+          markUnsupported();
+        });
+    }
+
+    function htmlHasWebGL(): boolean {
+      try {
+        const probe = document.createElement('canvas');
+        return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
+      } catch {
+        return false;
+      }
+    }
+
+    // 首屏稳定后再加载地球（与 ClockApp 同一策略）
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(initGlobe, { timeout: 1500 });
+    } else {
+      window.setTimeout(initGlobe, 600);
+    }
+
+    /* ── 每秒刷新 ───────────────────────────────────────── */
+
+    function render(): void {
+      const now = nowInstant();
+      for (const el of timeEls) {
+        const zone = el.dataset.globeZone ?? el.dataset.zone;
+        if (!zone) continue;
+        el.textContent = hhmm(zonedAt(zone, now).local);
+      }
+      for (const el of root.querySelectorAll<HTMLElement>('[data-dock-meta]')) {
+        const zone = el.dataset.zone;
+        if (!zone) continue;
+        const at = zonedAt(zone, now);
+        el.textContent = `${dateLine(at.local)} · ${offsetLabel(at.utcOffsetMinutes)}`;
+      }
+    }
+
+    /* ── 抽屉 ───────────────────────────────────────────── */
+
+    function toggleDrawer(open?: boolean): void {
+      const want = open ?? drawer.dataset.open !== '1';
+      if (want) drawer.dataset.open = '1';
+      else delete drawer.dataset.open;
+      drawerHandle.setAttribute('aria-expanded', want ? 'true' : 'false');
+      if (want) drawerInput.focus();
+    }
+
+    drawerHandle.addEventListener('click', () => toggleDrawer());
+
+    function renderDrawerResults(keyword: string): void {
+      const kw = keyword.trim();
+      const metas = kw
+        ? (fullLib?.searchAllCities(kw, { locale: lang, limit: 14 }) ??
+          searchCities(kw, { locale: lang, limit: 14 }))
+        : listCities({ locale: lang })
+            .filter((m) => m.featured)
+            .slice(0, 14);
+      drawerList.innerHTML = metas
+        .map((meta) => {
+          const active = slugs.includes(meta.slug);
+          return `<li>
+            <button type="button" class="drawer-item" data-drawer-slug="${escapeHtml(meta.slug)}" aria-pressed="${active}">
+              <span class="drawer-city">${escapeHtml(meta.city)}</span>
+              <span class="drawer-meta">${escapeHtml(meta.country)}</span>
+            </button>
+          </li>`;
+        })
+        .join('');
+    }
+
+    drawerInput.addEventListener('input', () => renderDrawerResults(drawerInput.value));
+
+    /* ── 点击委托 ─────────────────────────────────────────
+     * 一处接住三类点击：球标签（加/移除城市）、dock 卡 ×、抽屉结果项。
+     * 球上的命中判定与 ClockApp 同一规则：点在点的命中区上时，
+     * 归给离坐标最近的城市，而不是盖在最上层的那个按钮。
+     */
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+
+      const removeBtn = target.closest<HTMLElement>('[data-role="dock-remove"]');
+      if (removeBtn) {
+        const slug = removeBtn.closest<HTMLElement>('[data-slug]')?.getAttribute('data-slug');
+        if (slug) removeCity(slug);
+        return;
+      }
+
+      const item = target.closest<HTMLElement>('[data-drawer-slug]');
+      if (item) {
+        const slug = item.getAttribute('data-drawer-slug');
+        if (slug) {
+          if (slugs.includes(slug)) removeCity(slug);
+          else addCity(slug);
+          renderDrawerResults(drawerInput.value);
+        }
+        return;
+      }
+
+      const globeCity = target.closest<HTMLElement>('[data-globe-city]');
+      if (globeCity) {
+        const onBox = target.closest('.globe-label .box') !== null;
+        const fallback = globeCity.getAttribute('data-globe-city') ?? '';
+        const id = onBox ? fallback : (globe?.cityAt(event.clientX, event.clientY) ?? fallback);
+        if (!id) return;
+        if (slugs.includes(id)) removeCity(id);
+        else addCity(id);
+      }
+    });
+
+    /* ── 启动 ───────────────────────────────────────────── */
+
+    renderDrawerResults('');
+    renderDock();
+    refreshTimeEls();
+
+    let timer = window.setInterval(render, 1000);
+    document.addEventListener('visibilitychange', () => {
+      window.clearInterval(timer);
+      if (document.visibilityState === 'visible') {
+        render();
+        timer = window.setInterval(render, 1000);
+      }
+    });
+  }
+</script>

@@ -17,6 +17,7 @@
 const CACHE_VERSION = 'wc-v1';
 const CORE_SHELL = [
   '/',
+  '/clock/',
   '/cities/',
   '/zones/',
   '/countries/',

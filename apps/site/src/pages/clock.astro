@@ -1,0 +1,21 @@
+---
+/**
+ * 时钟页 —— 原「首页」的工具本体（球体主页上线后整体迁到这里）。
+ *
+ * 迁移不改名：ClockApp 组件一字未动，页面的 title/description/JSON-LD
+ * 原样带过来，让「跨时区协作工具」这个搜索意图由本页承接。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ClockApp from '../components/ClockApp.astro';
+import { toolGraph } from '../lib/seo';
+import { t, altPath } from '../i18n/ui';
+
+const lang = 'zh' as const;
+const altHref = altPath('en', Astro.url.pathname);
+const title = `${t(lang, 'site.title')} — ${t(lang, 'hero.title')}`;
+const description = t(lang, 'site.description');
+const ld = toolGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <ClockApp lang={lang} altHref={altHref} />
+</BaseLayout>
