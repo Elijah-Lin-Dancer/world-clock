@@ -230,4 +230,44 @@ describe('globe shader 源码', () => {
       expect(start, '阈值离默认视角太近，稍微一动就整球城市光斑').toBeGreaterThan(defaultZoom + 0.02);
     });
   });
+
+  /*
+   * 「精致地球仪」的三条硬约束。
+   *
+   * 这三条都是被截图打回来的：改之前球看起来像「镶了一圈霓虹管的地图贴纸」，
+   * 夜面是一层橙色椒盐。三条各自对应一个具体现象，钉在这里是为了以后
+   * 「调亮一点」「加饱和一点」的时候不会把它们悄悄调回去。
+   */
+  describe('精致地球仪（近景观感）', () => {
+    it('海岸线不是霓虹管：洲界墨色压到陆地之下，不与薄荷点同源', () => {
+      // 洲界（G 通道）画的是大陆海岸轮廓
+      expect(FRAG_WITH_BORDERS).toMatch(/vec3\(0\.20, 0\.46, 0\.44\) \* aContinent/);
+      // 旧值是高饱和亮青（0.35, 0.92, 0.82），与薄荷点 #2ee6c5 同源
+      expect(FRAG_WITH_BORDERS).not.toMatch(/vec3\(0\.35, 0\.92, 0\.82\)/);
+      // 薄荷点必须仍是画面唯一的高饱和薄荷
+      expect(FRAG_WITH_BORDERS).toMatch(/vec3\(0\.92, 0\.90, 0\.78\) \* aCountry/);
+    });
+
+    it('球缘是「一层气」而不是「一条边」：辉光指数放缓、强度压低', () => {
+      // 指数 6 → 3.5：亮度不再在最后 1.5% 里从 0 冲到 1
+      expect(FRAG).toMatch(/pow\(1\.0 - clamp\(dot\(N, -rd\), 0\.0, 1\.0\), 3\.5\)/);
+      expect(FRAG).not.toMatch(/pow\(1\.0 - clamp\(dot\(N, -rd\), 0\.0, 1\.0\), 6\.0\)/);
+      // 强度 0.80 → 0.30，夜面基底 0.04 → 0.02（背光侧轮廓本该是暗的）
+      expect(FRAG).toMatch(/vec3\(0\.10, 0\.36, 0\.46\) \* rim \* \(0\.02 \+ 0\.30 \* day\)/);
+      // 球外辉光同步放宽（宽度 0.105 → 0.16），否则球缘两侧亮度会跳变
+      expect(FRAG).toMatch(/\(d - 1\.08\) \/ 0\.16/);
+      expect(FRAG).toMatch(/\(rr - 1\.08\) \/ 0\.16/);
+    });
+
+    it('夜面城市灯成「城市群」而不是橙色噪点阵', () => {
+      // 聚落密度场：粗网格 + 阈值，只有高密度区才有灯
+      expect(FRAG).toMatch(/vec2 cityGrid = vec2\(lng, lat\) \* 5\.5;/);
+      expect(FRAG).toMatch(/float inhabited = smoothstep\(0\.42, 0\.62, cluster\);/);
+      expect(FRAG).toMatch(/float lamp = step\(lampThresh, h2\) \* land \* inhabited;/);
+      // 强度 0.9 → 0.62
+      expect(FRAG).toMatch(/vec3\(1\.0, 0\.72, 0\.34\) \* lampGlow \* 0\.62/);
+      // 均匀撒灯的旧写法不能再出现
+      expect(FRAG).not.toMatch(/float lamp = step\(0\.84, h2\) \* land;/);
+    });
+  });
 });
