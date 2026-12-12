@@ -58,10 +58,10 @@ const ld = collectionGraph({
     </header>
 
     <main class="flex-1">
-      <h1 class="mt-8 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+      <h1 class="page-title mt-8">
         {t(lang, 'citypage.indexTitle')}
       </h1>
-      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'citypage.indexDesc', { n: totalCount })}</p>
+      <p class="page-sub mt-2">{tf(lang, 'citypage.indexDesc', { n: totalCount })}</p>
       {/* 已解锁数量：由 localStorage 读，没玩过的用户这里始终是空的（不显示 0 / 309 打击人） */}
       <p class="mt-1.5 hidden text-xs text-mint" data-role="unlocked"></p>
 

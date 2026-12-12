@@ -79,10 +79,10 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     <main class="flex-1">
       <section class="mt-8 sm:mt-12">
         <p class="label">{t(lang, 'play.kicker')}</p>
-        <h1 class="mt-2.5 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-4xl">
+        <h1 class="page-title mt-2.5">
           {t(lang, 'play.h1')}
         </h1>
-        <p class="mt-2 text-sm leading-relaxed text-ink-dim">{t(lang, 'play.intro')}</p>
+        <p class="page-sub mt-2">{t(lang, 'play.intro')}</p>
       </section>
 
       <!-- 进度点：5 个，答过的填色。放在题目卡上方，滚动时不占地方 -->

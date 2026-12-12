@@ -41,8 +41,8 @@ const items = titles.map((title, i) => ({ n: i + 1, title, body: bodies[i] }));
 
   <main class="flex-1">
     <p class="label mt-8">{t(lang, 'facts.kicker')}</p>
-    <h1 class="mt-2.5 text-[1.5rem] font-semibold leading-[1.25] tracking-tight sm:text-3xl">{t(lang, 'facts.h1')}</h1>
-    <p class="mt-3 text-[0.9375rem] leading-relaxed text-ink-dim">{t(lang, 'facts.lead')}</p>
+    <h1 class="page-title mt-2.5">{t(lang, 'facts.h1')}</h1>
+    <p class="page-sub mt-3">{t(lang, 'facts.lead')}</p>
 
     <ol class="mt-9 space-y-3">
       {items.map((item) => (

@@ -177,6 +177,72 @@ body::before {
     color: var(--color-ink-faint);
   }
 
+  /* ══ 页面骨架 ══════════════════════════════════════════════
+   *
+   * 二级页的标题/副标题原来各写各的：h1 有 30 / 36 / 44px 三档，
+   * 副标题有 13 / 14 / 15px 三档。同一个产品里三档并存，
+   * 用户跨页时感觉到的不是「不同页面」而是「不同网站」。
+   *
+   * 这里定死一套语义类，模板只写名字：
+   *   .page-title    页面主标题（h1）—— 一律 30px，只有一处例外见下
+   *   .page-sub      副标题/一句话说明 —— 一律 14px
+   *   .page-h2       区块标题（h2）
+   *   .page-body     正文段落
+   *   .page-meta     元信息（时间、UTC 偏移、来源）
+   *
+   * 例外：/clock/ 是首页级的工具页，标题刻意更大（.page-title-lg），
+   * 因为它要在一屏里立住「两个城市，一个能开会的时间」这句话。
+   * 例外是刻意的，不是遗漏。
+   */
+
+  .page-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+  @media (min-width: 40rem) {
+    .page-title { font-size: 1.875rem; }
+  }
+  .page-title-lg {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+  @media (min-width: 40rem) {
+    .page-title-lg { font-size: 2.25rem; }
+  }
+  @media (min-width: 48rem) {
+    .page-title-lg { font-size: 2.75rem; }
+  }
+
+  .page-sub {
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--color-ink-dim);
+  }
+  @media (min-width: 40rem) {
+    .page-sub { font-size: 0.9375rem; }
+  }
+
+  .page-h2 {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .page-body {
+    font-size: 0.875rem;
+    line-height: 1.7;
+  }
+
+  .page-meta {
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--color-ink-faint);
+  }
+
   /* 城市详情页的地标横幅：与信息卡同一张图（16:9 裁切后 16:7 显示），
    * 圆角与 .card 对齐。署名压在图上，用半透明胶囊保证在任何照片上都读得清。 */
   .city-hero {

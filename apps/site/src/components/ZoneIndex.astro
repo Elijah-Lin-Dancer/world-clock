@@ -64,10 +64,10 @@ const ld = collectionGraph({
         <span aria-current="page">{t(lang, 'zonepage.crumb')}</span>
       </nav>
 
-      <h1 class="mt-4 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+      <h1 class="page-title mt-4">
         {t(lang, 'zonepage.indexTitle')}
       </h1>
-      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'zonepage.indexDesc', { n: total })}</p>
+      <p class="page-sub mt-2">{tf(lang, 'zonepage.indexDesc', { n: total })}</p>
 
       {
         groups.map((group) => (

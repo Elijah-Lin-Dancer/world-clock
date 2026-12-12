@@ -63,10 +63,10 @@ const ld = collectionGraph({
         <span aria-current="page">{t(lang, 'countrypage.crumb')}</span>
       </nav>
 
-      <h1 class="mt-4 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+      <h1 class="page-title mt-4">
         {t(lang, 'countrypage.indexTitle')}
       </h1>
-      <p class="mt-2 text-sm text-ink-dim">{tf(lang, 'countrypage.indexDesc', { n: rows.length })}</p>
+      <p class="page-sub mt-2">{tf(lang, 'countrypage.indexDesc', { n: rows.length })}</p>
       <p class="mt-1 text-xs text-ink-faint">{t(lang, 'countrypage.indexIntro')}</p>
 
       <ul class="mt-6 grid gap-2 sm:grid-cols-2">

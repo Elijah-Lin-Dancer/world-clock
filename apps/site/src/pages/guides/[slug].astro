@@ -91,10 +91,10 @@ const ld = articleGraph({
       <p class="label text-mint">{doc.data.category}</p>
       {/* h1 就是标题即问题的那个问题本身，与 frontmatter 的 title 是同一个字符串。
           check-seo 判据 6 要求每页恰好一个 h1 */}
-      <h1 class="mt-2 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+      <h1 class="page-title mt-2">
         {doc.data.title}
       </h1>
-      <p class="mt-2.5 text-sm leading-relaxed text-ink-dim">{doc.data.description}</p>
+      <p class="page-sub mt-2.5">{doc.data.description}</p>
 
       <div class="guide-body mt-7">
         <Content />

@@ -23,6 +23,27 @@ import { t, altPath } from '../../i18n/ui';
 const lang = 'zh' as const;
 const base = '';
 const entries = await guideEntries(lang);
+
+/**
+ * 按分类分组。
+ *
+ * 59 篇指南摊平成一列同款卡片，等于把「目录」降级成了「长列表」：
+ * 用户能看到的只有标题，想知道「有哪些关于夏令时的文章」得自己扫。
+ *
+ * 分组后每一组是一个可扫读的主题区块（5 组，最多的 22 篇），
+ * 也顺手让 `.label` 那行分类标签从「每张卡都重复一遍」变成「每组只出现一次」。
+ *
+ * 组内保持原有顺序（内容集合里定好的），组间按组内篇数降序 ——
+ * 读的人先看到最有货的那一组。
+ */
+const grouped = new Map<string, typeof entries>();
+for (const entry of entries) {
+  const list = grouped.get(entry.category);
+  if (list) list.push(entry);
+  else grouped.set(entry.category, [entry]);
+}
+const groups = [...grouped.entries()].sort((a, b) => b[1].length - a[1].length);
+
 const title = guidesIndexTitle(lang);
 const description = guidesIndexDescription(lang, entries.length);
 const ld = collectionGraph({
@@ -57,28 +78,39 @@ const ld = collectionGraph({
     </header>
 
     <main class="flex-1">
-      <h1 class="mt-8 text-[1.5rem] font-semibold tracking-tight sm:text-3xl">
+      <h1 class="page-title mt-8">
         {t(lang, 'guide.indexTitle')}
       </h1>
-      <p class="mt-2 text-sm text-ink-dim">{description}</p>
+      <p class="page-sub mt-2">{description}</p>
 
-      <ul class="mt-7 grid gap-3">
+      <div class="mt-8 space-y-9">
         {
-          entries.map((entry) => (
-            <li class="card px-4 py-3.5">
-              <a href={`${base}/guides/${entry.slug}/`} class="no-underline">
-                <span class="label text-mint">{entry.category}</span>
-                <h2 class="mt-1 text-[1.0625rem] font-semibold leading-snug tracking-tight">
-                  {entry.title}
+          groups.map(([category, items]) => (
+            <section aria-labelledby={`g-${category}`}>
+              <div class="flex items-baseline justify-between gap-3 border-b border-line pb-2">
+                <h2 id={`g-${category}`} class="text-sm font-semibold tracking-tight">
+                  {category}
                 </h2>
-                <p class="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-dim">
-                  {entry.description}
-                </p>
-              </a>
-            </li>
+                <span class="page-meta">{items.length} 篇</span>
+              </div>
+              <ul class="mt-3 grid gap-2.5">
+                {items.map((entry) => (
+                  <li class="card px-4 py-3">
+                    <a href={`${base}/guides/${entry.slug}/`} class="no-underline">
+                      <h3 class="text-[1.0625rem] font-semibold leading-snug tracking-tight">
+                        {entry.title}
+                      </h3>
+                      <p class="mt-1 text-[0.8125rem] leading-relaxed text-ink-dim">
+                        {entry.description}
+                      </p>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))
         }
-      </ul>
+      </div>
     </main>
   </div>
 </BaseLayout>

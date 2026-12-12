@@ -125,7 +125,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
 
     <section class="mt-5 sm:mt-8">
       <p class="label">{t(lang, 'countrypage.kicker')}</p>
-      <h1 class="mt-2.5 flex items-center gap-3 text-[1.5rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+      <h1 class="page-title mt-2.5 flex items-center gap-3">
         {flagUrl && (
           <img
             class="country-flag"
@@ -139,7 +139,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         )}
         <span class="break-words">{countryPageHeading(model, lang)}</span>
       </h1>
-      <p class="mt-2 text-sm text-ink-dim">
+      <p class="page-sub mt-2">
         {tf(lang, 'countrypage.zonesIntro', { n: model.zones.length })}
       </p>
     </section>
