@@ -94,6 +94,8 @@ export const ZH_CITY_NAMES: Readonly<Record<string, string>> = {
   'Europe/Oslo': '奥斯陆',
   'Europe/Copenhagen': '哥本哈根',
   'Europe/Helsinki': '赫尔辛基',
+  // 奥兰群岛首府，瑞典语区但属芬兰
+  'Europe/Mariehamn': '玛丽港',
   'Europe/Warsaw': '华沙',
   'Europe/Prague': '布拉格',
   'Europe/Budapest': '布达佩斯',
@@ -133,6 +135,8 @@ export const ZH_CITY_NAMES: Readonly<Record<string, string>> = {
   'Atlantic/Canary': '拉斯帕尔马斯',
   'Atlantic/Azores': '蓬塔德尔加达',
   'Atlantic/Faroe': '托尔斯港',
+  // 百慕大首府（英国海外领地），不属美国东岸也不属加拿大
+  'Atlantic/Bermuda': '汉密尔顿',
   'Arctic/Longyearbyen': '朗伊尔城',
 
   /* ── 俄罗斯 ───────────────────────────────────── */
@@ -161,6 +165,8 @@ export const ZH_CITY_NAMES: Readonly<Record<string, string>> = {
   'America/Edmonton': '埃德蒙顿',
   'America/Winnipeg': '温尼伯',
   'America/Halifax': '哈利法克斯',
+  // 法属圣皮埃尔和密克隆的首府，官方语言法语，通行译名照法语读
+  'America/Miquelon': '圣皮埃尔',
   'America/St_Johns': '圣约翰斯',
   'America/Regina': '里贾纳',
   'America/Whitehorse': '怀特霍斯',
