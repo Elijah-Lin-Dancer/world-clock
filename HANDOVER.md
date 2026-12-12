@@ -13,8 +13,8 @@
 | 线上 | <https://world-clock.linyvlin718.workers.dev>（`main` 分支推送后自动部署） |
 | 仓库 | <https://github.com/Elijah-Lin-Dancer/world-clock> |
 | 技术栈 | Astro 7 静态站 + TypeScript + pnpm workspace + 自绘 WebGL（无 three.js）+ Cloudflare Workers |
-| 规模 | 2652 个静态页（中英各半）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
-| 健康度 | 测试 **516 条全绿**（tz-core 211 + site 305，46 个文件）；CI 五步全过；构建稳定 |
+| 规模 | 2752 个静态页（中英各半）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
+| 健康度 | 测试 **530 条全绿**（tz-core 215 + site 315，49 个文件）；CI 五步全过；构建稳定 |
 | 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器直接输出可粘贴文本 |
 | 文档 | `README.md`（现状）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（17 篇 ADR） |
 
@@ -34,9 +34,9 @@
 
 ```bash
 pnpm install        # 装依赖（workspace 3 个包）
-pnpm test           # 516 条测试，应全绿
+pnpm test           # 530 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
-pnpm build          # 产物在 apps/site/dist，应报 2652 页
+pnpm build          # 产物在 apps/site/dist，应报 2752 页
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
 pnpm dev            # http://localhost:4321/ ，/en/ 是英文版
 ```
@@ -60,7 +60,7 @@ pnpm dev            # http://localhost:4321/ ，/en/ 是英文版
 ## 2. 仓库结构
 
 ```text
-apps/site            Astro 静态站，2652 页
+apps/site            Astro 静态站，2752 页
   src/lib/           核心客户端逻辑：globe.ts（WebGL 地球）、标签避让、时钟引擎
   src/components/    按页挂载的组件（页面只带自己需要的那一小段 JS）
   src/pages/         zh（无前缀）与 en/（带前缀）两套路由，一一对应
@@ -125,7 +125,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.1 测试怎么用
 
-516 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
+530 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
 
 | 测试文件 | 钉住什么 |
 |---|---|
@@ -139,11 +139,11 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.2 check:dist 在查什么
 
-产物级四件事：双语 1326 对路由一一等价、无 CJK 残留进英文页、SEO（标题唯一/canonical/sitemap 对齐/结构化数据可解析）、484 条 301 规则无链无环。
+产物级四件事：双语 1376 对路由一一等价、无 CJK 残留进英文页、SEO（标题唯一/canonical/sitemap 对齐/结构化数据可解析）、484 条 301 规则无链无环。
 
 ### 4.3 视觉与性能审计方法（重要：工具在仓库外）
 
-- 视觉审计与性能脚本目前放在**仓库外的开发目录**（`/workspace/deliver/visual-audit/` 与 `/workspace/deliver/perf-audit/`），**没有提交进仓库**。方法论已沉淀在 ADR 0019 与各次提交信息里；如需重建：Playwright（Python）+ `xvfb-run -a` + Chromium `--use-gl=swiftshader --enable-unsafe-swiftshader` 有头模式，静态预览用 `npx serve dist -l 4321`。接手后若要长期用，建议收进仓库（注意脚本里有大量针对本项目的临时假设，需要清理）。
+- 视觉审计与性能脚本目前**没有提交进仓库**。方法论已沉淀在 ADR 0019 与各次提交信息里；如需重建：Playwright（Python）+ `xvfb-run -a` + Chromium `--use-gl=swiftshader --enable-unsafe-swiftshader` 有头模式，静态预览用 `npx serve dist -l 4321`。接手后若要长期用，建议收进仓库（注意脚本里有大量针对本项目的临时假设，需要清理）。
 - **性能测量方法论**：机器 load 高时噪声远大于差异，务必两版本**交替跑 3 轮取中位数**；主指标用 `PerformanceObserver('longtask')` 而非 fps（fps 在无头/软渲染下不可信）。曾有结论：经纬网每帧导数计算的开销在噪声内，不可测量。
 
 ---
@@ -188,9 +188,9 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 | 序 | 事项 | 说明 | 影响 |
 |---|---|---|---|
 | 1 | **CI 门禁真正生效** | 见 5.2，配 secret + 断开 Cloudflare Git 集成 | 高——不做则测试全绿也可能被推错行 |
-| 2 | **M3 / S6 真机复核** | `docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测，沙箱只有 Chromium | 高——微信里白屏等于丢掉国内大半流量，这条不能靠模拟器顶 |
+| 2 | **M3 / S6 真机复核** | `docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测，本地复核环境只有 Chromium | 高——微信里白屏等于丢掉国内大半流量，这条不能靠模拟器顶 |
 | 3 | **性能优化：地球缩小时的渲染卡顿** | 测试员反馈：球缩小后渲染更多城市/区域导致卡顿。已完成调研（分层渲染、按缩放档收敛数据层、标签预算已有分档），**未实施**。基线数据见 4.3 的性能方法论 | 中高——用户直接可感 |
-| 4 | **Lighthouse 性能基线存档** | M4 要求 LCP ≤ 2.5s / CLS ≤ 0.1 / TBT ≤ 200ms，尚无存档报告 | 中 |
+| 4 | **Lighthouse 性能基线** | M4 的 Lighthouse 报告已生成 52 份（未提交进仓库）；首页单次 TBT 仍有离群值，属贴线 | 中 |
 | 5 | **390 座外国城市中文页显示英文名** | 中文名表只收通行译名，宁可回退英文也不生造（机器翻译会把 Nice 译成「好」）——这是刻意保守，扩充时同样只收可靠译名 | 中（内容质量） |
 | 6 | **视觉打磨第二批** | 用户明确「后续再讲具体要打磨什么」；本轮已复核判定非缺陷的两项（移动端「城市」把手完整、时钟页横向轨道为设计内行为）不要再当 bug 修 | 低 |
 | 7 | P2 团队看板 / P3 API | README 第七节「不做什么」写明了原因，接手者不要轻易推翻 | — |
@@ -214,7 +214,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 | 时区规则 | `@vvo/tzdb`（tzdata 2026f） | 偏移永远问 ICU，版本戳写进生成物 |
 | 国界 / 建成区 / 州界 | Natural Earth 50m | 公有领域 |
 | 中国行政区划 | DataV `100000_full` | 含九段线（adcode `100000_JD`）；20 个自交省做 `buffer(0)` 修形 |
-| 城市照片 | Wikimedia Commons | 736 张，遵循各自许可并在页面标注来源；缺图用本国封面兜底并标「示意图」 |
+| 城市照片 | Wikimedia Commons | 734 张，遵循各自许可并在页面标注来源；缺图用本国封面兜底并标「示意图」 |
 | 城市中文名 | `data/zh-city-names.ts` 人工维护 | 124/124 中国城市、309/309 代表城已有中文名 |
 
 本站为独立开发的原创项目，与任何现有时间查询站点无关联、未获其授权、未使用其内容。页面文章为自行撰写。

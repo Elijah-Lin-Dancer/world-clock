@@ -3,12 +3,12 @@
  * 全部城市索引（`/cities`）。
  *
  * 309 个城市页如果只靠「时区相近」互链，会碎成几百个两两相连的孤岛；
- * 这一页把整张网收成一个入口，人和爬虫都能从一处走遍全站。
+ * 这一页把整张网收成一个入口：featured 309 城 + 扩展城共 921 城，
+ * 人和爬虫都能从一处走遍全站。
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { cityIndex } from '../lib/city-page';
-import { allCities } from '@world-clock/tz-core/all-cities';
 import { collectionGraph } from '../lib/seo';
 import { offsetLabel } from '../lib/time-format';
 import { t, tf, type Lang, altPath } from '../i18n/ui';
@@ -20,10 +20,7 @@ interface Props {
 const { lang } = Astro.props;
 const base = lang === 'zh' ? '' : '/en';
 const groups = cityIndex(lang);
-const total = groups.reduce((sum, g) => sum + g.cities.length, 0);
-// ADR 0017：城市页已扩到全量（featured 309 + 扩展城）；索引页展示的清单仍是代表城，
-// 但对外口径（description 与副标题）要如实报全量
-const totalCount = allCities().length;
+const totalCount = groups.reduce((sum, g) => sum + g.cities.length, 0);
 const title = `${t(lang, 'citypage.indexTitle')} — ${t(lang, 'site.title')}`;
 const description = tf(lang, 'citypage.indexDesc', { n: totalCount });
 const ld = collectionGraph({
@@ -33,7 +30,7 @@ const ld = collectionGraph({
   description,
   crumbs: [
     { name: t(lang, 'site.title'), path: lang === 'zh' ? '/' : '/en/' },
-    { name: t(lang, 'citypage.crumbCities'), path: `${base}/cities` },
+    { name: t(lang, 'citypage.crumbCities'), path: `${base}/cities/` },
   ],
 });
 ---
@@ -79,7 +76,7 @@ const ld = collectionGraph({
               {group.cities.map((c) => (
                 <li>
                   <a
-                    href={`${base}/city/${c.slug}`}
+                    href={`${base}/city/${c.slug}/`}
                     data-slug={c.slug}
                     class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
                   >

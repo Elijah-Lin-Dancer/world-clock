@@ -563,7 +563,7 @@ const workEnd = 18;
         const link = card.querySelector<HTMLAnchorElement>('[data-role="city-link"]');
         if (link) {
           const slug = slotSlugs[index] ?? citySlugOf(zone);
-          link.href = slug ? `${basePath}/city/${slug}` : `${basePath}/`;
+          link.href = slug ? `${basePath}/city/${slug}/` : `${basePath}/`;
           const label = link.querySelector<HTMLElement>('[data-role="city-link-text"]');
           if (label) label.textContent = tr('citypage.open', { city: meta?.city ?? zone });
         }

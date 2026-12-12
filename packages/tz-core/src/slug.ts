@@ -62,10 +62,17 @@ export function citySlug(name: string): string {
  *
  * 只在两种情况下用：①自动结果会随数据漂移，而这个 URL 已经有外链；
  * ②自动结果不体面（`santiago-cl` 可以，`santiago-cl-2` 不行）。
- * 目前为空 —— 自动规则对现有 309 城市已经给出体面且唯一的结果，
- * 留这张表是为了将来有据可查地改，而不是临时打补丁。
+ * 当前只钉住四组已有干净地址的重名城；新增项必须写清为什么，
+ * 不能临时打补丁。
  */
-const SLUG_PINNED: Readonly<Record<string, string>> = {};
+const SLUG_PINNED: Readonly<Record<string, string>> = {
+  // 当前人口排序下已经拿到干净地址的四组重名城。钉死它们，避免数据源人口
+  // 或条目顺序变化时 /city/santiago、/city/kingston 等外链突然翻转。
+  'America/Santiago': 'santiago',
+  'America/Jamaica': 'kingston',
+  'America/Cayman': 'george-town',
+  'Pacific/Galapagos': 'santa-cruz',
+};
 
 export interface CitySlugEntry {
   readonly slug: string;

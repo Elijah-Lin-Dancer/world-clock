@@ -5,7 +5,7 @@
  * 这样测的是「换算器算得对不对」，不是「函数等于自己」。
  */
 import { describe, expect, it } from 'vitest';
-import { convertAt, dayLabel, parseLocalInput, instantToInputValue } from './converter';
+import { convertAt, dayLabel, parseLocalInput, instantToInputValue, currentHourInputValue } from './converter';
 
 type Lang = 'zh' | 'en';
 
@@ -146,6 +146,20 @@ describe('输入解析与回填', () => {
     expect(parseLocalInput('2026-13-09', '14:30')).toBeNull();
     expect(parseLocalInput('2026-12-09', '25:00')).toBeNull();
     expect(parseLocalInput('garbage', '14:30')).toBeNull();
+  });
+
+  it('年份边界与 tz-core 的 1970–2200 完全一致', () => {
+    expect(parseLocalInput('1969-12-31', '23:59')).toBeNull();
+    expect(parseLocalInput('2201-01-01', '00:00')).toBeNull();
+    expect(parseLocalInput('9999-12-31', '23:59')).toBeNull();
+    expect(parseLocalInput('1970-01-01', '00:00')).not.toBeNull();
+    expect(parseLocalInput('2200-12-31', '23:59')).not.toBeNull();
+  });
+
+  it('默认整点按源城市墙钟取，不按 UTC', () => {
+    const instant = Date.UTC(2026, 11, 12, 16, 30);
+    expect(currentHourInputValue('Asia/Shanghai', instant)).toBe('2026-12-13T00:00');
+    expect(currentHourInputValue('UTC', instant)).toBe('2026-12-12T16:00');
   });
 
   it('回填值往返：输入时刻 → instant → 输入框值', () => {

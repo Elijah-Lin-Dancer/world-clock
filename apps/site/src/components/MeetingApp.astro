@@ -11,7 +11,7 @@ import ThemeToggle from './ThemeToggle.astro';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 import { meetingModel } from '../lib/meeting';
 import { BUILD_INSTANT } from '../lib/zone-page';
-import { zonedAt } from '@world-clock/tz-core';
+import { asInstant, zonedAt } from '@world-clock/tz-core';
 
 interface Props { lang: Lang; altHref: string }
 const { lang, altHref } = Astro.props;
@@ -134,6 +134,7 @@ const hours = [0, 6, 12, 18, 24];
   import { meetingModel } from '../lib/meeting';
   import { detectVisitorZone, parsePick, shareQuery, visitorView } from '../lib/meeting-share';
   import { enhanceCitySelects } from '../lib/city-picker';
+  import { asInstant, zonedAt } from '@world-clock/tz-core';
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
@@ -159,10 +160,16 @@ const hours = [0, 6, 12, 18, 24];
     const validDate = (v: string): boolean => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
       const [y, m, d] = v.split('-').map(Number);
-      if (y < 1000 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+      if (y < 1970 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return false;
       const t = new Date(Date.UTC(y, m - 1, d));
       return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
     };
+
+    /** 锚点城市（第一座城市）的当前日期；不能用 UTC，否则北京时间凌晨会差一天。 */
+    function currentDateFor(zone: string): string {
+      const local = zonedAt(zone, asInstant(Date.now())).local;
+      return `${local.year}-${String(local.month).padStart(2, '0')}-${String(local.day).padStart(2, '0')}`;
+    }
 
     /** 工作时段必须 0 ≤ start < end ≤ 23；不合法就贴着用户刚选的起点修正。 */
     function normalizedWork(): { startMinute: number; endMinute: number } {
@@ -239,7 +246,7 @@ const hours = [0, 6, 12, 18, 24];
         return;
       }
       const work = normalizedWork();
-      if (!validDate(dateEl.value)) dateEl.value = new Date().toISOString().slice(0, 10);
+      if (!validDate(dateEl.value)) dateEl.value = currentDateFor(resolveValue(zoneValues[0]!).zone);
       const resolved = zoneValues.map(resolveValue);
       let model: ReturnType<typeof meetingModel>;
       try {
@@ -330,7 +337,14 @@ const hours = [0, 6, 12, 18, 24];
       zoneValues.splice(Number(wrap.dataset.idx), 1);
       renderCities(); render();
     });
-    dateEl.addEventListener('input', render);
+    dateEl.addEventListener('input', () => {
+      // 日期输入在键入过程中会短暂为空/不完整，先不要 render 覆盖它。
+      if (validDate(dateEl.value)) render();
+    });
+    dateEl.addEventListener('change', () => {
+      if (!validDate(dateEl.value)) dateEl.value = currentDateFor(resolveValue(zoneValues[0]!).zone);
+      render();
+    });
     startEl.addEventListener('change', render);
     endEl.addEventListener('change', render);
     copyBtn.addEventListener('click', async () => {
@@ -389,7 +403,7 @@ const hours = [0, 6, 12, 18, 24];
         zoneValues = JSON.parse(root.dataset.defaultZones!);
       }
       if (p.get('date') && validDate(p.get('date')!)) dateEl.value = p.get('date')!;
-      else dateEl.value = new Date().toISOString().slice(0, 10);
+      else dateEl.value = currentDateFor(resolveValue(zoneValues[0]!).zone);
       const w = p.get('work');
       if (w && /^\d{1,2}-\d{1,2}$/.test(w)) {
         const [s, e] = w.split('-').map(Number);

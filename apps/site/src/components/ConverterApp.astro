@@ -132,7 +132,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
 <script type="application/json" id="converter-cities" set:html={JSON.stringify(cityOptions.map((c) => [c.zone, c.city, c.country]))} />
 
 <script>
-  import { convertAt, parseLocalInput, dayLabel } from '../lib/converter';
+  import { convertAt, parseLocalInput, dayLabel, currentHourInputValue } from '../lib/converter';
   import { enhanceCitySelects } from '../lib/city-picker';
 
   function init(root: HTMLElement): void {
@@ -215,16 +215,22 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
     }
 
-    function render(): void {
-      let local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
+    /** 输入框当前城市墙钟的整点；默认值与非法回退都用它，不再用 UTC。 */
+    function currentHourForSelectedFrom(): string {
+      return currentHourInputValue(resolveValue(fromSel.value).zone);
+    }
+
+    function render(knownLocal?: NonNullable<ReturnType<typeof parseLocalInput>>): void {
+      const local = knownLocal ?? parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
       if (!local) {
-        // 手输 / URL 带来的非法时刻：回落到当前整点，页面继续可用
-        const now = new Date();
-        now.setUTCMinutes(0, 0, 0);
-        atInput.value = now.toISOString().slice(0, 16);
-        local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
-        if (!local) return;
+        // 输入过程中（例如年份刚敲了前几位）不要覆盖用户正在输入的值；
+        // 等 change 事件再回退到当前整点。期间结果保持上一次合法状态。
+        atInput.setAttribute('aria-invalid', 'true');
+        noteEl.textContent = tr('converter.invalidTime');
+        noteEl.hidden = false;
+        return;
       }
+      atInput.removeAttribute('aria-invalid');
       const from = resolveValue(fromSel.value);
       const targets = targetValues.map(resolveValue);
       const result = convertAt({
@@ -287,8 +293,23 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       renderTargets();
       render();
     });
-    fromSel.addEventListener('change', render);
-    atInput.addEventListener('input', render);
+    fromSel.addEventListener('change', () => render());
+    atInput.addEventListener('input', () => {
+      const local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
+      if (local) render(local);
+      else {
+        atInput.setAttribute('aria-invalid', 'true');
+        noteEl.textContent = tr('converter.invalidTime');
+        noteEl.hidden = false;
+      }
+    });
+    atInput.addEventListener('change', () => {
+      if (!parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16))) {
+        atInput.value = currentHourForSelectedFrom();
+      }
+      atInput.removeAttribute('aria-invalid');
+      render();
+    });
     copyBtn.addEventListener('click', async () => {
       const text = (copyBtn as HTMLButtonElement & { _text?: string })._text ?? '';
       if (!text) return;
@@ -322,10 +343,8 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       if (atUrl && parseLocalInput(atUrl.slice(0, 10), atUrl.slice(11, 16))) {
         atInput.value = atUrl.slice(0, 16);
       } else {
-        // 用 UTC 当前整点作为默认，避免静态构建时刻在用户访问时过期
-        const now = new Date();
-        now.setUTCMinutes(0, 0, 0);
-        atInput.value = now.toISOString().slice(0, 16);
+        // 用所选源城市的当前整点，而不是 UTC：北京用户默认不该偏 8 小时
+        atInput.value = currentHourInputValue(resolveValue(fromSel.value).zone);
       }
       renderTargets();
       render();

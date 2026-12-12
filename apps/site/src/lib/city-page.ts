@@ -134,7 +134,7 @@ let offsetCache: Map<string, number> | null = null;
 function offsetsAtBuild(): Map<string, number> {
   if (!offsetCache) {
     offsetCache = new Map(
-      listCities().map((c) => [c.zone, zonedAt(c.zone, BUILD_INSTANT).utcOffsetMinutes]),
+      allCities().map((c) => [c.zone, zonedAt(c.zone, BUILD_INSTANT).utcOffsetMinutes]),
     );
   }
   return offsetCache;
@@ -246,8 +246,10 @@ export function cityIndex(lang: Lang): readonly CityIndexGroup[] {
   const offsets = offsetsAtBuild();
   const groups = new Map<number, { slug: string; city: string; population: number }[]>();
 
-  for (const meta of listCities({ locale: lang })) {
-    const slug = citySlugOf(meta.zone);
+  // 索引页既然叫「全部城市」，就必须覆盖 921 城；扩展城也要用自己的 slug，
+  // 不能再用 citySlugOf(zone) 映射回代表城。
+  for (const meta of allCities({ locale: lang })) {
+    const slug = meta.slug;
     if (!slug) continue;
     const offset = offsets.get(meta.zone);
     if (offset === undefined) continue;

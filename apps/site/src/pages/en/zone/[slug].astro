@@ -21,7 +21,7 @@ if (!model) throw new Error(`Zone page data missing: ${slug}`);
 
 const altHref = altPath('zh', Astro.url.pathname);
 const title = zonePageTitle(model, lang);
-const description = tf(lang, 'zonepage.desc', {
+const description = tf(lang, model.transition ? 'zonepage.desc' : 'zonepage.descNoDst', {
   zone: model.zone,
   n: model.diffs.length,
 });

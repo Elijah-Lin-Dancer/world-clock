@@ -22,7 +22,7 @@ if (!model) throw new Error(`City page data missing: ${slug}`);
 
 const altHref = altPath('zh', Astro.url.pathname);
 const title = cityPageTitle(model, lang);
-const description = tf(lang, 'citypage.desc', {
+const description = tf(lang, model.transition ? 'citypage.desc' : 'citypage.descNoDst', {
   city: model.city,
   country: model.country,
   zone: model.zone,

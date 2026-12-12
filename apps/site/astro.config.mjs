@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import tailwindcss from '@tailwindcss/vite';
 import redirects from './src/integrations/redirects';
+import trailingSlashLinks from './src/integrations/trailing-slash-links';
 import { SITE_URL } from './src/config';
 
 // i18n 路由依据 ADR 0002：默认语言 zh 无前缀，其他语言带 /<lang> 前缀。
@@ -28,7 +29,7 @@ export default defineConfig({
   //
   // redirects：别名时区页的 301（ADR 0012 决策 3.1）。构建期写进 dist/_redirects，
   // 由 Cloudflare Workers Static Assets 原生解析，不需要任何 Worker 代码。
-  integrations: [mdx(), redirects()],
+  integrations: [mdx(), redirects(), trailingSlashLinks()],
   // 开发工具条会盖住页面底部的复制预览（移动端尤其明显），本项目不需要它
   devToolbar: { enabled: false },
 });

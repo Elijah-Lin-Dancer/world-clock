@@ -109,6 +109,19 @@ for (const file of htmlFiles) {
       pathname = target.pathname;
     }
     checked += 1;
+    // 目录页必须带尾斜杠：`/city/shenzhen` 在 trailingSlash:'always' 下会 301，
+    // 旧实现先把斜杠剥掉再找文件，所以这类链接一直显示全绿。
+    const asDir = pathname.replace(/^\/+/, '').replace(/\/+$/, '');
+    if (
+      pathname !== '/' &&
+      !pathname.endsWith('/') &&
+      asDir !== '' &&
+      !/\.[a-z0-9]+$/i.test(asDir) &&
+      files.has(`${asDir}/index.html`)
+    ) {
+      failures.push({ page: urlPath, href: raw, why: `${pathname} 缺尾斜杠，会触发 301` });
+      continue;
+    }
     const normalized = pathname.replace(/\/+$/, '') || '/';
     if (redirects.has(normalized)) continue;
     if (!exists(pathname)) {

@@ -5,7 +5,7 @@
 线上：<https://world-clock.linyvlin718.workers.dev>　（`main` 分支推送后部署）
 
 **中英双语**：中文无前缀（`/`），英文带前缀（`/en/`）。
-**规模**：2652 个静态页 · 921 座城市 · 317 个时区 · 17 个国家 · 59 篇场景指南。
+**规模**：2752 个静态页 · 921 座城市 · 317 个时区 · 17 个国家 · 59 篇场景指南。
 
 ---
 
@@ -39,16 +39,16 @@
 
 | 项 | 数字 |
 |---|---|
-| 静态页 | 2652（英文 1326，与中文一一对应） |
-| 测试 | 516 条全绿（`tz-core` 211 + `site` 305） |
+| 静态页 | 2752（英文 1376，与中文一一对应；构建日志含 404 页为 2753） |
+| 测试 | 530 条全绿（`tz-core` 215 + `site` 315，49 个文件） |
 | 结构化数据 | WebSite / WebPage / City / Country / FAQPage / BreadcrumbList 等 18 类 |
 | 301 规则 | 484 条（时区别名 236 + 城市修正 5 + 国家页 1，双向计） |
-| 产物 | 94 MB（其中城市照片 736 张 / 34 MB，WebP 640 宽） |
+| 产物 | 100 MB（其中城市照片 734 张 / 34 MB，WebP 640 宽） |
 
 ## 三、结构
 
 ```text
-apps/site            Astro 静态站，2652 页；脚本按页挂载（地球几何懒加载，内容页只带刷新时刻那一小段）
+apps/site            Astro 静态站，2752 页；脚本按页挂载（地球几何懒加载，内容页只带刷新时刻那一小段）
 packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独立测试
   data/              人工资产：中文城市名、坐标补丁、时区归属修正、国家城市清单
   scripts/           生成器：cities / zones / countries，产物带 tzdb 版本戳
@@ -81,7 +81,7 @@ packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独
 | 时区规则 | `@vvo/tzdb` 6.211 / tzdata **2026f** | 偏移永远问 ICU，不手写；版本戳写进生成物，`check:gen` 校验一致性 |
 | 国界 / 城市建成区 / 州界 | Natural Earth 50m | 全球底图的事实标准 |
 | 中国行政区划 | DataV `100000_full` | 含 adcode `100000_JD` 九段线；几何自交的 20 个省做 `buffer(0)` 修形 |
-| 城市照片 | Wikimedia Commons | 736 座有实景照，缺图用本国封面兜底并标「示意图」 |
+| 城市照片 | Wikimedia Commons | 734 座有实景照，缺图用本国封面兜底并标「示意图」 |
 | 敏感地区归属 | `data/region-owner.ts` | 克什米尔、西撒哈拉、科索沃等按主权归属单独建表，不依赖底图默认值 |
 
 ## 六、本地运行与部署
@@ -91,7 +91,7 @@ packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独
 ```bash
 pnpm install
 pnpm dev          # http://localhost:4321/ ，/en/ 为英文版
-pnpm test         # 516 条
+pnpm test         # 530 条
 pnpm check        # 类型检查
 pnpm build        # 产物在 apps/site/dist
 pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
@@ -115,9 +115,9 @@ pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
 
 诚实列在这里，免得被当成已完成：
 
-- **M3 / S6 真机复核未做**：`docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测。沙箱只有 Chromium，**微信里白屏就等于丢掉国内大半流量**，这条不能靠模拟器顶
+- **M3 / S6 真机复核未做**：`docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测。本地复核环境只有 Chromium，**微信里白屏就等于丢掉国内大半流量**，这条不能靠模拟器顶
 - **390 座外国城市在中文页仍显示英文名**：中文名表只收通行译名，宁可回退英文也不生造（机器翻译会把 Nice 译成「好」）
-- **性能基线未存档**：M4 要求 LCP ≤ 2.5s / CLS ≤ 0.1 / TBT ≤ 200ms，尚未留 Lighthouse 报告
+- **性能基线**：M4 的 Lighthouse 报告已生成 52 份（未提交进仓库）；首页单次 TBT 仍有离群值，属贴线
 
 ## 九、文档
 

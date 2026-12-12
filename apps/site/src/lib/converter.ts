@@ -133,9 +133,10 @@ export function parseLocalInput(date: string, time: string): LocalDateTime | nul
   const day = Number(dm[3]);
   const hour = Number(tm[1]);
   const minute = Number(tm[2]);
-  // 年份下限与 tz-core 的 Intl 支持范围对齐：0001 会让 resolveLocal 抛
-  // 「year out of supported range」，在输入层就挡掉，不把异常留给渲染。
-  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // 年份范围必须与 tz-core 的 validateLocal 完全一致（1970–2200）。
+  // 只挡 0001 不够：1969 / 2201 / 9999 仍会让 resolveLocal 抛 RangeError，
+  // 在输入层就挡掉，不把异常留给渲染。
+  if (year < 1970 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
   // 2026-02-31 这种「格式对、日子不存在」的输入同样拒绝
   const probe = new Date(Date.UTC(year, month - 1, day));
@@ -153,4 +154,14 @@ export function instantToInputValue(instant: number, zone: string): string {
   const t = zonedAt(asZoneId(zone), asInstant(instant)).local;
   const p = (n: number) => String(n).padStart(2, '0');
   return `${t.year}-${p(t.month)}-${p(t.day)}T${p(t.hour)}:${p(t.minute)}`;
+}
+
+/**
+ * 当前时刻在**指定城市**的整点写法，供 `datetime-local` 默认值使用。
+ *
+ * 不能用 `new Date().toISOString()`：那拿到的是 UTC 墙钟，北京用户会看到
+ * 整体偏 8 小时的默认结果，而且在北京时间凌晨还会显示前一天。
+ */
+export function currentHourInputValue(zone: string, instant: number = Date.now()): string {
+  return instantToInputValue(instant, zone).slice(0, 13) + ':00';
 }

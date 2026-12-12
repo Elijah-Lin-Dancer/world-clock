@@ -58,9 +58,20 @@ export function timeRangeOnAxis(
   const de = dayDiff(end, ref);
 
   if (locale === 'zh') {
-    const mark = (d: number): string => (d === 0 ? '' : d > 0 ? '次日 ' : '前一天 ');
+    const mark = (d: number): string =>
+      d === 0
+        ? ''
+        : d === 1
+          ? '次日 '
+          : d === -1
+            ? '前一天 '
+            : d > 1
+              ? `${d} 天后 `
+              : `${-d} 天前 `;
     const head = mark(ds);
-    const mid = de === ds || de === 0 ? '' : mark(de);
+    // 终点相对**起点**标跨日：ds=-1、de=0 时输出
+    // 「前一天 20:00–次日 05:00」，而不是含糊的「前一天 20:00–05:00」。
+    const mid = mark(de - ds);
     return `${head}${hhmm(start)}${EN_DASH}${mid}${hhmm(end)}`;
   }
 

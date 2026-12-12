@@ -48,7 +48,7 @@ M 条共 **7** 条，符合「M ≤ 5–7」的闸门。**M 全过才可判可�
 
 | 项 | 基线 |
 |---|---|
-| 桌面 | Chromium stable（当前沙箱版本），视口 1440×900 |
+| 桌面 | Chromium stable（当前开发环境版本），视口 1440×900 |
 | 移动 | Chromium DevTools 设备模拟 iPhone SE（375×667），DPR 3 |
 | 网络 | Chrome DevTools 预设 **Slow 4G**（下载 1.6Mbps / 上行 750kbps / RTT 150ms） |
 | 性能 | Lighthouse 移动端预设，取 Performance 分项与 LCP/CLS/TBT 三项 |

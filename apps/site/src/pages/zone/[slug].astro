@@ -26,7 +26,7 @@ if (!model) throw new Error(`时区页数据缺失：${slug}`);
 
 const altHref = altPath('en', Astro.url.pathname);
 const title = zonePageTitle(model, lang);
-const description = tf(lang, 'zonepage.desc', {
+const description = tf(lang, model.transition ? 'zonepage.desc' : 'zonepage.descNoDst', {
   zone: model.zone,
   n: model.diffs.length,
 });
