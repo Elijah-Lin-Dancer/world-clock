@@ -55,12 +55,24 @@ export interface LabelPlacement {
 export interface LayoutOptions {
   /** 盒子之间的最小间距（px） */
   readonly gap?: number;
+  /** 盒子不得盖住其它城市点的半径（px） */
+  readonly keepOut?: number;
   /** 盒子与 stage 边缘的最小距离（px） */
   readonly margin?: number;
   /** 点到盒子的偏移（px） */
   readonly offset?: number;
-  /** 盒子不得盖住其它城市点的半径（px） */
-  readonly keepOut?: number;
+  /**
+   * 最多同时常显几个标签。
+   *
+   * 为什么需要它：避让只能防住「标签互相压」，防不住「标签把球压住」。
+   * 球缩到 330px 时，6 个标签（每个约 110×26）铺在球面上，用户看到的
+   * 是一堆悬浮的卡片而不是一颗球——和地图软件的做法正好相反：
+   * **缩小看全局时不标城市，放大才逐步加细节。**
+   *
+   * 优先级高的先占（`priority` 降序），所以已选城市天然留在预算里。
+   * 超出预算的标签仍然会算出一个位置（悬停展开时落在那里），只是不常显。
+   */
+  readonly maxShown?: number;
 }
 
 interface Rect {
@@ -131,6 +143,7 @@ export function layoutLabels(
   const margin = options.margin ?? 2;
   const offset = options.offset ?? 9;
   const keepOut = options.keepOut ?? 10;
+  const maxShown = options.maxShown ?? Number.POSITIVE_INFINITY;
 
   const out = new Map<string, LabelPlacement>();
   const placed: Rect[] = [];
@@ -147,6 +160,7 @@ export function layoutLabels(
 
   const cx = width / 2;
   const cy = height / 2;
+  let shownCount = 0;
 
   for (const item of order) {
     if (!item.visible || item.w <= 0 || item.h <= 0) {
@@ -190,9 +204,20 @@ export function layoutLabels(
       }
     }
 
+    /*
+     * 预算用尽：不再抢位置，但仍要给出 place（悬停展开时落在那里）。
+     * 已经占好的 `placed` 不动——它记的是「屏幕上真的有字的地方」，
+     * 供后续标签避让用。
+     */
+    if (shownCount >= maxShown) {
+      out.set(item.id, { place: bestPlace, shown: false });
+      continue;
+    }
+
     if (cleanPlace !== null) {
       placed.push(rectFor(item, cleanPlace, d));
       out.set(item.id, { place: cleanPlace, shown: true });
+      shownCount += 1;
       continue;
     }
 
@@ -200,6 +225,7 @@ export function layoutLabels(
     if (item.mandatory) {
       placed.push(rectFor(item, bestPlace, d));
       out.set(item.id, { place: bestPlace, shown: true });
+      shownCount += 1;
     } else {
       out.set(item.id, { place: bestPlace, shown: false });
     }

@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FRAG, FRAG_WITH_BORDERS } from './globe';
+import { FRAG, FRAG_DERIV_HEAD, FRAG_WITH_BORDERS } from './globe';
 
 describe('globe shader 源码', () => {
   it('不含尾逗号（GLSL 非法，TS 合法——曾让球体静默消失）', () => {
@@ -115,6 +115,64 @@ describe('globe shader 源码', () => {
       const home = readFileSync(join(process.cwd(), 'src/components/GlobeHome.astro'), 'utf8');
       expect(home).toContain('cityLayer: true');
       expect(home).not.toContain('citiesUrl');
+    });
+  });
+
+  /*
+   * 经纬网（地球仪的经线纬线）。
+   *
+   * 这里踩过一个很隐蔽的坑：WebGL1 里 `dFdx/dFdy` 属于
+   * `OES_standard_derivatives` 扩展，光在 JS 侧 `gl.getExtension()` 不够，
+   * 着色器里还必须显式 `#extension GL_OES_standard_derivatives : enable`，
+   * 否则 GLSL 编译器根本不认识 `dFdx` 这个函数名 —— 整颗球会静默变成
+   * 一片纯色（shader 编译失败被 catch 吞掉，页面降级成静态提示）。
+   *
+   * 而且 `#extension` 指令必须出现在任何非预处理语句之前，所以前缀要拼在
+   * 整个源码的最前面，不能塞在 `precision` 声明后面。
+   */
+  describe('经纬网（地球仪网格）', () => {
+    it('导数扩展前缀存在且放在源码最前', () => {
+      expect(FRAG_DERIV_HEAD).toContain('#extension GL_OES_standard_derivatives : enable');
+      expect(FRAG_DERIV_HEAD).toContain('#define GLOBE_DERIV 1');
+      // 顺序：#extension 必须在 #define 与 #ifdef 之前
+      expect(FRAG_DERIV_HEAD.indexOf('#extension'))
+        .toBeLessThan(FRAG_DERIV_HEAD.indexOf('#define'));
+    });
+
+    it('网格代码被 GLOBE_DERIV 包住（拿不到扩展时可编译）', () => {
+      expect(FRAG).toContain('#ifdef GLOBE_DERIV');
+      expect(FRAG).toContain('#endif');
+      expect(FRAG).toContain('uniform float uGridStep');
+    });
+
+    it('用三维法线求导，而不是 fwidth(lat)/fwidth(lng)', () => {
+      // lng = atan2(N.x, N.z) 在 ±180° 处跳变，fwidth 在那一列会变成 360°，
+      // 于是一条假亮线竖在日期变更线上。N 处处连续，对 N 求导没有这个问题。
+      expect(FRAG).toContain('dFdx(N.y)');
+      expect(FRAG).toContain('dFdy(N.y)');
+      // 只看代码：注释里讨论 fwidth 是必要的，不能被这条断言误伤
+      const code = FRAG.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      expect(code, '不能用 fwidth(lat) —— 经度接缝会出假线').not.toMatch(/fwidth\s*\(\s*lat\s*\)/);
+      expect(code, '不能用 fwidth(lng) —— 经度接缝会出假线').not.toMatch(/fwidth\s*\(\s*lng\s*\)/);
+    });
+
+    it('网格是「陆上暗刻线、海上亮线」（否则一边被绿陆淹没）', () => {
+      expect(FRAG).toMatch(/col = mix\(col, col \* 0\.68, grid \* land/);
+      expect(FRAG).toMatch(/col \+= gridInk \* grid \* \(1\.0 - land\)/);
+    });
+
+    it('线宽按屏幕像素恒定（上限 1.1 像素，不随缩放变粗）', () => {
+      expect(FRAG).toMatch(/1\.0 - smoothstep\(0\.25, 1\.10, pxLat\)/);
+      expect(FRAG).toMatch(/1\.0 - smoothstep\(0\.25, 1\.10, pxLng\)/);
+    });
+
+    it('网格间距按屏幕像素分级，不是固定度数', () => {
+      const src = readFileSync(join(process.cwd(), 'src/lib/globe.ts'), 'utf8');
+      // 目标间距 100px → raw = 100 / pxPerDeg → 吸附到 60/30/15/10/5 度
+      expect(src).toMatch(/const raw = 100 \/ Math\.max\(pxPerDeg/);
+      expect(src).toContain('for (const step of [60, 30, 15, 10, 5])');
+      // 拿不到导数扩展就没有「每像素跨多少度」，必须整体不画
+      expect(src).toMatch(/if \(!hasDerivatives\) return 0;/);
     });
   });
 

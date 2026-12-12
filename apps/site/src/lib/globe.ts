@@ -273,6 +273,16 @@ interface Options {
    */
   cityLayer?: boolean;
   /**
+   * 经纬网（地球仪的经线与纬线）。
+   *
+   * 这是「地球仪」与「卫星照片」最直接的几何差别——卫星照片上没有这层刻度，
+   * 加上它，「这是一颗球 / 这是一件仪器」的读法立刻成立。间距按缩放自动分级
+   * （60°→30°→15°→10°），保证网格在任何缩放级别都是疏朗的细线。
+   *
+   * 默认关闭：二级页的小球体上，网格只是噪声。
+   */
+  graticule?: boolean;
+  /**
    * 覆盖太阳直射点（度）。只为两件事存在：
    * 1. ACCEPTANCE M5-3 的取证——必须在春分/夏至/秋分三个时刻各截一张图，
    *    而「等到夏至」不是一个可执行的测试方案；
@@ -317,6 +327,7 @@ uniform vec2  uRes;      // drawingBuffer 尺寸（物理像素）
 uniform vec4  uCam;      // x=spin(rad) y=pitch(rad) z=camZ w=focal
 uniform vec3  uSun;      // 太阳方向（地理空间单位向量）
 uniform sampler2D uMap;  // 陆地掩码：1=陆地 0=海洋
+uniform float uGridStep; // 经纬网间距（度）；0 = 不画
 /*__BORDER_UNIFORMS__*/
 
 const float PI  = 3.141592653589793;
@@ -424,6 +435,70 @@ void main() {
   float grain = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
   col *= 1.0 + (grain - 0.5) * 0.06 * land;
 
+  /*
+   * 经纬网：地球仪与卫星照片最直接的几何差别。卫星照片没有这层网格，
+   * 它一出现，「这是一颗球 / 这是一件仪器」的读法立刻成立。
+   *
+   * 线宽必须按**屏幕像素**给，否则缩放时要么糊成宽带、要么碎成点。
+   *
+   * 「每像素跨多少度」不能直接用 fwidth(lat) / fwidth(lng)：
+   * lng = atan2(N.x, N.z) 在 ±180° 处跳变，那一列像素的 fwidth 会变成
+   * 360°，于是一条假亮线竖在日期变更线上。
+   *
+   * 改成对三维法线 N 求导：N 处处连续，导数没有跳变。
+   *   dφ/dx = dN.y / cosφ            （φ = asin(N.y)）
+   *   dλ/dx = (N.z·dN.x − N.x·dN.z) / (N.x²+N.z²)   （λ = atan2(N.x, N.z)）
+   * 取 x、y 两个方向的合模，得到「每像素跨多少度」，再和「离最近网格线
+   * 多少度」相除，就是离网格线多少个屏幕像素。
+   */
+  #ifdef GLOBE_DERIV
+  {
+    float gStep = uGridStep;
+    if (gStep > 0.0) {
+      float latDeg = lat * 57.2957795;
+      float lngDeg = lng * 57.2957795;
+      // 到最近一条纬线 / 经线的度数差
+      float dLat = abs(fract(latDeg / gStep + 0.5) - 0.5) * gStep;
+      float dLng = abs(fract(lngDeg / gStep + 0.5) - 0.5) * gStep;
+
+      float cosLat = max(cos(lat), 1e-3);
+      float invXZ = 1.0 / max(N.x * N.x + N.z * N.z, 1e-8);
+      // 纬度的每像素变化率（度/像素）
+      float gLat = length(vec2(dFdx(N.y), dFdy(N.y))) / cosLat * 57.2957795;
+      // 经度的每像素变化率（度/像素）
+      float gLng = length(vec2(
+        N.z * dFdx(N.x) - N.x * dFdx(N.z),
+        N.z * dFdy(N.x) - N.x * dFdy(N.z)
+      )) * invXZ * 57.2957795;
+
+      // 离网格线多少个屏幕像素
+      float pxLat = dLat / max(gLat, 1e-4);
+      float pxLng = dLng / max(gLng, 1e-4);
+      // 线半宽约 1 个像素：0.25 像素内满亮，1.1 像素外全灭。
+      // 上限卡在 1.1 是为了防止「线宽随缩放变粗」——近景时线该是 1px 而不是 3px。
+      float latBand = 1.0 - smoothstep(0.25, 1.10, pxLat);
+      float lngBand = 1.0 - smoothstep(0.25, 1.10, pxLng);
+      // 极区经线收敛成一团，真实地球仪也会省略密集经线
+      lngBand *= smoothstep(84.0, 74.0, abs(latDeg));
+
+      float grid = max(latBand, lngBand);
+      /*
+       * 网格要「陆上暗、海上亮」才同时成立。
+       *
+       * 网格是加色的话，深藏蓝的海洋上很明显，亮绿色的陆地上就被淹掉了
+       * —— 同一根线在球的两半边清晰度差好几倍，看起来像画了一半。
+       *
+       * 真实地球仪的做法就是刻线：浅色面上的线是刻上去的（压暗），
+       * 深色面上的线才是亮的（反光）。这里照做——陆地上把颜色乘暗，
+       * 海洋上加亮，两边都保持「看得见但不抢戏」。
+       */
+      vec3 gridInk = vec3(0.66, 0.78, 0.82);
+      col = mix(col, col * 0.68, grid * land * (0.45 + 0.35 * day));
+      col += gridInk * grid * (1.0 - land) * (0.05 + 0.13 * day);
+    }
+  }
+  #endif
+
   // 极地冰盖：掩码把南极洲当陆地（绿色），但那里应该是白的。
   // |sin(lat)| > 0.86 即 |lat| > 59°，只作用在陆地上，海洋不结冰
   float ice = smoothstep(0.86, 0.94, abs(N.y)) * land;
@@ -437,11 +512,14 @@ void main() {
   /*
    * 海面镜面反射：太阳在海洋上会打出一块高光，这是「球」而不是「贴图」
    * 最直接的证据。只作用在海上（land = 0），陆地的粗糙表面不该有这么锐的高光。
-   * 视线半角 H = normalize(sun + V)，指数 64 决定高光斑的大小。
+   *
+   * 指数决定高光斑的角半径：120 意味着 ~15°，在屏幕上就是印度洋里一大团
+   * 青色圆斑，像水下探照灯。这里收到 900（~3.4°），变成一颗窄而亮的
+   * 「日照点」——真实地球从太空看就是个小亮点，也更符合「仪器」而非「照片」。
    */
   vec3 V = -rd;
   vec3 Hv = normalize(sun + V);
-  float spec = pow(max(dot(N, Hv), 0.0), 120.0) * (1.0 - land) * 0.75;
+  float spec = pow(max(dot(N, Hv), 0.0), 900.0) * (1.0 - land) * 0.55;
   col += vec3(0.42, 0.78, 0.86) * spec;
 
   /*
@@ -483,12 +561,17 @@ void main() {
   float rim = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 6.0);
   col += vec3(0.10, 0.36, 0.46) * rim * (0.04 + 0.80 * day);
 
-  // 太阳直射点：小核 + 一圈环。1−cosθ ≈ θ²/2，用它省掉 acos。
-  // 尺寸刻意做小（核 1.5°、环 4°）：它是个「刻度」，不是装饰
+  /*
+   * 太阳直射点。**只画一个实心点，不画环。**
+   *
+   * 原来是「小核 + 一圈环」，远景（球缩到 300px）时那一圈环正好读成一只
+   * 眼睛——核是瞳孔、环是眼白。地图软件的惯例是画一个标记点，最多加一个
+   * 极淡的外晕；环状装饰在这个尺度上只会变成图形。
+   */
   float sd = 1.0 - dot(N, sun);
-  float core = smoothstep(0.00035, 0.00008, sd);
-  float ring = smoothstep(0.0026, 0.00195, sd) * smoothstep(0.00090, 0.00145, sd);
-  col += vec3(1.0, 0.86, 0.58) * (core * 1.0 + ring * 0.5);
+  float core = smoothstep(0.00022, 0.00004, sd);
+  float halo = smoothstep(0.0016, 0.00022, sd);
+  col += vec3(1.0, 0.88, 0.62) * (core * 0.95 + halo * 0.10);
 
   // 球缘 1.5px 软化：ray-sphere 的边界是硬切（disc 的符号突变），
   // 不做这一步在低 DPR 屏幕上会看到一圈台阶。
@@ -505,6 +588,23 @@ void main() {
   float outAlpha = mix(haloEdge * 0.38, 1.0, cover);
   gl_FragColor = vec4(outCol, outAlpha);
 }`;
+
+/**
+ * 导数扩展前缀。
+ *
+ * WebGL1 里 `dFdx/dFdy` 属于 `OES_standard_derivatives`：光有 JS 侧
+ * `gl.getExtension()` 不够，着色器里还必须显式 `#extension ... : enable`，
+ * 否则 GLSL 编译器根本不认识 `dFdx` 这两个函数。
+ *
+ * `#extension` 指令必须出现在任何非预处理语句之前，所以这段前缀要拼在整个
+ * 着色器源码的最前面——放在 `precision` 声明之后会被部分实现拒收。
+ *
+ * `#define GLOBE_DERIV 1` 与源码里的 `#ifdef GLOBE_DERIV` 配对：拿不到扩展
+ * 时不注入这段前缀，那段代码就被预处理跳过，经纬网整体退化为不画。
+ */
+export const FRAG_DERIV_HEAD = `#extension GL_OES_standard_derivatives : enable
+#define GLOBE_DERIV 1
+`;
 
 /**
  * 基础 shader（无边界层）。二级页与 globe-shader.test 断言的都是它。
@@ -748,6 +848,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   if (!gl) throw new Error('globe: WebGL 不可用');
 
+  /*
+   * WebGL1 里 fwidth/dFdx 属于 OES_standard_derivatives 扩展，**必须先在 JS 侧
+   * getExtension 才行**，否则着色器里的 fwidth 编译不过（或静默返回 0）。
+   * 经纬网的线宽要按屏幕像素算，靠的就是 fwidth。
+   *
+   * 拿不到扩展时降级为不画经纬网（gridStep 返回 0），其余功能不受影响。
+   */
+  const hasDerivatives = gl.getExtension('OES_standard_derivatives') !== null;
+
   // 基础 shader 用 4 个片元 uniform 槽位（uCam / uSun / uMap / uRes），
   // 带边界版多 2 个（uBorders / uBorderMix）。
   // WebGL 规范保证至少 16 个，这个检查只是为了不让「上限为 0」的假实现混过去。
@@ -758,13 +867,18 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   const maxVec = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
   if (maxVec < (withBorders ? 12 : 8)) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
 
-  const program = linkProgram(gl, VERT, withBorders ? FRAG_WITH_BORDERS : FRAG);
+  const program = linkProgram(
+    gl,
+    VERT,
+    (hasDerivatives ? FRAG_DERIV_HEAD : '') + (withBorders ? FRAG_WITH_BORDERS : FRAG),
+  );
 
   const loc = {
     res: gl.getUniformLocation(program, 'uRes'),
     cam: gl.getUniformLocation(program, 'uCam'),
     sun: gl.getUniformLocation(program, 'uSun'),
     map: gl.getUniformLocation(program, 'uMap'),
+    grid: gl.getUniformLocation(program, 'uGridStep'),
     borders: withBorders ? gl.getUniformLocation(program, 'uBorders') : null,
     borderMix: withBorders ? gl.getUniformLocation(program, 'uBorderMix') : null,
     borderScale: withBorders ? gl.getUniformLocation(program, 'uBorderScale') : null,
@@ -1035,6 +1149,29 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let lastLayoutAt = 0;
   let sizesDirty = true;
 
+  /**
+   * 同时常显几个标签，按**球的屏幕直径**分档。
+   *
+   * 根因不是避让失效，是避让的前提错了：避让只防「标签互相压」，
+   * 不防「标签把球压住」。球缩到 330px 时，一个标签（≈110×26）就有球的
+   * 十分之一大，6 个叠上去，用户看到的是一堆悬浮卡片而不是一颗球。
+   *
+   * 地图软件的通行做法是「缩小看全局时不标城市，放大才逐步加细节」——
+   * 这里的档位就是这条规则的量化。球的直径越大，能容下的标签越多；
+   * 远景只留最高优先级的几个（已选城市优先级最高，自然留在里面）。
+   *
+   * 直径算法与 shader 的球半径同源（FOCAL/√(camZ²−1)·0.5·ch），
+   * 所以档位切换点正好落在「标签开始压球」的那一刻。
+   */
+  const labelBudget = (): number => {
+    const rPx = (FOCAL / Math.sqrt(Math.max(0.0001, camZ * camZ - 1))) * 0.5 * ch;
+    const d = rPx * 2;
+    if (d < 420) return 3;   // 远景：球比一个标签大不了多少
+    if (d < 620) return 6;
+    if (d < 860) return 10;
+    return 16;               // 近景：球填满视口，标签放得开
+  };
+
   const layoutAnchors = (now: number, force: boolean): void => {
     if (!force && now - lastLayoutAt < LAYOUT_INTERVAL_MS) return;
     lastLayoutAt = now;
@@ -1070,7 +1207,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       });
     }
 
-    const result = layoutLabels(items, cw, ch);
+    const result = layoutLabels(items, cw, ch, { maxShown: labelBudget() });
     for (const item of items) {
       const el = anchors.get(item.id);
       if (!el) continue;
@@ -1413,12 +1550,41 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     return best;
   };
 
+  /**
+   * 经纬网的间距（度），按缩放分级。
+   *
+   * 判据不是「固定几度」，而是「网格线在屏幕上的间距大致恒定」——
+   * 这才是缩放时不变的东西。球缩到 200px 时 10° 只有 20px 宽，会挤成摩尔纹；
+   * 球放大到填满视口时 30° 有 600px 宽，整张图上就稀稀拉拉几根线。
+   *
+   * 目标间距约 100px：raw = 100 / (每度多少像素)。再吸附到候选档
+   * （60/30/15/10/5 度）里最细的那一档，保证线不会比目标密太多。
+   *
+   * 远景（球很小）时连 5° 都比目标密，此时 60° 也不够疏——干脆不画网格：
+   * 小球上再密的网格也只是噪声。
+   */
+  const gridStep = (): number => {
+    if (!options.graticule) return 0;
+    // 拿不到导数扩展就没有「每像素跨多少度」，网格会糊成宽带 —— 干脆不画
+    if (!hasDerivatives) return 0;
+    const rPx = (FOCAL / Math.sqrt(Math.max(0.0001, camZ * camZ - 1))) * 0.5 * ch;
+    if (rPx < 60) return 0;
+    // 球面上的「一度」在屏幕上的长度：球半径 rPx 对应约 90° 的张角（边缘处更挤）
+    const pxPerDeg = (rPx * Math.PI) / 180 / 1.2;
+    const raw = 100 / Math.max(pxPerDeg, 1e-3);
+    for (const step of [60, 30, 15, 10, 5]) {
+      if (step <= raw) return step;
+    }
+    return 5;
+  };
+
   const draw = (): void => {
     if (cw < 2 || ch < 2) return;
     gl.uniform2f(loc.res, canvas.width, canvas.height);
     gl.uniform4f(loc.cam, spin, pitch, camZ, FOCAL);
     gl.uniform3f(loc.sun, sunVec[0], sunVec[1], sunVec[2]);
     gl.uniform1i(loc.map, 0);
+    gl.uniform1f(loc.grid, gridStep());
     if (withBorders) {
       const bw = effectiveBorderWeights();
       gl.uniform1i(loc.borders, 1);

@@ -765,6 +765,7 @@ const starsB = starShadows(1337, 38);
             sunOverride,
             bordersUrl: `${import.meta.env.BASE_URL}earth-borders.png`,
             cityLayer: true,
+            graticule: true,
           });
           globe = handle;
           return handle.ready.then(() => {

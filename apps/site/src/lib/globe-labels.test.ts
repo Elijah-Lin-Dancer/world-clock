@@ -219,3 +219,42 @@ describe('layoutLabels', () => {
     }
   });
 });
+
+describe('标签预算（远景不把球压住）', () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      item({
+        id: `c${i}`,
+        x: 40 + ((i * 37) % 380),
+        y: 40 + ((i * 53) % 380),
+        priority: 100 - i,
+        mandatory: i < 4,
+      }),
+    );
+
+  it('预算为 3 时，只有 3 个标签常显，其余仍能拿到位置（悬停可展开）', () => {
+    const items = many(12);
+    const out = layoutLabels(items, W, H, { maxShown: 3 });
+    const shown = [...out.values()].filter((r) => r.shown).length;
+    expect(shown).toBe(3);
+    // 超出预算的不能没有 place —— 悬停展开时要有地方放
+    for (const it of items) {
+      const r = out.get(it.id)!;
+      expect(r.place, `${it.id} 没有位置`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('预算优先给高优先级的（已选城市先占）', () => {
+    const items = many(12);
+    const out = layoutLabels(items, W, H, { maxShown: 3 });
+    const shownIds = items.filter((it) => out.get(it.id)?.shown).map((it) => it.id);
+    expect(shownIds).toEqual(['c0', 'c1', 'c2']);
+  });
+
+  it('不传预算时行为不变（全部能放就都常显）', () => {
+    const items = many(12);
+    const out = layoutLabels(items, W, H);
+    const shown = [...out.values()].filter((r) => r.shown).length;
+    expect(shown).toBeGreaterThan(3);
+  });
+});
