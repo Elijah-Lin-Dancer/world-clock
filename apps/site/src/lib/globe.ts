@@ -1573,30 +1573,40 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     /* 「你在这里」：紫色脉冲环 + 实心点 + 标签。
      * 紫色是用户指定的强调色：地图上薄荷色属于「已选的主要城市」、
      * 黄色属于「还没点亮的城市」，定位点与这两套都区分开。
-     * 与城市点（暖白小点）在颜色、大小、动效三个维度上都不同，
-     * 用户一眼能认出哪个是自己——这正是「特别显示」的要求。 */
+     * 实心点加粗并带光晕，保证在夜景和密集城市灯里也能第一眼看到。 */
     if (herePoint) {
       const p = project(herePoint.lat, herePoint.lng, spin, pitch, camZ);
       if (p.visible) {
         const q = toPx(p, cw, ch);
         for (const phase of [0, 0.5]) {
           const t = ((now / 2400 + phase) % 1 + 1) % 1;
-          ctx.globalAlpha = (1 - t) * 0.62;
+          ctx.globalAlpha = (1 - t) * 0.8;
           ctx.beginPath();
-          ctx.arc(q.x, q.y, 5 + t * 18, 0, Math.PI * 2);
+          ctx.arc(q.x, q.y, 7 + t * 20, 0, Math.PI * 2);
           ctx.strokeStyle = HERE_COLOR;
-          ctx.lineWidth = 1.9;
+          ctx.lineWidth = 2.4;
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
+        // 深色底衬 + 白色细边 + 紫色光晕：不靠放大牺牲精度，也能从城市点里跳出来
         ctx.beginPath();
-        ctx.arc(q.x, q.y, 4.4, 0, Math.PI * 2);
+        ctx.arc(q.x, q.y, 7.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6, 10, 18, 0.55)';
+        ctx.fill();
+
+        ctx.save();
+        ctx.shadowColor = HERE_COLOR;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 5.6, 0, Math.PI * 2);
         ctx.fillStyle = HERE_COLOR;
         ctx.fill();
+        ctx.restore();
+
         ctx.beginPath();
-        ctx.arc(q.x, q.y, 4.2, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(6,10,18,0.9)';
-        ctx.lineWidth = 1.6;
+        ctx.arc(q.x, q.y, 5.6, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
 
         /*
@@ -1605,15 +1615,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
          * 点位本身（紫色脉冲环）已经足够说明「这是我」。
          */
         if (cw >= 480) {
-          ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, "Noto Sans SC", sans-serif';
+          ctx.font = '600 12px ui-sans-serif, system-ui, -apple-system, "Noto Sans SC", sans-serif';
           ctx.textBaseline = 'middle';
           ctx.lineJoin = 'round';
           ctx.globalAlpha = 1;
-          ctx.lineWidth = 2.8;
-          ctx.strokeStyle = 'rgba(6,10,18,0.9)';
-          ctx.strokeText(herePoint.label, q.x + 9, q.y);
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = 'rgba(6, 10, 18, 0.9)';
+          ctx.strokeText(herePoint.label, q.x + 11, q.y);
           ctx.fillStyle = HERE_TEXT;
-          ctx.fillText(herePoint.label, q.x + 9, q.y);
+          ctx.fillText(herePoint.label, q.x + 11, q.y);
         }
       }
     }

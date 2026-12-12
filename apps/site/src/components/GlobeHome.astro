@@ -732,10 +732,38 @@ const starsB = starShadows(1337, 38);
     const hereBtn = root.querySelector<HTMLButtonElement>('[data-role="here-btn"]');
     const hereLabel = hereBtn?.dataset.labelHere ?? '';
 
+    /** 定位点如果和某座城市重合，城市自己的 DOM 点会盖住画布上的紫点；
+     *  给最近的城市标签加 data-here，让那颗实心点也变成紫色。 */
+    function clearHereCity(): void {
+      for (const el of root.querySelectorAll<HTMLElement>('.globe-label[data-here="1"]')) {
+        delete el.dataset.here;
+      }
+    }
+
+    function markHereCity(lat: number, lng: number): void {
+      clearHereCity();
+      let nearest: GlobeCity | null = null;
+      let best = 0.4 * 0.4;
+      const cosLat = Math.cos((lat * Math.PI) / 180);
+      for (const city of globeList()) {
+        const dLat = city.lat - lat;
+        const dLng = (city.lng - lng) * cosLat;
+        const d = dLat * dLat + dLng * dLng;
+        if (d < best) {
+          best = d;
+          nearest = city;
+        }
+      }
+      if (!nearest) return;
+      const label = globe?.anchor(nearest.id)?.querySelector<HTMLElement>('.globe-label');
+      if (label) label.dataset.here = '1';
+    }
+
     function paintHere(lat: number, lng: number): void {
       if (!globe) return;
       globe.setHere({ lat, lng, label: hereLabel });
       globe.focusLng(lng);
+      markHereCity(lat, lng);
       if (hereBtn) {
         hereBtn.dataset.state = 'on';
         hereBtn.title = hereLabel;

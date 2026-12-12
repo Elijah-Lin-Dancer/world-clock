@@ -783,6 +783,23 @@ body::before {
   background: radial-gradient(circle, rgb(216 238 248 / 0.55) 0%, transparent 70%);
 }
 
+/* 定位点和城市点重合时，城市的 DOM 点会盖在画布紫点上面；这一层把最近城市的
+   实心点也换成紫色，避免用户只看到紫环、中心仍是薄荷点。 */
+.globe-anchor .globe-label[data-here="1"]::before {
+  width: 12px;
+  height: 12px;
+  background: #b388ff;
+  box-shadow:
+    0 0 0 2px rgb(6 10 18 / 0.9),
+    0 0 0 5px rgb(179 136 255 / 0.28),
+    0 0 16px 4px rgb(179 136 255 / 0.5);
+}
+.globe-anchor .globe-label[data-here="1"]::after {
+  width: 34px;
+  height: 34px;
+  background: radial-gradient(circle, rgb(179 136 255 / 0.62) 0%, transparent 70%);
+}
+
 /* 展开的内容盒。四个定位值都是 18px（命中区半宽 9 + 点到盒子的偏移 9），
    与 `lib/globe-labels.ts` 的 offset 默认值严格对应，改一个就要改另一个 */
 .globe-label .box {
