@@ -230,7 +230,8 @@ body::before {
    *
    * 这里定死一套语义类，模板只写名字：
    *   .page-title    页面主标题（h1）—— 一律 30px，只有一处例外见下
-   *   .page-sub      副标题/一句话说明 —— 一律 14px
+   *   .page-sub      副标题/一句话说明 —— 16px（连续阅读段落，M3 正文口径）
+   *   .page-sub-meta 同一位置的元信息（城市/国家/时区标识）—— 14px
    *   .page-h2       区块标题（h2）
    *   .page-body     正文段落
    *   .page-meta     元信息（时间、UTC 偏移、来源）
@@ -263,13 +264,12 @@ body::before {
   }
 
   .page-sub {
-    font-size: 0.875rem;
+    font-size: 1rem;
     line-height: 1.6;
     color: var(--color-ink-dim);
   }
-  @media (min-width: 40rem) {
-    .page-sub { font-size: 0.9375rem; }
-  }
+  /* 城市/时区页标题下那行是元信息，不是介绍段；保持 14px 不与正文抢层级 */
+  .page-sub-meta { font-size: 0.875rem; }
 
   .page-h2 {
     font-size: 0.9375rem;
@@ -2333,3 +2333,14 @@ html[data-focus="1"] .focus-exit:hover {
   transition: transform 0.15s ease;
 }
 .skip-link:focus-visible { transform: translateY(0); outline: 2px solid var(--color-mint); }
+
+/* 无 JS 提示：只说明能力边界，不挡内容；脚本可用时 <noscript> 本身不渲染。 */
+.noscript-note {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-panel);
+  color: var(--color-ink-dim);
+  font-size: 0.875rem;
+  text-align: center;
+}

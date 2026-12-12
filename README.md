@@ -138,4 +138,4 @@ README 只写「是什么、到哪步、怎么跑」。判据与取舍在 `docs/
 
 ## 许可证
 
-`[待定]`
+MIT License，见 [`LICENSE`](LICENSE)。

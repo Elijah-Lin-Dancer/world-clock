@@ -177,6 +177,13 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
   </head>
   <body>
     <a href="#main-content" class="skip-link">{lang === 'zh' ? '跳到主要内容' : 'Skip to content'}</a>
+    <noscript>
+      <p class="noscript-note">
+        {lang === 'zh'
+          ? '时间刷新、复制与链接参数还原需要 JavaScript。城市页的静态时间仍可阅读。'
+          : 'Live time updates, copying and URL state need JavaScript. Static times on city pages remain readable.'}
+      </p>
+    </noscript>
     {!isHome && (
       <a href={backTarget.href} class="global-back" aria-label={backTarget.label}>
         <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
