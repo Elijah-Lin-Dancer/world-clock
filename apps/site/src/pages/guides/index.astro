@@ -36,7 +36,14 @@ const entries = await guideEntries(lang);
  * 组内保持原有顺序（内容集合里定好的），组间按组内篇数降序 ——
  * 读的人先看到最有货的那一组。
  */
-const grouped = new Map<string, typeof entries>();
+/*
+ * 分组用的桶必须是**可变数组**。
+ * `guideEntries()` 返回 `readonly GuideEntry[]`，
+ * 直接写 `typeof entries` 会让桶的 push 也带上只读约束
+ * （`Property 'push' does not exist on type 'readonly GuideEntry[]'`）。
+ */
+type GuideEntryItem = (typeof entries)[number];
+const grouped = new Map<string, GuideEntryItem[]>();
 for (const entry of entries) {
   const list = grouped.get(entry.category);
   if (list) list.push(entry);

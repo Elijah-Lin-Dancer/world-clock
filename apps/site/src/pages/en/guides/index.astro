@@ -25,8 +25,13 @@ const entries = await guideEntries(lang);
 /**
  * 按分类分组 —— 与中文版 `/guides` 同一套规则：
  * 组内保持内容集合里定好的顺序，组间按组内篇数降序。
+ *
+ * 分组用的桶必须是**可变数组**：`guideEntries()` 返回
+ * `readonly GuideEntry[]`，直接写 `typeof entries` 会让桶的 push
+ * 也带上只读约束（类型检查会报 `push does not exist`）。
  */
-const grouped = new Map<string, typeof entries>();
+type GuideEntryItem = (typeof entries)[number];
+const grouped = new Map<string, GuideEntryItem[]>();
 for (const entry of entries) {
   const list = grouped.get(entry.category);
   if (list) list.push(entry);
