@@ -77,11 +77,11 @@ const PITCH_LIMIT = 1.15;
  */
 const MAX_CITY_POINTS = 16;
 
-/* 定位点配色（用户第 10 条反馈：橙色）。
+/* 定位点配色（用户要求：橙色 → 紫色）。
  * 球面已有两套颜色语义——薄荷=已选的主要城市，暖黄=还没点亮的城市，
- * 定位点再用薄荷色就和北京/上海撞成一类，用户分不出哪个是自己。 */
-const HERE_COLOR = '#ff8a3d';
-const HERE_TEXT = '#ffc79b';
+ * 紫色与这两套都拉开距离，用户仍能一眼分出哪个是自己。 */
+const HERE_COLOR = '#b388ff';
+const HERE_TEXT = '#e9d5ff';
 
 /**
  * 城市层（城市点 + 城市名 + 光斑）的显现区间，按 zoom = (CAM_Z_MAX−camZ)/(MAX−MIN)。
@@ -1570,9 +1570,9 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     }
     ctx.globalAlpha = 1;
 
-    /* 「你在这里」：橙色脉冲环 + 实心点 + 标签。
-     * 橙色是刻意的（用户第 10 条反馈）：地图上薄荷色属于「已选的主要城市」、
-     * 黄色属于「还没点亮的城市」，定位点再用薄荷色就和北京/上海撞成一类。
+    /* 「你在这里」：紫色脉冲环 + 实心点 + 标签。
+     * 紫色是用户指定的强调色：地图上薄荷色属于「已选的主要城市」、
+     * 黄色属于「还没点亮的城市」，定位点与这两套都区分开。
      * 与城市点（暖白小点）在颜色、大小、动效三个维度上都不同，
      * 用户一眼能认出哪个是自己——这正是「特别显示」的要求。 */
     if (herePoint) {
@@ -1602,7 +1602,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         /*
          * 窄屏只画点，不画「你在这里」四个字：390 宽的球上，这行字正好压在
          * 东京的时间卡上（实测截图），而标签避让管不到 canvas 里的文字。
-         * 点位本身（橙色脉冲环）已经足够说明「这是我」。
+         * 点位本身（紫色脉冲环）已经足够说明「这是我」。
          */
         if (cw >= 480) {
           ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, "Noto Sans SC", sans-serif';
