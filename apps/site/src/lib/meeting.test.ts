@@ -64,6 +64,15 @@ describe('meetingModel：时间轴与重叠', () => {
     }
   });
 
+  it('显式 names 时复制文本用用户选的城市，不写时区代表城', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Asia/Tokyo'], anchorZone: 'Asia/Shanghai',
+      date: '2026-01-15', work, lang: 'zh', names: ['上海', '东京'],
+    });
+    expect(m.slots[0]?.text).toContain('上海');
+    expect(m.slots[0]?.text).not.toContain('北京');
+  });
+
   it('跨日城市：北京 × 檀香山有工作段且投影到轴上', () => {
     const m = meetingModel({
       zones: ['Asia/Shanghai', 'Pacific/Honolulu'],
@@ -96,12 +105,35 @@ describe('.ics 导出', () => {
     expect(m.ics).toContain('BEGIN:VCALENDAR');
     expect(m.ics).toContain('VERSION:2.0');
     expect(m.ics).toContain('BEGIN:VEVENT');
-    expect(m.ics).toContain('SUMMARY:北京 × 伦敦 重叠工作时段');
+    // 长标题会按 RFC 5545 折行，先还原再断言完整摘要
+    expect(m.ics.replace(/\r\n /g, '')).toContain('SUMMARY:北京 × 伦敦 重叠工作时段');
     expect(m.ics).toContain('DTSTART:');
     expect(m.ics).toContain('DTEND:');
     expect(m.ics.endsWith('END:VCALENDAR')).toBe(true);
     // 时间用 Z（UTC）结尾
     expect(m.ics).toMatch(/DTSTART:\d{8}T\d{6}Z/);
+  });
+
+  it('英文站点导出英文标题，不夹中文', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'], anchorZone: 'Asia/Shanghai',
+      date: '2026-01-15', work, lang: 'en', names: ['Shanghai', 'London'],
+    });
+    const unfolded = m.ics.replace(/\r\n /g, '');
+    expect(unfolded).toContain('SUMMARY:Shanghai × London overlapping work hours');
+    expect(m.ics).not.toContain('重叠');
+  });
+
+  it('每行不超过 75 个 UTF-8 字节（RFC 5545 折行）', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'America/Sao_Paulo', 'Europe/London'],
+      anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'en',
+      names: ['Shanghai', 'São Paulo', 'London'],
+    });
+    const encoder = new TextEncoder();
+    for (const line of m.ics.split('\r\n')) {
+      expect(encoder.encode(line).length, `超长行：${line}`).toBeLessThanOrEqual(75);
+    }
   });
 
   it('空窗口只出空日历（无 VEVENT）', () => {

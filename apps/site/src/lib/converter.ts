@@ -133,8 +133,15 @@ export function parseLocalInput(date: string, time: string): LocalDateTime | nul
   const day = Number(dm[3]);
   const hour = Number(tm[1]);
   const minute = Number(tm[2]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // 年份下限与 tz-core 的 Intl 支持范围对齐：0001 会让 resolveLocal 抛
+  // 「year out of supported range」，在输入层就挡掉，不把异常留给渲染。
+  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  // 2026-02-31 这种「格式对、日子不存在」的输入同样拒绝
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+    return null;
+  }
   return { year, month, day, hour, minute };
 }
 

@@ -44,6 +44,17 @@ describe('formatSlot · paste 格式（ADR 0003 决策 6 冻结）', () => {
     expect(text.split(' ').length).toBeGreaterThan(3);
   });
 
+  it('同 zone 不同城：names 注入后写用户选的上海，不写代表城北京', () => {
+    const text = formatSlot(slotOf(['Asia/Shanghai', 'Asia/Tokyo']), {
+      locale: 'zh',
+      style: 'paste',
+      names: ['上海', '东京'],
+    });
+    expect(text).toContain('上海');
+    expect(text).toContain('东京');
+    expect(text).not.toContain('北京');
+  });
+
   it('非整数小时的重叠时长用「小时 + 分钟」表达', () => {
     const text = formatSlot(slotOf(['Asia/Shanghai', 'Asia/Kathmandu']), {
       locale: 'zh',

@@ -231,6 +231,7 @@
   "meeting.h1": "Meeting time planner",
   "meeting.hourMark": "{h}:00",
   "meeting.ics": "Export calendar (.ics)",
+  "meeting.invalid": "Could not compute this date and work window. Pick another date, or set the start time before the end time.",
   "meeting.inviteCopied": "Invitation copied (with link)",
   "meeting.inviteHint": "Clicking Recommend copies the slot table plus a link — whoever opens it sees the conversion to their own time zone, no back-and-forth needed.",
   "meeting.lateNote": "Later than your usual work end (assumed 9:00–18:00)",

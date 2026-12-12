@@ -291,6 +291,8 @@ interface Options {
    * 传 null/undefined 时按真实时钟走 `solar.ts`。
    */
   sunOverride?: { lat: number; lng: number } | null;
+  /** GPU 重置后重建资源。默认不处理；页面传入后通常会 reload 一次。 */
+  onContextRestored?: () => void;
 }
 
 /** 经纬度 → 单位向量。与 solar.ts 的 `subsolarVector` 同源同约定。 */
@@ -924,6 +926,18 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   }) ?? canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
 
   if (!gl) throw new Error('globe: WebGL 不可用');
+
+  // 移动端切后台 / GPU 进程崩溃会丢上下文。不 preventDefault 就永远不会 restored；
+  // 丢上下文期间停掉 rAF，避免每帧对失效的 gl 发命令。
+  const onContextLost = (event: Event): void => {
+    event.preventDefault();
+    stop();
+  };
+  const onContextRestored = (): void => {
+    options.onContextRestored?.();
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   /*
    * WebGL1 里 fwidth/dFdx 属于 OES_standard_derivatives 扩展，**必须先在 JS 侧
@@ -2100,6 +2114,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('dblclick', onDoubleClick);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       host.removeEventListener('pointermove', onHostPointerMove);
       host.removeEventListener('pointerleave', onHostPointerLeave);
       host.removeEventListener('focusin', onFocusIn);

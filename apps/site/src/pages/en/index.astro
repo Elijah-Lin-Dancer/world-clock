@@ -1,14 +1,14 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GlobeHome from '../../components/GlobeHome.astro';
-import { toolGraph } from '../../lib/seo';
+import { appGraph } from '../../lib/seo';
 import { t, altPath } from '../../i18n/ui';
 
 const lang = 'en' as const;
 const altHref = altPath('zh', Astro.url.pathname);
 const title = `${t(lang, 'site.title')} — ${t(lang, 'home.title')}`;
 const description = t(lang, 'home.subtitle');
-const ld = toolGraph({ lang, url: Astro.url.pathname, title, description });
+const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
 ---
 <BaseLayout lang={lang} title={title} description={description} ld={ld} darkPage>
   <GlobeHome lang={lang} altHref={altHref} />

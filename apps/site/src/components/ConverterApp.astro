@@ -129,7 +129,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
 </div>
 
 <script type="application/json" id="converter-messages" set:html={JSON.stringify(messages)} />
-<script type="application/json" id="converter-cities" set:html={JSON.stringify(cityOptions.map((c) => [c.zone, c.city]))} />
+<script type="application/json" id="converter-cities" set:html={JSON.stringify(cityOptions.map((c) => [c.zone, c.city, c.country]))} />
 
 <script>
   import { convertAt, parseLocalInput, dayLabel } from '../lib/converter';
@@ -137,8 +137,8 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
     const msg = JSON.parse(document.getElementById('converter-messages')!.textContent!) as Record<string, string>;
-    const cityPairs = JSON.parse(document.getElementById('converter-cities')!.textContent!) as [string, string][];
-    const nameMap = new Map(cityPairs);
+    const cityPairs = JSON.parse(document.getElementById('converter-cities')!.textContent!) as [string, string, string][];
+    const nameMap = new Map(cityPairs.map(([z, n]) => [z, n] as const));
     const fromSel = root.querySelector<HTMLSelectElement>('#conv-from')!;
     const atInput = root.querySelector<HTMLInputElement>('#conv-at')!;
     const targetsEl = root.querySelector<HTMLElement>('#conv-targets')!;
@@ -160,7 +160,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       return fullLib
         .allCities({ locale: lang })
         .filter((c) => !c.featured)
-        .map((c) => ({ value: `~${c.slug}`, label: `${c.city} · ${c.cityEn}` }));
+        .map((c) => ({ value: `~${c.slug}`, label: `${c.city} · ${c.country}` }));
     }
 
     /** 选项 value → { zone, name }：`~slug` 是扩展城，裸 zone 是 featured（URL 兼容） */
@@ -180,7 +180,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
 
     function optionsHtml(selected: string): string {
       const base = cityPairs
-        .map(([z, name]) => `<option value="${esc(z)}"${z === selected ? ' selected' : ''}>${esc(name)} · ${esc(z)}</option>`)
+        .map(([z, name, country]) => `<option value="${esc(z)}"${z === selected ? ' selected' : ''}>${esc(name)} · ${esc(country)}</option>`)
         .join('');
       const ext = extendedOpts()
         .map((o) => `<option value="${esc(o.value)}"${o.value === selected ? ' selected' : ''}>${esc(o.label)}</option>`)
@@ -214,8 +214,15 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
     }
 
     function render(): void {
-      const local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
-      if (!local) return;
+      let local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
+      if (!local) {
+        // 手输 / URL 带来的非法时刻：回落到当前整点，页面继续可用
+        const now = new Date();
+        now.setUTCMinutes(0, 0, 0);
+        atInput.value = now.toISOString().slice(0, 16);
+        local = parseLocalInput(atInput.value.slice(0, 10), atInput.value.slice(11, 16));
+        if (!local) return;
+      }
       const from = resolveValue(fromSel.value);
       const targets = targetValues.map(resolveValue);
       const result = convertAt({
@@ -310,7 +317,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       } else {
         targetValues = JSON.parse(root.dataset.defaultTo!);
       }
-      if (atUrl && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(atUrl)) {
+      if (atUrl && parseLocalInput(atUrl.slice(0, 10), atUrl.slice(11, 16))) {
         atInput.value = atUrl.slice(0, 16);
       } else {
         // 用 UTC 当前整点作为默认，避免静态构建时刻在用户访问时过期

@@ -50,8 +50,9 @@
   --wc-line: #1b2433;
   --wc-ink: #e8eef7;
   --wc-ink-dim: #8695ab;
-  /* 4.6:1 on void —— 装饰性小字也不能低于 AA，否则移动端阳光下看不见 */
-  --wc-ink-faint: #6b7a92;
+  /* 4.76:1 on panel / 5.11:1 on void —— 装饰性小字也不能低于 AA，
+     否则移动端阳光下看不见。旧值 #6b7a92 在 panel 上只有 4.27。 */
+  --wc-ink-faint: #72829b;
   --wc-mint: #2ee6c5;
   --wc-mint-dim: #16a58d;
   --wc-amber: #ffb454;
@@ -2298,3 +2299,37 @@ html[data-focus="1"] .focus-exit:hover {
     animation: none;
   }
 }
+
+/* 触屏命中区：视觉尺寸不变，但可点区域至少 44×44（WCAG 2.5.8 / M3）。
+ * 桌面鼠标保持紧凑；只有 pointer: coarse 的设备（手机、平板）放大。 */
+@media (pointer: coarse) {
+  .site-btn,
+  .site-link,
+  .global-back,
+  .zoom-controls button,
+  .here-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .site-link { padding-inline: 0.75rem; }
+}
+
+/* 键盘用户的跳过导航：平时移出视口，Tab 聚焦时出现在左上角。 */
+.skip-link {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 100;
+  padding: 0.55rem 0.9rem;
+  border-radius: 0.5rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-mint);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  transform: translateY(-180%);
+  transition: transform 0.15s ease;
+}
+.skip-link:focus-visible { transform: translateY(0); outline: 2px solid var(--color-mint); }

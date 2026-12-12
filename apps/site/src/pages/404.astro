@@ -1,0 +1,33 @@
+---
+/**
+ * 404：Cloudflare `not_found_handling: "404-page"` 要求构建产物根部有 404.html。
+ *
+ * 中英双语写在同一页：访问错链接的人可能来自任一语言站，而错误页没有可靠的
+ * 语言前缀可依（`/en/no-such-page` 与 `/no-such-page` 都会落到这里）。
+ * 不写进 sitemap、不参与索引，只负责把用户送回可用的入口。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { plainGraph } from '../lib/seo';
+
+const title = '页面不存在 · Page not found — World Clock';
+const description = '这个地址没有对应的页面。请从首页或时钟工具重新开始。 / This address has no page. Start again from the home page or the clock tool.';
+const ld = plainGraph({ lang: 'zh', url: '/404', title, description });
+---
+<BaseLayout lang="zh" title={title} description={description} ld={ld} noindex>
+  <main class="mx-auto flex min-h-[70vh] w-full max-w-2xl flex-col justify-center px-5 py-16">
+    <p class="text-xs font-medium tracking-widest text-ink-faint">404</p>
+    <h1 class="mt-2 text-2xl font-semibold text-ink">页面不存在</h1>
+    <p class="mt-2 text-sm text-ink-dim">
+      这个地址没有对应的页面。可能是链接写错了，或者城市 / 时区已经改名。
+    </p>
+    <p class="mt-4 text-sm text-ink-dim" lang="en">
+      This address has no page. The link may be wrong, or the city / time zone may have been renamed.
+    </p>
+    <div class="mt-6 flex flex-wrap gap-3 text-sm">
+      <a class="rounded-lg bg-mint/15 px-4 py-2 font-medium text-mint hover:bg-mint/25" href="/">回首页</a>
+      <a class="rounded-lg border border-ink/15 px-4 py-2 hover:border-mint/40" href="/clock/">打开时钟</a>
+      <a class="rounded-lg border border-ink/15 px-4 py-2 hover:border-mint/40" href="/en/" lang="en">Home (EN)</a>
+      <a class="rounded-lg border border-ink/15 px-4 py-2 hover:border-mint/40" href="/en/clock/" lang="en">Clock (EN)</a>
+    </div>
+  </main>
+</BaseLayout>

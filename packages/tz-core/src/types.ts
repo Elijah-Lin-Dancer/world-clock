@@ -116,4 +116,12 @@ export interface FormatOptions {
   readonly locale: 'zh' | 'en';
   readonly style: 'paste' | 'short' | 'full';
   readonly timeZoneLabel?: 'city' | 'country' | 'iana';
+  /**
+   * 调用方已经确定的城市名，按 `slot.locals` 的顺序一一对应。
+   *
+   * 为什么需要它：同 zone 不同城（上海 / 北京）时，`nameOf(zone)` 只能给出
+   * 时区代表城，会把用户选的「上海」写成「北京」。页面既然持有城市身份，
+   * 就把名字显式传进来；缺省仍走原来的代表城逻辑，旧调用不受影响。
+   */
+  readonly names?: readonly string[];
 }

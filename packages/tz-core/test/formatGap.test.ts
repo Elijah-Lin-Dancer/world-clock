@@ -42,6 +42,16 @@ describe('formatGap · 三行结构', () => {
     expect(slots).toHaveLength(0);
   });
 
+  it('同 zone 不同城：names 注入后写上海，不写代表城北京', () => {
+    const text = formatGap({
+      spans: BEIJING_SAOPAULO,
+      awake: awakeSlots(['Asia/Shanghai', 'America/Sao_Paulo']),
+      options: { locale: 'zh', names: ['上海', '圣保罗'] },
+    });
+    expect(text).toContain('按上海的时间');
+    expect(text).not.toContain('北京');
+  });
+
   it('中文输出：日期星期 + 同一时间轴上的错开量 + 两段可行窗口', () => {
     const text = formatGap({
       spans: BEIJING_SAOPAULO,

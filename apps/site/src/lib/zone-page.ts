@@ -154,9 +154,9 @@ function anchorCities(lang: Lang): readonly {
   for (const zone of FEATURED_ZONE_ORDER) {
     const c = byZone.get(zone);
     if (!c) continue;
-    const slug = zoneSlugOf(zone);
-    if (!slug) continue;
-    out.push({ slug, city: c.city, cityEn: c.cityEn, zone });
+    // ADR 0017：链接键是城市 slug，不是时区 slug。zone-slug 只用于 /zone/ 页。
+    if (!c.slug) continue;
+    out.push({ slug: c.slug, city: c.city, cityEn: c.cityEn, zone });
   }
   return out;
 }

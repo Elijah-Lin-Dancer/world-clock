@@ -45,6 +45,7 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
     <a
       href={altHref}
       class="site-btn"
+      data-role="lang-switch"
       hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
       aria-label={t(lang, 'nav.switch')}
       title={t(lang, 'nav.switch')}
@@ -72,6 +73,20 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
 </button>
 
 <script>
+  /**
+   * 语言切换保留查询参数。
+   *
+   * 会议 / 换算器的状态（zones、date、work、at）和首页的城市选择都在查询串里；
+   * 只带 pathname 切语言，等于把用户刚选好的城市和时刻全部清空。
+   * 这里以服务端算好的等价路径为底，把当前 search 原样接上。
+   */
+  const langSwitch = document.querySelector<HTMLAnchorElement>('[data-role="lang-switch"]');
+  if (langSwitch) {
+    const url = new URL(langSwitch.href, window.location.href);
+    url.search = window.location.search;
+    langSwitch.href = `${url.pathname}${url.search}${url.hash}`;
+  }
+
   /**
    * 专注模式。html[data-focus] 是唯一状态，CSS 负责收起/展开全部 UI。
    * URL `?focus=1` 让「全屏看球」变成一个可分享的地址；退出时把参数抹掉。

@@ -100,6 +100,14 @@ describe('时区页模型', () => {
     expect(model.isDST).toBe(direct.isDST);
   });
 
+  it('主要城市时差表的链接用城市 slug，不是时区 slug', () => {
+    const citySlugs = new Set(listCities({ locale: 'zh' }).map((c) => c.slug));
+    expect(model.diffs.length).toBeGreaterThan(0);
+    for (const row of model.diffs) {
+      expect(citySlugs.has(row.slug), `${row.city} 的链接 ${row.slug} 不是城市 slug`).toBe(true);
+    }
+  });
+
   it('夏令时切换时刻与 nextTransition 一致', () => {
     const direct = nextTransition('Asia/Tokyo', nowInstant());
     if (!direct) {

@@ -98,6 +98,7 @@ export function meetingModel(args: {
 }): MeetingModel {
   const { zones, date, work, lang } = args;
   const nameOf = (z: string, i: number): string => args.names?.[i] ?? z;
+  const names = zones.map((z, i) => nameOf(z, i));
 
   // 轴：锚点城当日 00:00 → 次日 00:00（绝对时刻）。
   // hour 只接受 0–23，所以「次日 00:00」用 Date 进位后的年月日 + hour 0 表示。
@@ -144,7 +145,11 @@ export function meetingModel(args: {
     : [];
   const slots: MeetingSlot[] = rawSlots.map((slot) => ({
     minutes: slot.minutes,
-    text: formatSlot(slot, { locale: lang, style: 'paste' }),
+    text: formatSlot(slot, {
+      locale: lang,
+      style: 'paste',
+      ...(args.names ? { names } : {}),
+    }),
     startPct: pct(slot.start),
     endPct: pct(slot.end),
     start: slot.start,
@@ -156,14 +161,19 @@ export function meetingModel(args: {
     axisEnd,
     rows,
     slots,
-    ics: buildIcs(rawSlots, zones.map((z, i) => nameOf(z, i))),
+    ics: buildIcs(rawSlots, names, lang),
   };
 }
 
 /** 把重叠窗口写成 .ics（UTC 时间，VEVENT），可被日历软件导入。 */
-export function buildIcs(slots: readonly OverlapSlot[], names: readonly string[]): string {
+export function buildIcs(
+  slots: readonly OverlapSlot[],
+  names: readonly string[],
+  lang: 'zh' | 'en' = 'zh',
+): string {
   const stamp = (t: number): string => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const esc = (s: string): string => s.replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+  const summary = lang === 'zh' ? '重叠工作时段' : 'overlapping work hours';
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//World Clock//Meeting Planner//EN'];
   slots.forEach((slot, i) => {
     lines.push(
@@ -172,10 +182,35 @@ export function buildIcs(slots: readonly OverlapSlot[], names: readonly string[]
       `DTSTAMP:${stamp(Date.now())}`,
       `DTSTART:${stamp(slot.start)}`,
       `DTEND:${stamp(slot.end)}`,
-      `SUMMARY:${esc(names.join(' × '))} 重叠工作时段`,
+      `SUMMARY:${esc(`${names.join(' × ')} ${summary}`)}`,
       'END:VEVENT',
     );
   });
   lines.push('END:VCALENDAR');
-  return lines.join('\r\n');
+  return lines.map(foldIcsLine).join('\r\n');
+}
+
+/**
+ * RFC 5545 折行：一行不超过 75 个八位组（UTF-8 字节），续行以单个空格开头。
+ *
+ * 中文一个字符 3 字节，两座城加标题很容易越过 75；严格实现会截断或拒绝，
+ * 宽松实现虽然能读，但导出文件不该靠对方宽容。按字节切，切点避开 UTF-8
+ * 续字节（0x80–0xBF），不会把一个汉字劈成两半。
+ */
+function foldIcsLine(line: string): string {
+  const bytes = new TextEncoder().encode(line);
+  if (bytes.length <= 75) return line;
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let start = 0;
+  // 首行 75 字节；续行前面要加一个空格，所以正文只剩 74 字节
+  let limit = 75;
+  while (start < bytes.length) {
+    let end = Math.min(start + limit, bytes.length);
+    while (end > start && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end -= 1;
+    parts.push((start === 0 ? '' : ' ') + decoder.decode(bytes.subarray(start, end)));
+    start = end;
+    limit = 74;
+  }
+  return parts.join('\r\n');
 }

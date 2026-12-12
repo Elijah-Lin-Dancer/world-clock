@@ -482,6 +482,11 @@ const workEnd = 18;
       return cityByZone(zone, { locale: lang });
     }
 
+    /** 槽位城市名（按槽位，不按 zone）：复制文本与地球标签都用它，避免同 zone 张冠李戴 */
+    function cityNameAt(index: number): string {
+      return cityMetaForSlot(index)?.city ?? zones[index] ?? '';
+    }
+
     /* ── 渲染：两个时钟 ─────────────────────────────────── */
 
     function renderClocks(now: Instant): void {
@@ -550,7 +555,7 @@ const workEnd = 18;
         const btn = el.closest<HTMLElement>('[data-globe-city]');
         if (btn) {
           const name = btn.querySelector<HTMLElement>('.n')?.textContent ?? '';
-          btn.setAttribute('aria-label', `${name} · ${text}`);
+          btn.setAttribute('aria-label', `${text} · ${name}`);
         }
       }
     }
@@ -711,7 +716,7 @@ const workEnd = 18;
         pasteText = formatGap({
           spans: workSpans(date),
           awake: awake?.slots ?? [],
-          options: { locale: lang },
+          options: { locale: lang, names: [cityNameAt(0), cityNameAt(1)] },
         });
         preview.textContent = pasteText;
         copyBtn.disabled = false;
@@ -720,7 +725,11 @@ const workEnd = 18;
       }
 
       slot = found.slot;
-      pasteText = formatSlot(found.slot, { locale: lang, style: 'paste' });
+      pasteText = formatSlot(found.slot, {
+        locale: lang,
+        style: 'paste',
+        names: [cityNameAt(0), cityNameAt(1)],
+      });
 
       dayBadge.textContent = dayBadgeText(found.date, now);
 
@@ -1067,7 +1076,7 @@ const workEnd = 18;
       const list: GlobeCity[] = [];
       const seen = new Set<string>();
       zones.forEach((zone, index) => {
-        const meta = cityByZone(zone, { locale: lang });
+        const meta = cityMetaForSlot(index) ?? cityByZone(zone, { locale: lang });
         if (!meta) return;
         seen.add(zone);
         list.push({
@@ -1303,6 +1312,7 @@ const workEnd = 18;
           const handle = mod.mountGlobe(canvas, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             sunOverride,
+            onContextRestored: () => window.location.reload(),
           });
           globe = handle;
           // 等首帧真的画完再摘占位球，否则会闪一下白块

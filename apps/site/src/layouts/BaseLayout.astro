@@ -176,6 +176,7 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     </script>
   </head>
   <body>
+    <a href="#main-content" class="skip-link">{lang === 'zh' ? '跳到主要内容' : 'Skip to content'}</a>
     {!isHome && (
       <a href={backTarget.href} class="global-back" aria-label={backTarget.label}>
         <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -184,6 +185,18 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
         <span>{backTarget.label}</span>
       </a>
     )}
-    <slot />
+    <div id="main-content" tabindex="-1"><slot /></div>
+    <script is:inline>
+      // 语言切换保留查询参数：会议 zones/date/work、换算器 at/to、首页城市选择都在 query 里。
+      // 所有语言链接都带 hreflang，统一在这里处理，避免每个页面各写一遍。
+      for (const a of document.querySelectorAll('a[hreflang][href]')) {
+        try {
+          const url = new URL(a.getAttribute('href'), location.origin);
+          if (url.origin !== location.origin) continue;
+          url.search = location.search;
+          a.setAttribute('href', `${url.pathname}${url.search}${url.hash}`);
+        } catch { /* 非法 href 留给浏览器 */ }
+      }
+    </script>
   </body>
 </html>

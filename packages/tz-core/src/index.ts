@@ -165,9 +165,11 @@ function nameOf(zone: string, locale: 'zh' | 'en', kind: 'city' | 'country' | 'i
  * 这里负责把取名策略（城市 / 国家 / IANA 原名）注入进去 —— 行为与搬家前逐字相同。
  */
 export function formatSlot(slot: OverlapSlot, options: FormatOptions): string {
-  const { locale, timeZoneLabel } = options;
+  const { locale, timeZoneLabel, names } = options;
   const label = timeZoneLabel ?? 'city';
-  return formatSlotCore(slot, options, (zone) => nameOf(zone, locale, label));
+  return formatSlotCore(slot, options, (zone, index) =>
+    names?.[index] ?? nameOf(zone, locale, label),
+  );
 }
 
 /**
@@ -180,9 +182,9 @@ export function formatGap(args: {
   readonly awake: readonly OverlapSlot[];
   readonly options: GapFormatOptions;
 }): string {
-  const { locale, timeZoneLabel } = args.options;
+  const { locale, timeZoneLabel, names } = args.options;
   const label = timeZoneLabel ?? 'city';
-  return formatGapCore(args, (zone) => nameOf(zone, locale, label));
+  return formatGapCore(args, (zone, index) => names?.[index] ?? nameOf(zone, locale, label));
 }
 
 /**
@@ -193,4 +195,6 @@ export function formatGap(args: {
 export interface GapFormatOptions {
   readonly locale: 'zh' | 'en';
   readonly timeZoneLabel?: 'city' | 'country' | 'iana';
+  /** 与 `FormatOptions.names` 同义：按 spans 顺序注入调用方确定的城市名 */
+  readonly names?: readonly string[];
 }

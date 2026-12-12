@@ -24,11 +24,11 @@ import type { OverlapSlot, WorkSpan } from './types';
 /**
  * zone → 展示名的取名函数。
  *
- * 只有一个参数是有意的：zone 列表由调用方给定，取名策略（城市 / 国家 / IANA 原名）
- * 是**整页统一**的（`formatSlot` 的 `timeZoneLabel` 选项就是整页一个值），
- * 所以按单个 zone 再选策略没有意义。
+ * `index` 是该 zone 在本次渲染顺序里的位置（`slot.locals` / `spans` 的下标）。
+ * 只给 zone 不够：同 zone 不同城（上海 vs 北京）时，调用方手里的名字是按槽位排的，
+ * 必须靠下标区分；不需要下标的调用方写 `(zone) => ...` 仍然兼容。
  */
-export type ZoneNamer = (zone: string) => string;
+export type ZoneNamer = (zone: string, index: number) => string;
 
 export interface SlotTextOptions {
   readonly locale: 'zh' | 'en';
@@ -68,9 +68,9 @@ export function formatSlotCore(
       ? `${dateText(anchor.local)}（${weekdayText(anchor.local, locale)}）`
       : `${dateText(anchor.local)} (${weekdayText(anchor.local, locale)}) `;
 
-  const segments = slot.locals.map((item) => {
+  const segments = slot.locals.map((item, index) => {
     const endLocal = zonedAt(item.zone, slot.end).local;
-    return `${timeRangeOnAxis(item.local, endLocal, anchor.local, locale)} ${nameOf(item.zone)}`;
+    return `${timeRangeOnAxis(item.local, endLocal, anchor.local, locale)} ${nameOf(item.zone, index)}`;
   });
 
   if (style === 'full') {
@@ -128,7 +128,7 @@ export function formatGapCore(args: GapTextArgs, nameOf: ZoneNamer): string {
 
   const { locale } = args.options;
   const anchorZone = first.zone;
-  const anchorName = nameOf(anchorZone);
+  const anchorName = nameOf(anchorZone, 0);
 
   const head =
     locale === 'zh'
@@ -142,11 +142,12 @@ export function formatGapCore(args: GapTextArgs, nameOf: ZoneNamer): string {
    * 北京与圣保罗都会写成「09:00–18:00」，看起来毫无差别；
    * 换成「按北京的时间」，圣保罗就是 20:00–次日 03:00——错开多少一眼可见。
    */
-  const onAnchorAxis = args.spans.map((span) => {
+  const onAnchorAxis = args.spans.map((span, index) => {
     const start = firstInstantOf(resolveLocal(span.zone, span.start));
     const end = firstInstantOf(resolveLocal(span.zone, span.end));
     return {
       zone: span.zone,
+      index,
       start: zonedAt(anchorZone, start).local,
       end: zonedAt(anchorZone, end).local,
     };
@@ -155,7 +156,7 @@ export function formatGapCore(args: GapTextArgs, nameOf: ZoneNamer): string {
   const workLine = onAnchorAxis
     .map(
       (span) =>
-        `${timeRangeOnAxis(span.start, span.end, first.start, locale)} ${nameOf(span.zone)}`,
+        `${timeRangeOnAxis(span.start, span.end, first.start, locale)} ${nameOf(span.zone, span.index)}`,
     )
     .join(' / ');
 
@@ -170,9 +171,9 @@ export function formatGapCore(args: GapTextArgs, nameOf: ZoneNamer): string {
    */
   const awakeLine = (slot: OverlapSlot): string => {
     const parts = slot.locals
-      .map((item) => {
+      .map((item, index) => {
         const endLocal = zonedAt(item.zone, slot.end).local;
-        return `${timeRangeOnAxis(item.local, endLocal, first.start, locale)} ${nameOf(item.zone)}`;
+        return `${timeRangeOnAxis(item.local, endLocal, first.start, locale)} ${nameOf(item.zone, index)}`;
       })
       .join(locale === 'zh' ? '，' : ', ');
     const tail =

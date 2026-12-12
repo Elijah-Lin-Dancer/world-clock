@@ -107,8 +107,8 @@ const hours = [0, 6, 12, 18, 24];
       <div class="flex items-center justify-between">
         <h2 class="text-base font-semibold">{t(lang, 'meeting.overlapTitle')}</h2>
         <div class="flex gap-2">
-          <button id="mt-copy" type="button" class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">{t(lang, 'meeting.copy')}</button>
-          <button id="mt-ics" type="button" class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">{t(lang, 'meeting.ics')}</button>
+          <button id="mt-copy" type="button" disabled class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint disabled:cursor-not-allowed disabled:opacity-40">{t(lang, 'meeting.copy')}</button>
+          <button id="mt-ics" type="button" disabled class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint disabled:cursor-not-allowed disabled:opacity-40">{t(lang, 'meeting.ics')}</button>
         </div>
       </div>
       <div id="mt-visitor" class="mt-3"></div>
@@ -124,7 +124,7 @@ const hours = [0, 6, 12, 18, 24];
 </div>
 
 <script type="application/json" id="meeting-messages" set:html={JSON.stringify(messages)} />
-<script type="application/json" id="meeting-cities" set:html={JSON.stringify(cityOptions.map((c) => [c.zone, c.city]))} />
+<script type="application/json" id="meeting-cities" set:html={JSON.stringify(cityOptions.map((c) => [c.zone, c.city, c.country]))} />
 
 <script>
   import { meetingModel } from '../lib/meeting';
@@ -133,8 +133,8 @@ const hours = [0, 6, 12, 18, 24];
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
     const msg = JSON.parse(document.getElementById('meeting-messages')!.textContent!) as Record<string, string>;
-    const cityPairs = JSON.parse(document.getElementById('meeting-cities')!.textContent!) as [string, string][];
-    const nameMap = new Map(cityPairs);
+    const cityPairs = JSON.parse(document.getElementById('meeting-cities')!.textContent!) as [string, string, string][];
+    const nameMap = new Map(cityPairs.map(([z, n]) => [z, n] as const));
     const nameOf = (z: string): string => nameMap.get(z) ?? z;
     const tr = (k: string): string => msg[k] ?? k;
     const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -149,6 +149,30 @@ const hours = [0, 6, 12, 18, 24];
     const copyBtn = root.querySelector<HTMLButtonElement>('#mt-copy')!;
     const icsBtn = root.querySelector<HTMLButtonElement>('#mt-ics')!;
     const visitorEl = root.querySelector<HTMLElement>('#mt-visitor')!;
+
+    /** `YYYY-MM-DD` 且真实存在（2026-02-31 不算）。 */
+    const validDate = (v: string): boolean => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+      const [y, m, d] = v.split('-').map(Number);
+      if (y < 1000 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+      const t = new Date(Date.UTC(y, m - 1, d));
+      return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+    };
+
+    /** 工作时段必须 0 ≤ start < end ≤ 23；不合法就贴着用户刚选的起点修正。 */
+    function normalizedWork(): { startMinute: number; endMinute: number } {
+      let start = Number(startEl.value);
+      let end = Number(endEl.value);
+      if (!Number.isInteger(start) || start < 0 || start > 23) start = 9;
+      if (!Number.isInteger(end) || end < 0 || end > 23) end = 18;
+      if (start >= end) {
+        if (start < 23) end = start + 1;
+        else { start = 22; end = 23; }
+      }
+      startEl.value = String(start);
+      endEl.value = String(end);
+      return { startMinute: start * 60, endMinute: end * 60 };
+    }
 
     const hourOpts = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 9 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     startEl.innerHTML = hourOpts;
@@ -176,12 +200,12 @@ const hours = [0, 6, 12, 18, 24];
     }
 
     const opts = (sel: string): string => {
-      const base = cityPairs.map(([z, n]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(z)}</option>`).join('');
+      const base = cityPairs.map(([z, n, country]) => `<option value="${esc(z)}"${z === sel ? ' selected' : ''}>${esc(n)} · ${esc(country)}</option>`).join('');
       const ext = fullLib
         ? fullLib
             .allCities({ locale: lang })
             .filter((c) => !c.featured)
-            .map((c) => `<option value="${esc(`~${c.slug}`)}"${`~${c.slug}` === sel ? ' selected' : ''}>${esc(`${c.city} · ${c.cityEn}`)}</option>`)
+            .map((c) => `<option value="${esc(`~${c.slug}`)}"${`~${c.slug}` === sel ? ' selected' : ''}>${esc(`${c.city} · ${c.country}`)}</option>`)
             .join('')
         : '';
       return base + ext;
@@ -208,16 +232,31 @@ const hours = [0, 6, 12, 18, 24];
         syncUrl();
         return;
       }
-      const work = { startMinute: Number(startEl.value) * 60, endMinute: Number(endEl.value) * 60 };
+      const work = normalizedWork();
+      if (!validDate(dateEl.value)) dateEl.value = new Date().toISOString().slice(0, 10);
       const resolved = zoneValues.map(resolveValue);
-      const model = meetingModel({
-        zones: resolved.map((r) => r.zone),
-        anchorZone: resolved[0]!.zone,
-        date: dateEl.value,
-        work,
-        lang,
-        names: resolved.map((r) => r.name),
-      });
+      let model: ReturnType<typeof meetingModel>;
+      try {
+        model = meetingModel({
+          zones: resolved.map((r) => r.zone),
+          anchorZone: resolved[0]!.zone,
+          date: dateEl.value,
+          work,
+          lang,
+          names: resolved.map((r) => r.name),
+        });
+      } catch {
+        // 时区库对超出范围的日期会抛 RangeError；页面不该因此整块停摆。
+        slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.invalid'))}</p>`;
+        axisEl.innerHTML = '';
+        copyText = '';
+        icsText = '';
+        copyBtn.disabled = true;
+        icsBtn.disabled = true;
+        visitorEl.innerHTML = '';
+        syncUrl();
+        return;
+      }
       axisEl.innerHTML = model.rows.map((row) => `<div class="flex items-center gap-3">
         <div class="w-25 shrink-0 truncate text-right text-xs text-ink-dim">${esc(row.name)}</div>
         <div class="axis-track relative h-8 flex-1">
@@ -233,7 +272,11 @@ const hours = [0, 6, 12, 18, 24];
           </div>`).join('')
         : `<p class="text-sm text-ink-dim">${esc(tr('meeting.noOverlap'))}</p>`;
       copyText = model.slots.map((s) => s.text).join('\n\n');
-      icsText = model.ics;
+      // 无重叠时 calendar 仍是一个合法的空 VCALENDAR，但导出一个没有 VEVENT 的
+      // 文件对用户没有意义；把按钮置灰，并且不留下可下载的字符串。
+      icsText = model.slots.length > 0 ? model.ics : '';
+      copyBtn.disabled = model.slots.length === 0;
+      icsBtn.disabled = model.slots.length === 0;
       renderVisitor(model.slots);
       syncUrl();
     }
@@ -339,12 +382,14 @@ const hours = [0, 6, 12, 18, 24];
       } else {
         zoneValues = JSON.parse(root.dataset.defaultZones!);
       }
-      if (p.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(p.get('date')!)) dateEl.value = p.get('date')!;
+      if (p.get('date') && validDate(p.get('date')!)) dateEl.value = p.get('date')!;
       else dateEl.value = new Date().toISOString().slice(0, 10);
       const w = p.get('work');
       if (w && /^\d{1,2}-\d{1,2}$/.test(w)) {
         const [s, e] = w.split('-').map(Number);
-        startEl.value = String(s); endEl.value = String(e);
+        if (s >= 0 && s <= 23 && e >= 0 && e <= 23 && s < e) {
+          startEl.value = String(s); endEl.value = String(e);
+        }
       }
       pick = parsePick(p.get('pick'), 99);
       // opts() 在 fullLib 就绪后已包含扩展选项，不需要再追加

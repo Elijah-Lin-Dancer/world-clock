@@ -9,6 +9,14 @@
 export function plainText(s: string): string {
   return s
     .replace(/<[^>]*>/g, ' ')
+    // Commons 的 Artist 字段本身是 HTML，`&amp;` 是它里面的实体；不还原就会
+    // 被 Astro 再转义一次，页面上印成 `&amp;amp;`（Darwin 等 4 城曾如此）。
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
 }

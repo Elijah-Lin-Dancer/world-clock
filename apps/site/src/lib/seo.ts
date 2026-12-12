@@ -151,8 +151,9 @@ export function graph(nodes: readonly LdNode[]): string {
 /**
  * 首页 / 工具页：WebSite + WebApplication + FAQPage。
  *
- * FAQ 节点跟着工具页走，是因为首页底部就渲染着 `FaqSection`（同一个 `faqItems()`）。
- * 哪天 FAQ 挪到别的页，这个节点也要跟着挪 —— 结构化数据不能离开它的可见文本。
+ * FAQ 节点只给**页面上真的渲染了 FaqSection** 的工具页（如 `/clock`）。
+ * 首页是地球入口，没有可见 FAQ，所以用 `appGraph`，不挂 FAQPage ——
+ * 结构化数据不能标注用户看不见的问答。
  */
 export function toolGraph(args: { lang: Lang; url: string; title: string; description: string }): string {
   return graph([
