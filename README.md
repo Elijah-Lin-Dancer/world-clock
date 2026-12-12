@@ -40,7 +40,7 @@
 | 项 | 数字 |
 |---|---|
 | 静态页 | 2652（英文 1326，与中文一一对应） |
-| 测试 | 488 条全绿（`tz-core` 211 + `site` 277） |
+| 测试 | 516 条全绿（`tz-core` 211 + `site` 305） |
 | 结构化数据 | WebSite / WebPage / City / Country / FAQPage / BreadcrumbList 等 18 类 |
 | 301 规则 | 484 条（时区别名 236 + 城市修正 5 + 国家页 1，双向计） |
 | 产物 | 94 MB（其中城市照片 736 张 / 34 MB，WebP 640 宽） |
@@ -91,7 +91,7 @@ packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独
 ```bash
 pnpm install
 pnpm dev          # http://localhost:4321/ ，/en/ 为英文版
-pnpm test         # 488 条
+pnpm test         # 516 条
 pnpm check        # 类型检查
 pnpm build        # 产物在 apps/site/dist
 pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
@@ -128,6 +128,7 @@ pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
 | [`docs/decisions/`](docs/decisions/) | 17 篇 ADR：托管、框架、接口契约、地球、内容层、地图口径、球面视觉体系…… |
 | [`docs/04-产品生命周期.md`](docs/04-产品生命周期.md) | 九段流程与闸门 |
 | [`AGENTS.md`](AGENTS.md) | 给协作者（人和 AI）的施工约定 |
+| [`HANDOVER.md`](HANDOVER.md) | 项目交接文档：怎么接、哪里险、待办优先级 |
 
 README 只写「是什么、到哪步、怎么跑」。判据与取舍在 `docs/`，改动走 ADR 或 `target-change`。
 
