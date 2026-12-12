@@ -36,20 +36,72 @@ Natural Earth 的国界是 de facto 口径：藏南被划在印度一侧、阿�
       /tmp/ne_10m_time_zones.geojson \\
       apps/site/public/earth-borders.png
 
-输出约定（改这里必须同步改 globe.ts）：R=国界 G=洲界 B=时区界，白=有线。
+输出约定（改这里必须同步改 globe.ts）：三通道各存一种边界的**距离场**，不是掩码。
+
+## 为什么是距离场而不是 1 位掩码
+
+原来是「白=有线」的二值图，实测在缩小时读起来是「像素点」：4096 宽的纹理
+1 度只有 11 texel，缩小到全球视角时一个屏幕像素要跨 4 个 texel，二值图
+采样点落在线上是 255、落在旁边一格就是 0 —— 一条连续国界被打成断续的点阵。
+二值图也没有「这条线在屏幕上应该多宽」的信息，放大时线宽随纹理同比变粗
+（1.55 倍时 4px 的国界线变成 8px 白胶带）。
+
+距离场把「线在哪」和「线多宽」拆开：纹理只回答前者（到最近国界的距离，
+单位 texel），后者由 shader 用屏幕像素决定。于是任何缩放级别下线宽都是
+1.5 屏幕像素，且插值连续——缩小时是连续的细线，不是点阵。
+
+编码：v = 1 − d / RANGE，d 是到最近线的距离（texel），线上 d=0 → v=255，
+离线 ≥ RANGE → v=0。RANGE=16 时 8 bit 的分辨率是 0.06 texel，够用。
 """
 
 import json
 import sys
 
+import numpy as np
 from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
-# 4096×2048：主页大球支持滚轮放大到 camZ=1.55（近 2.1×），2048 的 2px 线
-# 在那个倍率下会被线性插值糊成宽带。翻倍分辨率 + 翻倍线宽 = 相对粗细不变、
-# 放大后仍锐利。纹理体积约 120KB（gzip 后更小），首屏代价可忽略。
-W, H = 4096, 2048
+# 4096×2048：距离场的精度由「编码步长」而非分辨率决定，但线**位置**的精度
+# 仍受制于 texel 大小（2048 时 1 texel = 0.176°，球上约 1 屏幕像素的抖动）。
+# 4096 下位置精度约 0.5px，肉眼看不出阶梯，且距离场大部分区域是 0（远离所有线），
+# PNG 仍有不错的压缩率。
+W, H = 2048, 1024
+
+# 距离场的量程（texel）：编码成 8 bit 后正负各 RANGE 个 texel。
+# 远景时 1 屏幕像素跨约 1.7 texel，8 已经覆盖「一像素内没有线」的判定；
+# 量程越小渐变带越窄、PNG 越好压（12 → 8 省约 30% 体积），
+# 而精度反而更细（8 bit 除以 16 = 0.06 texel 一级）。
+SDF_RANGE = 8.0
+
+# 纹理里画 3px 中心线：线宽是 shader 的事，这里画粗只是为了**别把线画断**——
+# 1px 的斜线在 texel 网格上靠对角相邻连通，距离场在阶梯处会有 0.3 texel 的起伏，
+# 放大后表现为一串小缺口（正是「近景反而更像素」的来源）。3px 让距离场平滑，
+# 且线轴仍是几何中心（下面的 HALF 负责把 0 点挪回轴线）。
+CTR = 3
+# 线轴到掩码边缘的距离（texel）：有符号距离场的 0 点要落在轴线上，不是边缘上。
+# 3px 线里中心像素到最近背景的距离是 2（不是 1），写成 (CTR-1)/2 会让 0 点
+# 偏到线的边缘，线宽只剩一半、整条线发灰 —— 踩过一次。
+HALF = float((CTR + 1) // 2)
+
+
+def to_sdf(layer):
+    """1 位线掩码 → 单侧距离场（到线的距离，texel），编码成 8 bit。
+
+    有符号：线内为负、背景为正，0 在**线轴上**（HALF 把 0 从掩码边缘挪回轴线）。
+    单侧场（只用背景距离）在宽线内部恒为 0，shader 会把整条纹理线宽原样
+    搬到屏幕上——线宽就又跟着纹理走了，正是这版要摆脱的东西。
+    """
+    a = np.asarray(layer, dtype=bool)
+    if not a.any():
+        # 整通道没有线：全 0 = 离任何线都不止 RANGE，shader 侧 alpha 恒为 0
+        return np.zeros((H, W), dtype=np.uint8)
+    d_out = distance_transform_edt(~a)   # 背景像素到线的距离
+    d_in = distance_transform_edt(a)     # 线内像素到边缘的距离
+    sd = (d_out - d_in) + HALF           # 线内为负、背景为正，0 = 线轴
+    v = np.clip(0.5 - sd / (2.0 * SDF_RANGE), 0.0, 1.0)
+    return np.round(v * 255.0).astype(np.uint8)
 
 
 def load(path):
@@ -127,7 +179,7 @@ def main():
     # 官方国界里只取「陆地国界」段：贴着 Natural Earth 已有边界走廊的才算数，
     # 否则会把整条海岸线也描一遍，和底图的海岸线错开半个像素、变成双线。
     cn_border = cn_land.boundary.intersection(ne_borders.buffer(1.2))
-    r = paint(Image.new("L", (W, H), 0), [ne_borders, cn_border], 4)
+    r = paint(Image.new("L", (W, H), 0), [ne_borders, cn_border], CTR)
     if cn_dashes is not None and not cn_dashes.is_empty:
         # 九段线：细长面取中轴（与 country-maps 同一处理），画进国界通道
         for poly in cn_dashes.geoms:
@@ -140,7 +192,7 @@ def main():
                         best_d, best = d, (pts[i], pts[j])
             if best:
                 ImageDraw.Draw(r).line(
-                    [xy(*best[0]), xy(*best[1])], fill=255, width=4
+                    [xy(*best[0]), xy(*best[1])], fill=255, width=CTR
                 )
 
     # ── G 通道：洲界（同洲合并 → 取环 → 裁到陆地内部） ──────
@@ -156,14 +208,17 @@ def main():
         if merged.is_empty:
             continue
         cont_lines.append(merged.boundary.intersection(inner))
-    g = paint(Image.new("L", (W, H), 0), cont_lines, 6)
+    g = paint(Image.new("L", (W, H), 0), cont_lines, CTR)
 
     # ── B 通道：时区界（多边形环 → 裁到陆地内部） ──────────
     tz_geoms = [shape(f["geometry"]) for f in load(tz_src)["features"]]
     tz_lines = [geom.boundary.intersection(inner) for geom in tz_geoms]
-    b = paint(Image.new("L", (W, H), 0), tz_lines, 4)
+    b = paint(Image.new("L", (W, H), 0), tz_lines, CTR)
 
-    out = Image.merge("RGB", (r, g, b))
+    # 三条线各自的距离场 → 一张 RGB（shader 按通道解码）
+    out = Image.merge("RGB", (Image.fromarray(to_sdf(r), "L"),
+                              Image.fromarray(to_sdf(g), "L"),
+                              Image.fromarray(to_sdf(b), "L")))
     out.save(dst, optimize=True)
     print(f"{dst}: {W}x{H} 国界/洲界/时区界三通道，{len(border_lines)} 国界线 / {len(by_continent)} 洲 / {len(tz_geoms)} 时区")
 

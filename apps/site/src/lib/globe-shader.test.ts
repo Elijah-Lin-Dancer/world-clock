@@ -30,16 +30,51 @@ describe('globe shader 源码', () => {
     expect(Number(m![1])).toBeGreaterThanOrEqual(200);
   });
 
-  describe('边界纹理分辨率（主页专属，放大极限要锐利）', () => {
+  /*
+   * 边界从「二值掩码」换成「距离场」后，「分辨率必须 4096」这条断言失效了：
+   * 线宽不再由纹理决定，纹理只回答「离最近的线多远」。距离场是低频信息，
+   * 2048 足够（1 texel = 0.176°，球上约 1 屏幕像素）。
+   *
+   * 但两侧的常量必须对齐：Python 的 W 和 TS 的 BORDER_TEX_W 一旦分叉，
+   * shader 会把「离国界 5 texel」算成「5 像素」或「1 像素」，线宽全线跑偏。
+   * 所以这组测试改成钉「纹理宽度 == 常量」，而不是钉一个绝对分辨率。
+   */
+  describe('边界距离场（纹理与常量必须对齐）', () => {
     const pngSize = (name: string): [number, number] => {
       const png = readFileSync(join(process.cwd(), `public/${name}`));
       // PNG IHDR: 宽高在字节 16..24，大端
       return [png.readUInt32BE(16), png.readUInt32BE(20)];
     };
-    it('earth-borders.png 至少 4096×2048（2048 在 camZ=1.55 会被插值糊成宽带）', () => {
+    it('earth-borders.png 尺寸与 BORDER_TEX_W 一致（分叉则线宽全线失真）', () => {
       const [width, height] = pngSize('earth-borders.png');
-      expect(width).toBeGreaterThanOrEqual(4096);
-      expect(height).toBeGreaterThanOrEqual(2048);
+      const m = FRAG_WITH_BORDERS.match(/#define SDF_RANGE ([\d.]+)/);
+      expect(m, 'shader 里找不到 SDF_RANGE').not.toBeNull();
+      const src = readFileSync(join(process.cwd(), 'src/lib/globe.ts'), 'utf8');
+      const declared = Number(src.match(/const BORDER_TEX_W = (\d+)/)?.[1] ?? 0);
+      expect(declared, 'BORDER_TEX_W 未声明').toBeGreaterThan(0);
+      expect(width, `纹理宽 ${width} 与 BORDER_TEX_W ${declared} 不一致`).toBe(declared);
+      // 等距圆柱：高必须是宽的一半，否则 UV 的 T 方向会错位
+      expect(height).toBe(width / 2);
+      // 生成脚本的 W 也必须同源
+      const py = readFileSync(join(process.cwd(), 'scripts/gen-earth-borders.py'), 'utf8');
+      expect(Number(py.match(/^W, H = (\d+), (\d+)/m)?.[1] ?? 0),
+        'gen-earth-borders.py 的 W 与 shader 不一致').toBe(declared);
+      expect(Number(py.match(/^SDF_RANGE = ([\d.]+)/m)?.[1] ?? 0),
+        'gen-earth-borders.py 的 SDF_RANGE 与 shader 不一致').toBe(Number(m![1]));
+    });
+
+    it('shader 按屏幕像素换算线宽，而不是直接用纹理值当覆盖率', () => {
+      // 旧的错法：float bCountry = bd.r * uBorderMix.x;（纹理值直接当 alpha）
+      // 那样线宽随缩放变，缩小不足 1px 就断成点。
+      expect(FRAG_WITH_BORDERS).toContain('uniform float uBorderScale');
+      expect(FRAG_WITH_BORDERS).toMatch(/float tpp = uBorderScale \/ max\(ndv/);
+      expect(FRAG_WITH_BORDERS).toMatch(/SDF_RANGE \/ texPerPx/);
+      expect(FRAG_WITH_BORDERS, 'rt 直接当 alpha 了').not.toMatch(/bd\.r \* uBorderMix\.x/);
+    });
+
+    it('球缘补偿存在（不补偿的话边缘的线会粗一倍还带台阶）', () => {
+      expect(FRAG_WITH_BORDERS).toMatch(/ndv = max\(dot\(N, -rd\), 0\.0\)/);
+      expect(FRAG_WITH_BORDERS).toMatch(/max\(ndv, 0\.15\)/);
     });
   });
 

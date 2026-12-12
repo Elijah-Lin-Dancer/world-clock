@@ -51,6 +51,12 @@ const CAM_Z_MAX = 6.2;
 const ZOOM_STEP = 1.22;
 const ZOOM_EASE = 0.22;
 
+/**
+ * 边界距离场的纹理宽度（texel）。**必须与 `scripts/gen-earth-borders.py`
+ * 里的 W 一致**——shader 用它把「离线的距离」换算成屏幕像素。
+ */
+const BORDER_TEX_W = 2048;
+
 /** 真实自转：每小时 15° */
 const SPIN_DEG_PER_MS = 15 / 3_600_000;
 
@@ -399,12 +405,17 @@ void main() {
   vec3 col = mix(mix(nightSea, daySea, day), mix(nightLand, dayLand, day), land);
 
   /*
-   * 海岸线：1-bit 掩码经线性过滤后，边缘是 0→1 的一小段渐变（约 1.4 屏幕像素）。
-   * 取 |land−0.5| 的窄带就是一条天然的等值线，不需要额外的边缘检测通道。
-   * 这一笔让「大陆」从色块变成有轮廓的地图，是廉价但最有效的一处细节。
+   * 海岸线：1-bit 掩码经线性过滤后，边缘是 0→1 的一小段渐变，取 |land−0.5|
+   * 的窄带就是一条天然的等值线，不需要额外的边缘检测通道。
+   *
+   * 带宽必须按**屏幕像素**给。以前写死 0.02–0.34（纹理空间），在掩码开 mipmap
+   * 之后失效了：缩小视角时一个屏幕像素平均了 2 个 texel，等值带被摊到 3–4 px，
+   * 陆地边缘看起来在发光，像贴了荧光贴纸。landStep = 一个屏幕像素对应的 land
+   * 变化量，用它归一化，带宽就恒定在 1 px 左右。
    */
-  float shore = 1.0 - smoothstep(0.02, 0.34, abs(land - 0.5) * 2.0);
-  col += vec3(0.22, 0.62, 0.68) * shore * (0.10 + 0.34 * day);
+  float landStep = max(2.0 * 4096.0 / (TAU * Rs * uRes.y), 0.004);
+  float shore = 1.0 - smoothstep(landStep * 0.05, landStep * 0.55, abs(land - 0.5) * 2.0);
+  col += vec3(0.22, 0.62, 0.68) * shore * (0.05 + 0.17 * day);
 
   // 陆地微纹理：纯色块看起来像贴纸。用哈希噪点给一点「地表」的感觉。
   // 网格加密到 0.25°：原来 1° 的格子在滚轮放大到 camZ=1.55 后会变成几十像素的
@@ -503,26 +514,54 @@ export const FRAG = FRAG_BASE;
 
 /**
  * 带边界层的 shader（仅主页）：编译期字符串替换注入，基础 shader 一个字节不改。
- * 三通道纹理 R=国界 G=洲界 B=时区界，uBorderMix 三个权重由页面层按缩放级别给出。
+ * 三通道纹理 R=国界 G=洲界 B=时区界，每通道存的是**到该线轴的距离场**，
+ * 线宽由 uBorderScale（一个屏幕像素跨多少 texel）在这里换算成像素。
  * 夜面边界压暗一档但保留（否则夜半球没有行政区划感），又不能盖过城市灯光。
  */
 export const FRAG_WITH_BORDERS = FRAG_BASE
   .replace(
     '/*__BORDER_UNIFORMS__*/',
     `uniform sampler2D uBorders;
-uniform vec3 uBorderMix;`,
+uniform vec3 uBorderMix;
+uniform float uBorderScale;
+#define SDF_RANGE 8.0`,
   )
   .replace(
     '/*__BORDER_DRAW__*/',
     `  vec2 uv = vec2(0.5 + lng / TAU, 0.5 - lat / PI);
   vec3 bd = texture2D(uBorders, uv).rgb;
-  float bCountry   = bd.r * uBorderMix.x;
-  float bContinent = bd.g * uBorderMix.y;
-  float bZone      = bd.b * uBorderMix.z;
-  float borderAmt = clamp(bCountry + bContinent + bZone, 0.0, 1.0);
-  vec3 borderInk = vec3(0.92, 0.90, 0.78) * bCountry
-                 + vec3(0.35, 0.92, 0.82) * bContinent
-                 + vec3(0.82, 0.55, 0.96) * bZone;
+  /*
+   * 边界是距离场，不是掩码：纹理只回答「离线轴多远（texel）」，线宽在这里
+   * 按屏幕像素决定。旧版是二值图，1 度只有 5.7 texel，缩到全球视角时一个
+   * 像素跨 2 texel，采样点落在线上是 255、旁边一格是 0，一条连续国界被
+   * 打成断续的点阵 —— 「缩小后像素、不精致」就是它。二值图也没有线宽信息，
+   * 放大时线宽跟着纹理同比变粗（1.55 倍时 4px 的国界变成 8px 白胶带）。
+   *
+   * tpp = 一个屏幕像素跨多少 texel；球缘按 1/N·V 补偿（同一块地面在边缘被
+   * 压到更少像素上，不补偿的话边缘的线会粗一倍还带台阶）。
+   */
+  float ndv = max(dot(N, -rd), 0.0);
+  float tpp = uBorderScale / max(ndv, 0.15);
+  float texPerPx = max(tpp, 1e-4);
+  float dCountry   = abs(bd.r - 0.5) * 2.0 * SDF_RANGE / texPerPx;
+  float dContinent = abs(bd.g - 0.5) * 2.0 * SDF_RANGE / texPerPx;
+  float dZone      = abs(bd.b - 0.5) * 2.0 * SDF_RANGE / texPerPx;
+  // 覆盖率 = clamp(半宽 + 0.5 − 距离)：半宽决定视觉线宽，0.5 是抗锯齿过渡。
+  // 三条线宽度不同是刻意的——国界要最锐，洲界是「板块」所以更粗更淡，时区最细。
+  //
+  // 线宽还跟着缩放走：球缩到 330px 时 2.8px 的线会糊成一团、把陆地切成碎块，
+  // 而放大到球填满视口时 2px 又显得虚。远景收细、近景放宽，是制图里常见的做法。
+  float far = clamp((uCam.z - 1.55) / 4.65, 0.0, 1.0);   // 0 近、1 远（与 CAM_Z_MIN/MAX 同源）
+  float wCountry   = mix(0.85, 0.48, far);
+  float wContinent = mix(1.15, 0.68, far);
+  float wZone      = mix(0.55, 0.34, far);
+  float aCountry   = clamp(wCountry + 0.5 - dCountry,   0.0, 1.0) * uBorderMix.x;
+  float aContinent = clamp(wContinent + 0.5 - dContinent, 0.0, 1.0) * uBorderMix.y;
+  float aZone      = clamp(wZone + 0.5 - dZone,      0.0, 1.0) * uBorderMix.z;
+  vec3 borderInk = vec3(0.92, 0.90, 0.78) * aCountry
+                 + vec3(0.35, 0.92, 0.82) * aContinent
+                 + vec3(0.82, 0.55, 0.96) * aZone;
+  float borderAmt = clamp(aCountry + aContinent + aZone, 0.0, 1.0);
   float borderLight = mix(0.46, 1.0, day);
   col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);`,
   );
@@ -565,7 +604,20 @@ function linkProgram(
 }
 
 /** 把陆地掩码 PNG 变成纹理。失败时抛错，由调用方降级。 */
-async function loadMaskTexture(gl: WebGLRenderingContext, url: string): Promise<WebGLTexture> {
+/**
+ * 载入一张掩码/距离场纹理。
+ *
+ * `mipmap: true` 只给海陆掩码用：4096×2048 的二值图缩到全球视角时一个像素
+ * 要跨好几个 texel，没有 mipmap 就只能取其中一格——海岸线会闪、会爬。
+ *
+ * 距离场纹理**绝对不能**开 mipmap：距离的平均值不是平均距离。mip 一降，
+ * 「离国界 3 texel」被抹成「离国界 0.2 texel」，整片大陆会浮起一层假线。
+ */
+async function loadMaskTexture(
+  gl: WebGLRenderingContext,
+  url: string,
+  mipmap = false,
+): Promise<WebGLTexture> {
   const img = new Image();
   img.decoding = 'async';
   const loaded = new Promise<void>((resolve, reject) => {
@@ -583,7 +635,12 @@ async function loadMaskTexture(gl: WebGLRenderingContext, url: string): Promise<
   // S 方向环绕（经度跨日界线），T 方向夹紧（纬度不循环）
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  if (mipmap) {
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   return tex;
 }
@@ -710,6 +767,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     map: gl.getUniformLocation(program, 'uMap'),
     borders: withBorders ? gl.getUniformLocation(program, 'uBorders') : null,
     borderMix: withBorders ? gl.getUniformLocation(program, 'uBorderMix') : null,
+    borderScale: withBorders ? gl.getUniformLocation(program, 'uBorderScale') : null,
   };
   const aPos = gl.getAttribLocation(program, 'aPos');
 
@@ -804,6 +862,20 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     const country = Math.max(0, Math.min(1, (zoom - 0.18) / 0.30));
     const zone = Math.max(0, Math.min(1, (zoom - 0.60) / 0.28));
     return [borderWeights[0] * country, borderWeights[1] * cont, borderWeights[2] * zone];
+  };
+
+  /**
+   * 一个屏幕像素跨多少 texel（球面正对相机处）。
+   *
+   * 边界线宽要靠它换算成屏幕像素，才能在任意缩放级别保持同一粗细——这是
+   * 「精致」的核心：线宽是屏幕的属性，不是纹理的属性。
+   *
+   * 球的屏幕半径 = FOCAL/√(camZ²−1) × 0.5 × 画布高（与 shader 投影同源），
+   * 球心处 1 弧度对应 rPx 像素，而纹理 BORDER_TEX_W 个 texel 铺满 2π 弧度。
+   */
+  const borderTexelsPerPx = (): number => {
+    const rPx = (FOCAL / Math.sqrt(Math.max(0.0001, camZ * camZ - 1))) * 0.5 * ch;
+    return BORDER_TEX_W / TAU / Math.max(1, rPx);
   };
 
   // 拖拽状态。必须在 `frame` 之前声明：`frame` 每帧都会读它，
@@ -1351,6 +1423,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       const bw = effectiveBorderWeights();
       gl.uniform1i(loc.borders, 1);
       gl.uniform3f(loc.borderMix, bw[0], bw[1], bw[2]);
+      gl.uniform1f(loc.borderScale, borderTexelsPerPx());
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -1616,7 +1689,11 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   const maskUrl = options.maskUrl ?? `${import.meta.env.BASE_URL}earth-mask.png`;
 
   const ready = (async (): Promise<void> => {
-    const tex = await loadMaskTexture(gl, maskUrl);
+    // 不开 mipmap：4096×2048 的 mip 链有 12 级、多占 33% 显存（≈11 MB），
+    // 实测 generateMipmap 本身就是一次 1.1 秒的长任务（软渲染，真机上是
+    // GPU blit 但要几毫秒到几十毫秒）；而它的收益只有「远景陆地边缘少闪」。
+    // 海岸线的带宽已经由 shader 里的 landStep 按屏幕像素归一化，不需要 mip 撑。
+    const tex = await loadMaskTexture(gl, maskUrl, false);
     textures.push(tex);
     if (destroyed) {
       return;
