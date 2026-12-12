@@ -106,7 +106,7 @@
   "countrypage.kicker": "国家",
   "countrypage.mapAlt": "{country}的地图：城市分布与时区",
   "countrypage.mapNote": "本国 {n} 座城市的位置。色带是时区，虚线是时区界，细线是一级行政区界线。",
-  "countrypage.mapNoteNoBorder": "本国 {n} 座城市与时区分布示意：本图不画国界，也不画行政区界线，只标城市位置与整点经线。",
+  "countrypage.mapNoteOfficial": "本国 {n} 座城市。本图依据国家公布的省级行政区划数据绘制：粗实线为国界，细线为省界，右下断续线为南海诸岛范围线，台湾省、香港特别行政区、澳门特别行政区均已绘出。",
   "countrypage.mapTitle": "地图与时区",
   "countrypage.flagAlt": "{country}国旗",
   "countrypage.now": "当地时间",

@@ -3,102 +3,102 @@
     "width": 1000,
     "height": 714,
     "cities": 8,
-    "borderless": false
+    "official": false
   },
   "brazil": {
     "width": 1000,
     "height": 990,
     "cities": 25,
-    "borderless": false
+    "official": false
   },
   "canada": {
     "width": 1000,
     "height": 1283,
     "cities": 15,
-    "borderless": false
+    "official": false
   },
   "chile": {
     "width": 1000,
     "height": 1157,
     "cities": 4,
-    "borderless": false
+    "official": false
   },
   "china": {
     "width": 1000,
-    "height": 744,
+    "height": 980,
     "cities": 126,
-    "borderless": true
+    "official": true
   },
   "dr-congo": {
     "width": 1000,
     "height": 992,
     "cities": 5,
-    "borderless": false
+    "official": false
   },
   "ecuador": {
     "width": 1000,
     "height": 436,
     "cities": 3,
-    "borderless": false
+    "official": false
   },
   "indonesia": {
     "width": 1000,
     "height": 395,
     "cities": 19,
-    "borderless": false
+    "official": false
   },
   "mexico": {
     "width": 1000,
     "height": 680,
     "cities": 19,
-    "borderless": false
+    "official": false
   },
   "mongolia": {
     "width": 1000,
     "height": 516,
     "cities": 2,
-    "borderless": false
+    "official": false
   },
   "new-zealand": {
     "width": 1000,
     "height": 954,
     "cities": 2,
-    "borderless": false
+    "official": false
   },
   "papua-new-guinea": {
     "width": 1000,
     "height": 571,
     "cities": 2,
-    "borderless": false
+    "official": false
   },
   "portugal": {
     "width": 1000,
     "height": 384,
     "cities": 4,
-    "borderless": false
+    "official": false
   },
   "russia": {
     "width": 1000,
     "height": 521,
     "cities": 27,
-    "borderless": false
+    "official": false
   },
   "spain": {
     "width": 1000,
     "height": 1037,
     "cities": 8,
-    "borderless": false
+    "official": false
   },
   "ukraine": {
     "width": 1000,
     "height": 650,
     "cities": 8,
-    "borderless": false
+    "official": false
   },
   "united-states": {
     "width": 1000,
     "height": 764,
     "cities": 69,
-    "borderless": false
+    "official": false
   }
 }

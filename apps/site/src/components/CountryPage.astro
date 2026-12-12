@@ -49,7 +49,7 @@ const colon = lang === 'zh' ? '：' : ': ';
 // （`base` 是页面路由前缀，不是资源前缀）
 const assetBase = import.meta.env.BASE_URL;
 const flagUrl = model.countryCode ? `${assetBase}flags/${model.countryCode.toLowerCase()}.svg` : null;
-const map = (COUNTRY_MAPS as Record<string, { width: number; height: number; cities: number; borderless: boolean }>)[
+const map = (COUNTRY_MAPS as Record<string, { width: number; height: number; cities: number; official: boolean }>)[
   model.slug
 ];
 // 地图按语言各一张：SVG 里的城市名是文字，不能靠 CSS 切换
@@ -193,8 +193,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
             {t(lang, 'countrypage.mapTitle')}
           </h2>
           <p class="mt-1 text-xs leading-relaxed text-ink-faint">
-            {map.borderless
-              ? tf(lang, 'countrypage.mapNoteNoBorder', { n: map.cities })
+            {map.official
+              ? tf(lang, 'countrypage.mapNoteOfficial', { n: map.cities })
               : tf(lang, 'countrypage.mapNote', { n: map.cities })}
           </p>
           <figure class="country-map mt-3">

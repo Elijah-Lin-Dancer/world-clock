@@ -70,8 +70,11 @@ describe('「你在这里」定位标记', () => {
   it('渲染器接受访客位置，且始终可见（不受城市层阈值影响）', () => {
     expect(globe).toContain('setHere(point');
     expect(globe).toMatch(/herePoint === null/);
-    // 脉冲环 + 薄荷色 + 文字标签
-    expect(globe).toContain('#2ee6c5');
+    // 脉冲环 + 橙色（第 10 条反馈：与已选城市的薄荷、未选城市的暖黄区分开）
+    expect(globe).toContain("const HERE_COLOR = '#ff8a3d'");
+    expect(globe).toContain('HERE_COLOR');
+    // 文字标签只在宽屏画：390 宽时那行字会压在东京的时间卡上
+    expect(globe).toMatch(/if \(cw >= 480\)/);
     expect(globe).toContain('herePoint.label');
   });
 

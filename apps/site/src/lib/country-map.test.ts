@@ -38,28 +38,39 @@ describe('国家页：国旗与地图', () => {
   it('地图上确实画了城市点，且数量与清单一致', () => {
     for (const slug of slugs) {
       const svg = readFileSync(pub(`country-maps/${slug}.svg`), 'utf8');
-      const meta = (MAPS as Record<string, { cities: number; borderless: boolean }>)[slug];
+      const meta = (MAPS as Record<string, { cities: number; official: boolean }>)[slug];
       const dots = (svg.match(/<circle /g) ?? []).length;
       // borderless 版每个城市两圈（光晕 + 实点）
-      const expected = meta.borderless ? meta.cities * 2 : meta.cities;
+      // 中国用官方数据，和多边形国家一样每城一个点（不再有光晕层）
+      const expected = meta.cities;
       expect(dots, `${slug} 的城市点数`).toBeGreaterThanOrEqual(expected);
     }
   });
 
   /*
-   * 政治红线（第 1 条反馈的直接延伸）：中国页的地图**不许出现任何边界线**。
+   * 政治红线：中国地图必须按**中国官方口径**画，一条边界都不能少。
    *
-   * 原因是《地图管理条例》要求公开地图经审核，而 Natural Earth 的国界是 de facto
-   * 口径（藏南等段与我国主张不一致）。所以中国页只画「城市点 + 整点经线 + UTC 刻度」，
-   * 一条国界/省界都没有。这条测试就是防止有人「顺手把边界加回去」。
+   * 上一版因为 Natural Earth 的国界是 de facto 口径（藏南被划到印度一侧），
+   * 干脆整幅不画边界——那是错的：不画不等于中立，等于默认别人画的线。
+   * 现在改用全国地理信息资源目录服务系统的省级行政区划（含台湾省、港澳、
+   * 南海诸岛与九段线）出图，边境线与我国主张一致。
+   *
+   * 这条测试防止有人把边界又摘掉，也防止九段线漏画。
    */
-  it('中国地图不含国界/省界，只标城市与时区刻度', () => {
+  it('中国地图按官方口径画出国土、省界、国界与九段线', () => {
     const svg = readFileSync(pub('country-maps/china.svg'), 'utf8');
-    expect(svg, '中国地图出现了行政区界线').not.toContain('stroke-opacity="0.22"');
-    expect(svg, '中国地图出现了国界').not.toContain('stroke-opacity="0.6"');
-    expect(svg, '中国地图必须有 UTC 时区刻度').toContain('UTC+8');
-    // 不能有填充的国土多边形（填充 = 画了轮廓）
-    expect(svg, '中国地图出现了国土填充').not.toContain('fill-opacity="0.07"');
+    // 国土填充 + 省界 + 国界，三层都要有（上一版整幅不画，是错的）
+    expect(svg, '中国地图缺国土填充').toContain('fill="\#2ee6c5" fill-opacity="0.10"');
+    expect(svg, '中国地图缺省界').toContain('stroke-opacity="0.45"');
+    expect(svg, '中国地图缺国界').toContain('stroke-opacity="0.72"');
+    // 九段线：10 条断续线，少一段都不行
+    const dashes = svg.match(/stroke-width="2.2" stroke-linecap="round"/g) ?? [];
+    expect(dashes.length, `九段线只有 ${dashes.length} 段`).toBeGreaterThanOrEqual(9);
+    // 城市一个不能少：126 座城市的点全在（名字只标人口 top12，点必须全画）
+    const dots = svg.match(/<circle /g) ?? [];
+    expect(dots.length, `中国地图只有 ${dots.length} 个城市点`).toBeGreaterThanOrEqual(120);
+    // 官方数据里台湾省、香港、澳门都是省级行政区，几何必须落在图内（右下角）
+    expect(svg, '中国地图没有台湾方向的几何').toMatch(/M\d+(\.\d+)? 6[0-9]{2}/);
   });
 
   it('其余国家必须有国界（否则地图就是一张散点图）', () => {

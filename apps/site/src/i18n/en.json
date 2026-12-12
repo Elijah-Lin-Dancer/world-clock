@@ -106,7 +106,7 @@
   "countrypage.kicker": "Country",
   "countrypage.mapAlt": "Map of {country}: cities and time zones",
   "countrypage.mapNote": "Where the country's {n} cities are. Colour bands are time zones, dashed lines are zone borders, thin lines are first-level administrative boundaries.",
-  "countrypage.mapNoteNoBorder": "Cities and time zones of the country: no national or administrative boundaries are drawn, only city positions and whole-hour meridians.",
+  "countrypage.mapNoteOfficial": "The country's {n} cities. Boundaries follow the administrative divisions published by China: thick lines are national borders, thin lines are provincial borders, and the dashed segments in the lower right mark the South China Sea islands. Taiwan, Hong Kong and Macao are included.",
   "countrypage.mapTitle": "Map and time zones",
   "countrypage.flagAlt": "Flag of {country}",
   "countrypage.now": "Local time",

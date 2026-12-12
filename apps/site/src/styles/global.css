@@ -499,9 +499,23 @@ body::before {
   pointer-events: none;
 }
 
+/*
+ * 城市区域层（第 8 条反馈）：建成区多边形，插在点层之前的另一张画布。
+ * 与点层同一套定位；DOM 顺序保证它被点层盖住、被钉子与时间卡盖住。
+ */
+.globe-area-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
 /* 上一行同特异性输给 `.globe-stage canvas`（0,1,1），这里补一个够高的选择器：
  * 覆盖层一旦吃掉 pointer 事件，整颗球就拖不动了（实测过）。 */
 .globe-stage canvas.globe-city-layer {
+  pointer-events: none;
+}
+.globe-stage canvas.globe-area-layer {
   pointer-events: none;
 }
 
@@ -1299,21 +1313,23 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   cursor: pointer;
   transition: color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
+/* 橙色 = 「你在这里」（第 10 条反馈）。球面上薄荷属于已选城市、暖黄属于
+ * 还没点亮的城市，定位点再用薄荷，用户分不清哪个是自己。 */
 .here-btn:hover,
 .here-btn:focus-visible {
-  color: var(--color-mint);
-  border-color: color-mix(in srgb, var(--color-mint) 55%, transparent);
+  color: #ff8a3d;
+  border-color: color-mix(in srgb, #ff8a3d 55%, transparent);
 }
 .here-btn[data-state="on"] {
-  color: var(--color-mint);
-  border-color: color-mix(in srgb, var(--color-mint) 70%, transparent);
-  box-shadow: 0 0 0 3px rgb(46 230 197 / 0.14);
+  color: #ff8a3d;
+  border-color: color-mix(in srgb, #ff8a3d 70%, transparent);
+  box-shadow: 0 0 0 3px rgb(255 138 61 / 0.16);
 }
 .here-btn[data-state="denied"] { opacity: 0.45; }
 .here-btn[data-state="busy"] { animation: here-pulse 1.1s ease-in-out infinite; }
 @keyframes here-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(46 230 197 / 0.35); }
-  50% { box-shadow: 0 0 0 6px rgb(46 230 197 / 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 138 61 / 0.38); }
+  50% { box-shadow: 0 0 0 6px rgb(255 138 61 / 0); }
 }
 @media (max-width: 47.99rem) {
   /* 移动端滑条在 dock 之上，按钮再往上让一格 */
@@ -1469,38 +1485,116 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   color: var(--color-ink-dim);
 }
 @media (max-width: 47.99rem) {
+  /*
+   * 窄屏重排（用户第 11 条反馈：移动端太糟糕）。
+   *
+   * 桌面是「球铺满视口 + UI 浮在上面」，窄屏照搬只会全部叠在一起：
+   * 实测 390×844 时球直径 520px 撑出屏幕两侧，滑条压住澳大利亚，
+   * 北京/东京两个时间卡挤在一起，「你在这里」压在东京点上。
+   *
+   * 所以窄屏改成**自上而下的单列**，每块各占一条横带，谁也不压谁：
+   *
+   *   nav       50px   （站点导航）
+   *   copy      ~110px （标题 + 两句副标题）
+   *   foot      30px   （城市/时区/国家索引，内链入口）
+   *   stage     剩下的空间，但不超过屏宽（球是圆的，高度超过宽度就会溢出两侧）
+   *   roam      fixed，紧贴 dock 上沿
+   *   dock      fixed，底部
+   */
+  .hero-root { height: 100dvh; overflow: hidden; }
+  .hero-main {
+    /* 给底部两个 fixed 浮层留净空：滑条 5.1rem + dock 5.2rem */
+    padding-bottom: 10.3rem;
+    overflow: hidden;
+  }
   .hero-copy {
     position: static;
-    order: 2;
+    order: -2;
     max-width: none;
-    padding: 0.25rem 1.25rem 0.5rem;
+    /* nav 是 fixed（50px），文案必须让开——否则标题整个被压在导航条底下 */
+    padding: 3.35rem 1.1rem 0.15rem;
     pointer-events: auto;
   }
-  /* 窄屏的空间不够「球 + 文案 + 滑条 + 时间卡」四段竖排：
-   * 文案留在球下方时，h1 正好落在 fixed dock（83px）与滑条那一带，
-   * 实测 390×844 压成三层叠字。
-   * 所以窄屏把文案挪到球**上方**（与桌面「左上角文案」同一读法），
-   * 主列底部再留出 dock 的净空。 */
-  .hero-main { padding-bottom: 7.6rem; }
-  .hero-copy {
-    order: -1;
-    padding-top: 3.2rem;
-  }
-  .hero-stage { order: 0; }
-  /* footer 链接行在窄屏被 fixed 滑条压住右半（「全部城市 · 全…」）。
-   * 挪到文案上方当一行面包屑：既是内链入口，又不与任何浮层抢底部。 */
-  .hero-foot {
-    order: -1;
-    margin-top: 0;
-    padding: 0.35rem 1.25rem 0.2rem;
-    text-align: left;
+  .hero-copy .label { font-size: 0.6875rem; }
+  .hero-title {
+    margin-top: 0.3rem;
+    font-size: 1.35rem;
+    line-height: 1.24;
   }
   .hero-sub {
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.55;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  /* 索引链接行：一条横向可滚动的细带，比挤成两行省一半高度 */
+  .hero-foot {
+    order: -1;
+    margin-top: 0;
+    padding: 0.15rem 1.1rem 0.1rem;
+    text-align: left;
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hero-foot::-webkit-scrollbar { display: none; }
+  /*
+   * 球的尺寸约束：stage 是 flex:1，但**高度不能超过屏宽**——
+   * 球按画布高度算直径（min 维度才是宽度），高度一超过宽度，
+   * 球就左右各切掉一条，看起来像被压扁。
+   */
+  .hero-stage {
+    order: 0;
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: 100vw;
+    margin-block: auto;
+  }
+  /* 球的底缘本来就只有几十像素的空白，提示文字会压在最后一张时间卡上。
+   * 触屏交互是「直接点」，这条提示的价值远低于遮挡的代价。 */
+  .hero-stage .globe-hint { display: none; }
+
+  /* 时间漫游滑条：底部整宽，压在城市卡正上方 */
+  .time-roam {
+    left: 0.7rem;
+    right: 0.7rem;
+    bottom: 5.35rem;
+    width: auto;
+    padding: 0.45rem 0.7rem 0.5rem;
+  }
+  /* 定位按钮：滑条上方靠右，和滑条同一列，不与球上的标签抢位置 */
+  .here-btn {
+    right: 0.7rem;
+    bottom: 10.6rem;
+  }
+
+  /* 底部城市卡：单行横向滚动（6 张卡在 390 宽里一列放不下） */
+  .hero-dock {
+    padding: 0.5rem 0.6rem 0.35rem;
+    gap: 0.25rem;
+  }
+  .dock-inner {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+    padding: 0.15rem 0.1rem 0.1rem;
+    gap: 0.4rem;
+  }
+  .dock-inner::-webkit-scrollbar { display: none; }
+  .dock-card {
+    flex: 0 0 auto;
+    min-width: 7.6rem;
+    padding: 0.4rem 0.7rem 0.4rem 0.8rem;
+    gap: 0 0.5rem;
+  }
+  .dock-time { font-size: 1.05rem; }
+  .dock-meta { font-size: 0.5625rem; }
 }
 
 /* ── 城市抽屉（左缘，默认收起） ────────────────────────── */
@@ -1741,6 +1835,15 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   border-color: rgb(46 230 197 / 0.55);
   transform: translateX(-2px);
 }
+/*
+ * 窄屏隐藏这个浮动返回键：它 fixed 在左下，正好压住正文最后两行
+ * （实测城市页压住「太阳」区块的日落时间）。页头的面包屑
+ * 「世界时钟 / 全部城市 / 北京」已经提供了等价的上一级入口。
+ */
+@media (max-width: 47.99rem) {
+  .global-back { display: none; }
+}
+
 .global-back:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
   outline-offset: 2px;
@@ -1990,7 +2093,14 @@ html[data-focus="1"] .focus-exit:hover {
 }
 
 @media (max-width: 47.99rem) {
-  .hunt-enter { top: auto; bottom: 4.6rem; right: 1rem; }
+  /* 窄屏曾经把「猎时钟」挪到 bottom: 4.6rem——正好落在滑条与城市卡之间，
+   * 压着时间漫游。改为留在右上角（文案右侧有净空），不参与底部堆叠。 */
+  .hunt-enter {
+    top: 3.15rem;
+    right: 0.85rem;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.75rem;
+  }
   .hunt-panel { top: 3.2rem; }
 }
 

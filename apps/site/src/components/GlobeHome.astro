@@ -20,8 +20,6 @@
  */
 import SiteNav from './SiteNav.astro';
 import { citySlugOf, listCities } from '@world-clock/tz-core';
-// 全量城市入口（ADR 0017）：主页只做构建期消费（算城市层的点），不进客户端闭包
-import { allCities } from '@world-clock/tz-core/all-cities';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -48,17 +46,31 @@ const base = lang === 'zh' ? '' : '/en';
 const CITY_DOT_BUDGET = 420;
 const CITY_DOT_PER_COUNTRY = 5;
 
-const cityDots = ((): [number, number, string, number][] => {
+const cityDots = ((): [string, number, number, string, number][] => {
   const byCountry = new Map<string, number>();
-  const picked: [number, number, string, number][] = [];
-  const sorted = [...allCities({ locale: lang })].sort((a, b) => b.population - a.population);
+  const picked: [string, number, number, string, number][] = [];
+  /*
+   * 只取**有城市页**的城市（`listCities` = featured，308 座）。
+   *
+   * 第 9 条反馈要求「这些点要能直接点，点了就像主要城市一样点亮」：
+   * 点亮的落点是城市页 slug，所以数据源必须是能查到的那一批。
+   * 早先用 allCities（921 座）取每国前 5，其中一大半没有城市页，
+   * 即使做了命中检测，点上去也只会静默失败。
+   */
+  const sorted = [...listCities({ locale: lang })].sort((a, b) => b.population - a.population);
   for (const c of sorted) {
     const seen = byCountry.get(c.countryCode) ?? 0;
     if (seen >= CITY_DOT_PER_COUNTRY) continue;
     byCountry.set(c.countryCode, seen + 1);
     const byPop = c.population >= 8_000_000 ? 3 : c.population >= 3_000_000 ? 2 : c.population >= 800_000 ? 1 : 0;
     const rank = seen === 0 ? Math.max(2, byPop) : byPop;
-    picked.push([Number(c.lat.toFixed(2)), Number(c.lng.toFixed(2)), lang === 'zh' ? c.city : c.cityEn, rank]);
+    picked.push([
+      c.slug,
+      Number(c.lat.toFixed(2)),
+      Number(c.lng.toFixed(2)),
+      lang === 'zh' ? c.city : c.cityEn,
+      rank,
+    ]);
     if (picked.length >= CITY_DOT_BUDGET) break;
   }
   return picked;
@@ -634,6 +646,8 @@ const starsB = starShadows(1337, 38);
       const list = globeList();
       if (!globe) return;
       globe.setCities(list);
+      // 已选城市的黄点要撤掉，同一位置换成薄荷点——这就是「点亮」
+      globe.setPicked(slugs);
       renderGlobeLabels(list);
       render();
     }
@@ -648,11 +662,30 @@ const starsB = starShadows(1337, 38);
       const el = root.querySelector<HTMLScriptElement>('[data-role="globe-city-dots"]');
       if (!el?.textContent) return;
       try {
-        const rows = JSON.parse(el.textContent) as [number, number, string, number][];
-        globe.setCityDots(rows.map(([lat, lng, name, rank]) => ({ lat, lng, name, rank })));
+        const rows = JSON.parse(el.textContent) as [string, number, number, string, number][];
+        globe.setCityDots(rows.map(([slug, lat, lng, name, rank]) => ({ slug, lat, lng, name, rank })));
       } catch {
         /* 城市层缺席，球体照常 */
       }
+    }
+
+    /**
+     * 城市区域（第 8 条反馈）：2140 个建成区多边形，76 KB 二进制。
+     *
+     * 懒加载而不是进首屏：默认视角根本不画城市层（zoom 0.68 < 阈值 0.70），
+     * 首屏就把 76 KB 拉下来纯属浪费。滚轮放大时再取，取不到也只是少一层。
+     */
+    function loadCityAreas(): void {
+      if (!globe) return;
+      const url = `${import.meta.env.BASE_URL}city-areas.bin`;
+      void import('../lib/city-areas')
+        .then((m) => m.loadCityAreas(url))
+        .then((set) => {
+          if (set && globe) globe.setCityAreas(set);
+        })
+        .catch(() => {
+          /* 城市区域缺席，点层照常 */
+        });
     }
 
     /* ── 「你在这里」（第 5 条反馈）─────────────────────────
@@ -741,6 +774,7 @@ const starsB = starShadows(1337, 38);
             handle.setBorderWeights([0.62, 0.9, 0.78]);
             syncGlobe();
             syncCityDots();
+            loadCityAreas();
             // 等进场推近动画（1.8s）走完再弹定位权限，别和镜头运动抢注意力
             window.setTimeout(locate, 1600);
             if (wantSpin) handle.setSpinMode('spin');
@@ -1306,7 +1340,16 @@ const starsB = starShadows(1337, 38);
         if (!id) return;
         if (slugs.includes(id)) removeCity(id);
         else addCity(id);
+        return;
       }
+
+      /* 城市层的黄点（第 9 条反馈）：canvas 里没有 DOM 元素，命中只能问渲染器。
+       * 点第二次取消选中，和球上标签同一套规则。 */
+      if (!target.closest('[data-role="globe-stage"]')) return;
+      const dotSlug = globe?.dotAt(event.clientX, event.clientY) ?? null;
+      if (!dotSlug) return;
+      if (slugs.includes(dotSlug)) removeCity(dotSlug);
+      else addCity(dotSlug);
     });
 
     /* ── 猎时钟挑战（批次4）─────────────────────────────────

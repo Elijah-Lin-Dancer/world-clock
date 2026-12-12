@@ -11,10 +11,23 @@
 - 构建期一次性任务，运行时零开销（shader 多一次采样）
 - 与海陆掩码共用同一套等距圆柱投影，UV 完全对齐
 
-数据源（公有领域，与 earth-mask.png 的 ne_50m_land 同源）：
-  ne_50m_admin_0_boundary_lines_land.geojson  国界线
+数据源：
+  ne_50m_admin_0_boundary_lines_land.geojson  国界线（公有领域）
   ne_50m_admin_0_countries.geojson            国家多边形（CONTINENT 字段）
   ne_10m_time_zones.geojson                   时区多边形
+  /tmp/cn-prov.json                           中国省级行政区划（中国官方口径）
+
+## 中国的国界必须换成官方口径
+
+Natural Earth 的国界是 de facto 口径：藏南被划在印度一侧、阿克赛钦的归属
+也与中国主张不一致。球面上照抄这份数据，等于在国际访问者面前替别人画
+我们的国界。所以这里做一次替换：
+
+  1. 用中国官方数据的国土多边形做掩码，把 Natural Earth 画在中国主张领土
+     **以内**的边界线全部删掉（藏南那段麦克马洪线就在其中）；
+  2. 用中国官方数据的国界补画：只保留落在 Natural Earth 边界走廊内（1.2°）
+     的段，这样海岸线不会被重复描一遍；
+  3. 九段线一并画进 R 通道。
 
 用法：
     python3 apps/site/scripts/gen-earth-borders.py \\
@@ -78,6 +91,23 @@ def paint(layer, geoms, width, value=255):
     return layer
 
 
+CN_GEO = "/tmp/cn-prov.json"
+
+
+def cn_geometry():
+    """中国官方口径的国土并集 + 九段线（DataV 100000_full.json）"""
+    data = load(CN_GEO)
+    provinces, dashes = [], None
+    for f in data["features"]:
+        if f["properties"].get("adcode") == "100000_JD":
+            dashes = shape(f["geometry"]).buffer(0)
+        else:
+            g = shape(f["geometry"]).buffer(0)
+            if not g.is_empty:
+                provinces.append(g)
+    return unary_union(provinces), dashes
+
+
 def main():
     borders_src, countries_src, tz_src, dst = sys.argv[1:5]
 
@@ -89,7 +119,29 @@ def main():
 
     # ── R 通道：国界 ──────────────────────────────────────
     border_lines = load(borders_src)["features"]
-    r = paint(Image.new("L", (W, H), 0), [shape(f["geometry"]) for f in border_lines], 4)
+    ne_borders = unary_union([shape(f["geometry"]) for f in border_lines])
+
+    # 中国：删掉外来的线，补上官方口径的线（见文件头说明）
+    cn_land, cn_dashes = cn_geometry()
+    ne_borders = ne_borders.difference(cn_land)
+    # 官方国界里只取「陆地国界」段：贴着 Natural Earth 已有边界走廊的才算数，
+    # 否则会把整条海岸线也描一遍，和底图的海岸线错开半个像素、变成双线。
+    cn_border = cn_land.boundary.intersection(ne_borders.buffer(1.2))
+    r = paint(Image.new("L", (W, H), 0), [ne_borders, cn_border], 4)
+    if cn_dashes is not None and not cn_dashes.is_empty:
+        # 九段线：细长面取中轴（与 country-maps 同一处理），画进国界通道
+        for poly in cn_dashes.geoms:
+            pts = list(poly.exterior.coords)
+            best, best_d = None, -1.0
+            for i in range(len(pts)):
+                for j in range(i + 1, len(pts)):
+                    d = (pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2
+                    if d > best_d:
+                        best_d, best = d, (pts[i], pts[j])
+            if best:
+                ImageDraw.Draw(r).line(
+                    [xy(*best[0]), xy(*best[1])], fill=255, width=4
+                )
 
     # ── G 通道：洲界（同洲合并 → 取环 → 裁到陆地内部） ──────
     by_continent = {}

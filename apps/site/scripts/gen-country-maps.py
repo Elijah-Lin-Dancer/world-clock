@@ -12,14 +12,22 @@
   4. 国界（亮线）
   5. 全部城市点（本站在收录的城市，含中文名）+ 人口 top N 的城市名
 
-## 为什么中国页没有国界与省界
+## 中国页：改用中国官方口径的数据画，而不是「不画」
 
-《地图管理条例》规定公开使用的地图须经审核；而 Natural Earth 的国界是
-de facto 口径（藏南等争议段与我国主张不一致）。把这样一份中国边界图
-发到公网上，是比「格陵兰被当国家」严重得多的问题。
-所以 `NO_POLITICAL_BORDER` 里的国家只画**时区色带 + 城市点 + 经纬网**：
-不画国界、不画省界，图下注明「示意」。信息上并不缺（城市一个不少），
-政治上零风险——这是本次刻意做的取舍，改动前请先想清楚。
+上一版因为 Natural Earth 的西段边界与我国主张不一致，干脆整幅不画国界。
+那是错的：**不画边界不等于没有问题，等于默认别人画的边界**。正确做法是
+换数据源——中国页改用**全国地理信息资源目录服务系统（DataV 版）的省级
+行政区划**（`100000_full.json`），它是国内通行的标准地图口径：
+
+  · 34 个省级行政区，含台湾省、香港特别行政区、澳门特别行政区
+  · 藏南地区属西藏自治区，阿克赛钦属新疆维吾尔自治区
+  · 南海诸岛与九段线（adcode 100000_JD）完整保留
+
+于是中国页和其余 16 国一样，画国土、省界、国界、城市点；区别只是数据源
+从 Natural Earth 换成中国官方数据。图幅包含南海诸岛，不做插图裁切——
+领土少画一块比版面难看严重得多。
+
+其余国家的边界仍用 Natural Earth（公有领域）。
 
 用法（数据源都是公有领域，与 earth-mask 同源）：
     cd /tmp && curl -sSLo ne_50m_admin_1_lines.geojson \\
@@ -46,16 +54,45 @@ TZ_GEO = Path("/tmp/ne_10m_time_zones.geojson")
 CITIES_TS = ROOT / "packages/tz-core/src/generated/cities.ts"
 CITIES_FULL_TS = ROOT / "packages/tz-core/src/generated/cities-full.ts"
 COUNTRIES_TS = ROOT / "packages/tz-core/src/generated/countries.ts"
+# 中国官方口径的省级行政区划（含台湾省、港澳、南海诸岛与九段线）
+CN_GEO = Path("/tmp/cn-prov.json")
 
 W = 1000
 PAD = 34
 SIMPLIFY = 0.12
+# 中国的边界要经得起看（藏南、阿克赛钦、南海诸岛都在图上），
+# 0.12°（13 km）会把喜马拉雅山脊抹成直线；0.03° 约 3 km，体积仍可控。
+CN_SIMPLIFY = 0.03
 
-# 只画时区 + 城市，不画任何政治边界（见文件头说明）
-NO_POLITICAL_BORDER = {"china"}
 
 # 城市名标注数量：再多就糊成一团
 LABEL_TOP = 12
+
+
+def load_cn():
+    """中国：官方口径的省级行政区划 → (国土并集, 各省, 省界并集, 九段线)
+
+    DataV 的 100000_full.json 是国内通行的标准地图数据，34 个省级行政区
+    （含台湾省、香港、澳门）加一条 adcode=100000_JD 的九段线。
+    其中 20 个省的几何有自交（GEOS 会报 side location conflict），
+    统一 buffer(0) 修一次再合并。
+    """
+    if not CN_GEO.exists():
+        raise SystemExit(
+            f"缺少 {CN_GEO}。先下载：\n"
+            "  curl -sSLo /tmp/cn-prov.json https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json"
+        )
+    data = json.loads(CN_GEO.read_text(encoding="utf-8"))
+    provinces, dashes = [], None
+    for f in data["features"]:
+        if f["properties"].get("adcode") == "100000_JD":
+            dashes = shape(f["geometry"]).buffer(0)
+        else:
+            g = shape(f["geometry"]).buffer(0)
+            if not g.is_empty:
+                provinces.append(g)
+    land = unary_union(provinces)
+    return land, provinces, unary_union([p.boundary for p in provinces]), dashes
 
 
 def slug_iso_map():
@@ -141,6 +178,27 @@ def lines_of(geom):
             yield r
 
 
+def dash_segments(geom):
+    """九段线：每个细长面取「最远点对」，作为该段的中轴。
+
+    面本身是 DataV 为了渲染方便画出来的窄条，中轴才是标准地图上的那条线。
+    点数 ≤ 41，暴力 O(n²) 足够。
+    """
+    polys = list(geom.geoms) if geom.geom_type == "MultiPolygon" else [geom]
+    out = []
+    for poly in polys:
+        pts = list(poly.exterior.coords)
+        best, best_d = None, -1.0
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                d = (pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2
+                if d > best_d:
+                    best_d, best = d, (pts[i], pts[j])
+        if best is not None and best_d > 0:
+            out.append(best)
+    return out
+
+
 def fmt(v):
     return f"{v:.1f}"
 
@@ -165,7 +223,12 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
         print(f"  ! {slug}: Natural Earth 里没有 {iso}", file=sys.stderr)
         return None
 
-    geom = unary_union([f["geometry"] for f in feats])
+    cn_parts = None
+    if iso == "CN":
+        geom, cn_provinces, adm_lines, cn_dashes = load_cn()
+        cn_parts = (cn_provinces, adm_lines, cn_dashes)
+    else:
+        geom = unary_union([f["geometry"] for f in feats])
     city_list = cities.get(iso, [])
     if not city_list:
         print(f"  ! {slug}: 没有城市", file=sys.stderr)
@@ -177,8 +240,6 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
     # 先算 bbox（国土 + 城市；城市可能在境外一点点，取并集）
     # bbox 只取「主体」：按面积覆盖 97% 的多边形部分算，避免新西兰被
     # Kermadec、Campbell 这类离岛（−8.5°…−52.6°）拉到 1:2.2 的细长条。
-    # 无边界版（中国）更彻底：直接按**城市点**取景——那里没有任何地理轮廓要交代，
-    # 硬把南海诸岛（3.8°N）算进来，只会让大陆挤在图的上面三分之一。
     parts = list(geom.geoms) if geom.geom_type == "MultiPolygon" else [geom]
     parts.sort(key=lambda g: -g.area)
     total = sum(g.area for g in parts) or 1.0
@@ -191,10 +252,14 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
     core = unary_union(keep)
 
     lngs, lats = [], []
-    if slug in NO_POLITICAL_BORDER:
-        core = None
-    else:
-        for ring in rings_of(core):
+    for ring in rings_of(core):
+        for lng, lat in ring:
+            lngs.append(unwrap(lng, ref_lng))
+            lats.append(lat)
+    # 九段线的最南段在 3.4°N，比国土并集的 3.8°N 还低——不并进取景，
+    # 最后一段会被图框裁掉，等于「少画一段」。
+    if cn_parts is not None and cn_parts[2] is not None:
+        for ring in rings_of(cn_parts[2]):
             for lng, lat in ring:
                 lngs.append(unwrap(lng, ref_lng))
                 lats.append(lat)
@@ -222,8 +287,8 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
         v = merc(lat) - merc(lat0_raw)
         return (PAD + u * scale, H - PAD - v * scale)
 
-    def path_of(geometry, simplify=True):
-        g = geometry.simplify(SIMPLIFY, preserve_topology=True) if simplify else geometry
+    def path_of(geometry, simplify=True, tol=SIMPLIFY):
+        g = geometry.simplify(tol, preserve_topology=True) if simplify else geometry
         parts = []
         for ring in rings_of(g):
             pts = [proj_point(lat, lng) for lng, lat in ring]
@@ -233,8 +298,8 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
             parts.append(d)
         return "".join(parts)
 
-    def line_path(geometry, simplify=True):
-        g = geometry.simplify(SIMPLIFY, preserve_topology=True) if simplify else geometry
+    def line_path(geometry, simplify=True, tol=SIMPLIFY):
+        g = geometry.simplify(tol, preserve_topology=True) if simplify else geometry
         parts = []
         for ln in lines_of(g):
             pts = [proj_point(lat, lng) for lng, lat in ln]
@@ -243,38 +308,47 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
             parts.append("M" + "L".join(fmt(x) + " " + fmt(y) for x, y in pts))
         return "".join(parts)
 
-    borderless = slug in NO_POLITICAL_BORDER
+    is_cn = cn_parts is not None
     pieces = []
     pieces.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
         f'role="img" aria-labelledby="t d"><title id="t">{slug} map</title>'
-        f'<desc id="d">Cities and time zones</desc>'
+        f'<desc id="d">{"Administrative map and cities" if iso == "CN" else "Cities and time zones"}</desc>'
     )
 
-    if borderless:
-        # 无边界版（中国）：经纬网 + 时区刻度 + 城市点，不画任何多边形。
-        # 曾经试过把时区多边形铺满整幅当色带——它的轮廓是「海域+陆地的行政带」，
-        # 看起来和国界没区别，等于换个方式发布了边界图，反而更糟。
-        for lat in range(-60, 81, 15):
-            if lat0_raw <= lat <= lat1_raw:
-                y = proj_point(lat, lng0)[1]
+    if is_cn:
+        """
+        中国：国土 + 省界 + 国界 + 九段线，数据全部来自国内标准地图口径。
+
+        和其余 16 国唯一的差别是数据源，不是「少画一层」——藏南、阿克赛钦、
+        台湾、南海诸岛都在官方数据的几何里，照画即可。
+        """
+        _cn_provinces, adm_lines, cn_dashes = cn_parts
+        # 国土：34 个省级行政区合并后的面
+        pieces.append(f'<path d="{path_of(geom, tol=CN_SIMPLIFY)}" fill="#2ee6c5" fill-opacity="0.10"/>')
+        # 省界（含台湾省、港澳的界线）
+        d = line_path(adm_lines, tol=CN_SIMPLIFY)
+        if d:
+            pieces.append(
+                f'<path d="{d}" fill="none" stroke="#e2f0ff" stroke-opacity="0.45" stroke-width="0.6"/>'
+            )
+        # 国界：合并面的外轮廓，比省界亮一档
+        d = line_path(geom.boundary, tol=CN_SIMPLIFY)
+        if d:
+            pieces.append(
+                f'<path d="{d}" fill="none" stroke="#e8f6ff" stroke-opacity="0.72" stroke-width="1.25"/>'
+            )
+        # 九段线：DataV 给的是**细长面**（每段约 1°×0.3°，最窄处只有几公里），
+        # 图幅 1°≈16px 时填充出来是 16×5 的小色块，简化后还会退化成三角形。
+        # 所以取每段「最远点对」的连线——形状上是每段的中轴，视觉上是标准地图
+        # 里那 10 条断续线；短了会断、粗了会连成一片，2.2px 刚好。
+        if cn_dashes is not None and not cn_dashes.is_empty:
+            for (a, b) in dash_segments(cn_dashes):
+                x1, y1 = proj_point(a[1], a[0])
+                x2, y2 = proj_point(b[1], b[0])
                 pieces.append(
-                    f'<line x1="0" y1="{fmt(y)}" x2="{W}" y2="{fmt(y)}" '
-                    f'stroke="#b9d6e3" stroke-opacity="0.26" stroke-width="0.75"/>'
-                )
-        for lng in range(-180, 181, 15):
-            u = unwrap(lng, ref_lng)
-            if lng0 <= u <= lng1:
-                x = PAD + (u - lng0) * scale
-                pieces.append(
-                    f'<line x1="{fmt(x)}" y1="0" x2="{fmt(x)}" y2="{H}" '
-                    f'stroke="#b9d6e3" stroke-opacity="0.30" stroke-width="0.75" stroke-dasharray="4 5"/>'
-                )
-                offset = int(round(lng / 15))
-                tag = f"UTC{offset:+d}"
-                pieces.append(
-                    f'<text x="{fmt(x + 4)}" y="18" font-family="ui-monospace, SFMono-Regular, monospace" '
-                    f'font-size="12" fill="#9dc4d4">{tag}</text>'
+                    f'<line x1="{fmt(x1)}" y1="{fmt(y1)}" x2="{fmt(x2)}" y2="{fmt(y2)}" '
+                    f'stroke="#e8f6ff" stroke-opacity="0.85" stroke-width="2.2" stroke-linecap="round"/>'
                 )
     else:
         pieces.append(f'<path d="{path_of(geom)}" fill="#2ee6c5" fill-opacity="0.07"/>')
@@ -313,18 +387,6 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
 
     # 城市点 + 城市名
     labels = []
-    if borderless:
-        # 无边界版没有国土形状，靠密度自己"长"出轮廓：每个点先铺一层很淡的光晕，
-        # 密集的城市群（华北、长三角、珠三角）自然连成光带——像夜间灯光图。
-        # 光晕纯装饰，不含任何地理边界信息。
-        for c in city_list:
-            x, y = proj_point(c["lat"], c["lng"])
-            if not (0 <= x <= W and 0 <= y <= H):
-                continue
-            rr = 9.0 if c["pop"] >= 2_000_000 else 6.0
-            pieces.append(
-                f'<circle cx="{fmt(x)}" cy="{fmt(y)}" r="{rr}" fill="#ffd27a" fill-opacity="0.10"/>'
-            )
     # 点按人口升序画（小城在下、大城压在上面），名字另按人口**降序**取 top N。
     # 曾经两件事共用一个循环：升序的 idx<12 取到的是「最小的 12 座城」，
     # 于是每张图上标的全是没人认识的小地名，北京上海一个没有。
@@ -434,7 +496,7 @@ def main():
             "width": W,
             "height": height,
             "cities": n,
-            "borderless": slug in NO_POLITICAL_BORDER,
+            "official": iso == "CN",
         }
 
     # 版面需要真实宽高（否则 img 无尺寸 → 加载时整页跳一下）
