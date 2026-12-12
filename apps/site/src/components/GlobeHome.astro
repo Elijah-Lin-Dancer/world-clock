@@ -475,7 +475,8 @@ const starsB = starShadows(1337, 38);
       if (h > 0) root.style.setProperty('--dock-clear', `${Math.round(h + 8)}px`);
     };
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncDockClear).observe(dock);
-    syncDockClear();
+    // ResizeObserver 首次回调会在布局后给出真实高度；这里不再同步量一次，
+    // 避免在首屏脚本里强制 reflow。CSS 有 6.4rem 兜底值。
 
     function renderDock(): void {
       dockList.innerHTML = slugs
