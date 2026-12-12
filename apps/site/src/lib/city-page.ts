@@ -97,13 +97,31 @@ export function cityPageHeading(
   lang: Lang,
 ): string {
   return model.disambiguator
-    ? tf(lang, 'citypage.h1Dup', { city: model.city, country: model.disambiguator })
+    ? tf(lang, 'citypage.h1Dup', { city: model.city, country: shortPlaceName(model.disambiguator) })
     : tf(lang, 'citypage.h1', { city: model.city });
+}
+
+/**
+ * 属地短名：`United Kingdom (Cayman Islands)` → `Cayman Islands`。
+ *
+ * 标题里写「英国（开曼群岛）」既长又把属地放在括号里，用户扫搜索结果时
+ * 先看到的是宗主国；城市页的消歧信息应该先是用户要找的那块地方。
+ * 正文与结构化数据仍保留完整的 `country`，这里只改标题/h1 的消歧词。
+ */
+function shortPlaceName(country: string): string {
+  const territory = country.match(/\(([^)]+)\)\s*$/)?.[1]?.trim();
+  return territory || country;
 }
 
 /** 城市页的 `<title>`：`{h1} — {站点名}`。 */
 export function cityPageTitle(model: Pick<CityPageModel, 'city' | 'disambiguator'>, lang: Lang): string {
-  return `${cityPageHeading(model, lang)} — ${t(lang, 'site.title')}`;
+  const heading = cityPageHeading(model, lang);
+  const suffix = ` — ${t(lang, 'site.title')}`;
+  // 消歧城市偶尔会顶到 65 字符：改用「城市, 属地」的短标题，保住城市与属地两个检索词。
+  if (heading.length + suffix.length > 65 && model.disambiguator) {
+    return `${model.city}, ${shortPlaceName(model.disambiguator)}${suffix}`;
+  }
+  return `${heading}${suffix}`;
 }
 
 /**

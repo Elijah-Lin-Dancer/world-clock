@@ -308,7 +308,7 @@ const starsB = starShadows(1337, 38);
     type CityMeta,
   } from '@world-clock/tz-core';
   import { deltaLabel } from '../lib/time-format';
-  import { CITY_PHOTOS, hasCityPhoto } from '../lib/city-photos';
+  import { webGLSupport } from '../lib/webgl-support';
   import { creditParts } from '../lib/credit';
   import { plainText } from '../lib/plain-text';
   import {
@@ -322,7 +322,6 @@ const starsB = starShadows(1337, 38);
 
   type GlobeCity = import('../lib/globe').GlobeCity;
   type GlobeHandle = import('../lib/globe').GlobeHandle;
-
   const root = document.getElementById('globe-home');
   if (root) void init(root);
 
@@ -361,16 +360,21 @@ const starsB = starShadows(1337, 38);
      * 不认识的 slug 先留着：全量库就绪后 metaBySlug 才能解析扩展城，
      * 解析不了的城市不上球不上 dock（globeList / renderDock 都会跳过）。
      */
+    let hasUrlState = false;
     {
       const params = new URLSearchParams(window.location.search);
       const c = params.get('c');
       if (c) {
         slugs = c.split(',').map((s) => s.trim()).filter(Boolean).slice(0, MAX_CITIES);
+        hasUrlState = slugs.length > 0;
       } else {
         const legacy = [params.get('a') ?? params.get('city'), params.get('b')]
           .filter((s): s is string => Boolean(s))
           .slice(0, MAX_CITIES);
-        if (legacy.length > 0) slugs = legacy;
+        if (legacy.length > 0) {
+          slugs = legacy;
+          hasUrlState = true;
+        }
       }
     }
 
@@ -378,19 +382,50 @@ const starsB = starShadows(1337, 38);
     const staticMetas = new Map<string, CityMeta>();
     for (const meta of listCities({ locale: lang })) staticMetas.set(meta.slug, meta);
     let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
-    void import('@world-clock/tz-core/all-cities')
-      .then((mod) => {
-        fullLib = mod;
-        // 全量库就绪后重画一次：扩展城的元数据这才拿得到
-        syncGlobe();
-        renderDock();
-      })
-      .catch(() => {
-        /* 全量库加载失败不是致命的：featured 城市照常可用 */
-      });
+    const loadFullCityLib = (): void => {
+      void import('@world-clock/tz-core/all-cities')
+        .then((mod) => {
+          fullLib = mod;
+          // 全量库就绪后重画一次：扩展城的元数据这才拿得到
+          syncGlobe();
+          renderDock();
+        })
+        .catch(() => {
+          /* 全量库加载失败不是致命的：featured 城市照常可用 */
+        });
+    };
+    // 分享链接里的扩展城必须尽快解析；没有参数时把 15KB 全量表推迟到空闲，
+    // 首屏只带 featured 309 城，避免与地球/时钟抢主线程。
+    if (hasUrlState) {
+      loadFullCityLib();
+    } else if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(loadFullCityLib, { timeout: 6000 });
+    } else {
+      window.setTimeout(loadFullCityLib, 1500);
+    }
 
     const metaBySlug = (slug: string): CityMeta | null =>
       fullLib?.cityMetaBySlug(slug, { locale: lang }) ?? staticMetas.get(slug) ?? null;
+
+    // 736 张照片的作者/许可表约 200KB，只在信息面板真正需要时加载；
+    // 进首屏闭包会把 TBT 顶到 300ms 以上。
+    type CityPhotos = typeof import('../lib/city-photos');
+    let photoLib: CityPhotos | null = null;
+    let photoLibLoading = false;
+    function loadPhotoLib(): void {
+      if (photoLib || photoLibLoading) return;
+      photoLibLoading = true;
+      void import('../lib/city-photos').then((mod) => {
+        photoLib = mod;
+        photoLibLoading = false;
+        // 面板已经打开时补上照片与署名，不让用户手动关开一次才看到。
+        const slug = root.dataset.infoSlug;
+        if (slug) renderInfo(slug);
+      }).catch(() => {
+        // 照片表加载失败就保持文字卡；下次打开信息卡时还会再试。
+        photoLibLoading = false;
+      });
+    }
 
     /* ── 时间格式化（展示层） ────────────────────────────── */
 
@@ -733,11 +768,11 @@ const starsB = starShadows(1337, 38);
       const canvas = stage?.querySelector<HTMLCanvasElement>('[data-role="globe-canvas"]');
       if (!stage || !canvas) return;
 
-      const hasWebGL = htmlHasWebGL();
+      const webgl = webGLSupport();
       const markUnsupported = (): void => {
         stage.dataset.globeState = 'unsupported';
       };
-      if (!hasWebGL) {
+      if (!webgl.available || webgl.software) {
         markUnsupported();
         return;
       }
@@ -787,15 +822,6 @@ const starsB = starShadows(1337, 38);
           console.error('[globe] 初始化失败', err);
           markUnsupported();
         });
-    }
-
-    function htmlHasWebGL(): boolean {
-      try {
-        const probe = document.createElement('canvas');
-        return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
-      } catch {
-        return false;
-      }
     }
 
     /* ── 飞行弧线（批次3）─────────────────────────────────
@@ -1172,7 +1198,8 @@ const starsB = starShadows(1337, 38);
       const dst = at.isDST ? tr('info.dstOn') : tr('info.dstOff');
       const cityHref = `${base}/city/${encodeURIComponent(meta.slug)}/`;
       // 有横幅图才渲染 <img>；没有就走渐变 + 首位字水印，不留破图。
-      const photo = hasCityPhoto(meta.slug) ? CITY_PHOTOS[meta.slug] : null;
+      const photo = photoLib?.hasCityPhoto(meta.slug) ? photoLib.CITY_PHOTOS[meta.slug] : null;
+      if (!photoLib) loadPhotoLib();
       // 图片放在站点根（public 是部署根），不能带语言前缀——否则 /en/ 页会去请求
       // /en/city-photos/x.webp 直接 404。路由前缀（base）与静态资源根是两回事。
       const photoUrl = `${import.meta.env.BASE_URL}city-photos/${meta.slug}.webp`;
@@ -1226,6 +1253,7 @@ const starsB = starShadows(1337, 38);
     function openInfo(slug: string): void {
       if (huntMode && !huntOver) return; // 挑战模式不开卡（防泄题/误触）
       infoSlug = slug;
+      root.dataset.infoSlug = slug;
       renderInfo(slug);
       infoPanel.hidden = false;
       infoPanel.dataset.open = '1';
@@ -1235,6 +1263,7 @@ const starsB = starShadows(1337, 38);
 
     function closeInfo(): void {
       infoSlug = null;
+      delete root.dataset.infoSlug;
       infoPanel.hidden = true;
       delete infoPanel.dataset.open;
     }

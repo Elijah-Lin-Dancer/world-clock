@@ -1,0 +1,39 @@
+---
+/**
+ * 静态时钟落地页（中文）：`/clock/<slug>/`。
+ *
+ * 只给人口前 50 城生成：解决「分享链接 / 爬虫 / 无 JS 用户打开永远是默认两城」
+ * 的长尾问题，同时不把 921 城全部复制成两套 HTML。其余城市仍走
+ * `/clock?city=<slug>`，有 JS 时行为完全一致。
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ClockApp from '../../components/ClockApp.astro';
+import { cityNameCollisions, cityPageHeading } from '../../lib/city-page';
+import { topClockCities } from '../../lib/clock-landing';
+import { toolGraph } from '../../lib/seo';
+import { altPath, tf } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return topClockCities('zh').map((city) => ({ params: { slug: city.slug }, props: { city } }));
+}
+
+interface Props { city: ReturnType<typeof topClockCities>[number] }
+const lang = 'zh' as const;
+const { city } = Astro.props;
+const disambiguator = cityNameCollisions(lang).has(city.city) ? city.country : null;
+const heading = cityPageHeading({ city: city.city, disambiguator }, lang);
+const title = `${tf(lang, 'clock.cityTitle', { city: city.city })} — ${tf(lang, 'site.title', {})}`;
+const description = tf(lang, 'clock.cityDesc', { city: city.city });
+const altHref = altPath('en', Astro.url.pathname);
+const counterpart = city.slug === 'shanghai' ? 'london' : 'shanghai';
+const ld = toolGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <ClockApp
+    lang={lang}
+    altHref={altHref}
+    initialSlugs={[city.slug, counterpart]}
+    heading={heading}
+    staticTime
+  />
+</BaseLayout>

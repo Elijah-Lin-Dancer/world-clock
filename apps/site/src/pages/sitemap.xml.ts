@@ -11,6 +11,7 @@ import { allCitySlugs, allCountrySlugs, allZoneSlugs } from '@world-clock/tz-cor
 // ADR 0017：城市条目要走全量入口（模块加载即注册扩展城），否则 sitemap 只有 309 城
 import '@world-clock/tz-core/all-cities';
 import { guideSlugs } from '../lib/guides';
+import { topClockCities } from '../lib/clock-landing';
 import { SITE_URL } from '../config';
 
 const abs = (path: string): string => new URL(path, SITE_URL).href;
@@ -45,6 +46,10 @@ export const GET: APIRoute = async () => {
   pair('/converter/', '/en/converter/', '0.7', 'monthly');
   pair('/meeting/', '/en/meeting/', '0.7', 'monthly');
   pair('/clock/', '/en/clock/', '0.7', 'monthly');
+  // 前 50 城的静态时钟落地页：与 /clock/ 同一工具，但 URL 自带城市身份。
+  for (const { slug } of topClockCities('zh')) {
+    pair(`/clock/${slug}/`, `/en/clock/${slug}/`, '0.65', 'daily');
+  }
   pair('/earth/', '/en/earth/', '0.7', 'monthly');
   pair('/cities/', '/en/cities/', '0.8', 'weekly');
   pair('/guides/', '/en/guides/', '0.8', 'weekly');

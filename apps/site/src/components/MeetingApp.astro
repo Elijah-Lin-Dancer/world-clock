@@ -116,7 +116,11 @@ const hours = [0, 6, 12, 18, 24];
         {initial.slots.map((s) => (
           <div class="card p-3 text-sm leading-relaxed">{s.text}</div>
         ))}
-        {initial.slots.length === 0 && <p class="text-sm text-ink-dim">{t(lang, 'meeting.noOverlap')}</p>}
+        {initial.slots.length === 0 && (
+          <p class="whitespace-pre-line text-sm leading-relaxed text-ink-dim">
+            {initial.gap || t(lang, 'meeting.noOverlapHint')}
+          </p>
+        )}
       </div>
       <p class="mt-3 text-xs leading-relaxed text-ink-faint">{t(lang, 'meeting.inviteHint')}</p>
     </section>
@@ -129,6 +133,7 @@ const hours = [0, 6, 12, 18, 24];
 <script>
   import { meetingModel } from '../lib/meeting';
   import { detectVisitorZone, parsePick, shareQuery, visitorView } from '../lib/meeting-share';
+  import { enhanceCitySelects } from '../lib/city-picker';
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
@@ -212,9 +217,10 @@ const hours = [0, 6, 12, 18, 24];
     };
     function renderCities(): void {
       citiesEl.innerHTML = zoneValues.map((v, i) => `<div class="flex items-center gap-2 mt-city" data-idx="${i}">
-        <select class="conv-select mt-city-sel min-w-0 flex-1" aria-label="${esc(tr('meeting.participant'))}">${opts(v)}</select>
+        <select class="conv-select mt-city-sel min-w-0 flex-1" data-city-select aria-label="${esc(tr('meeting.participant'))}">${opts(v)}</select>
         <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint" aria-label="${esc(tr('meeting.remove'))} · ${esc(v)}">${esc(tr('meeting.remove'))}</button>
       </div>`).join('');
+      enhanceCitySelects(citiesEl, { lang, messages: msg });
     }
     function syncUrl(): void {
       const p = new URLSearchParams();
@@ -270,7 +276,7 @@ const hours = [0, 6, 12, 18, 24];
               <button type="button" class="mt-pick shrink-0 rounded-full border px-3 py-1 text-xs ${pick === i ? 'border-mint text-mint' : 'border-line text-ink-dim hover:border-mint/50 hover:text-mint'}" data-i="${i}">${esc(pick === i ? tr('meeting.recommended') : tr('meeting.recommend'))}</button>
             </div>
           </div>`).join('')
-        : `<p class="text-sm text-ink-dim">${esc(tr('meeting.noOverlap'))}</p>`;
+        : `<p class="whitespace-pre-line text-sm leading-relaxed text-ink-dim">${esc(model.gap || tr('meeting.noOverlapHint'))}</p>`;
       copyText = model.slots.map((s) => s.text).join('\n\n');
       // 无重叠时 calendar 仍是一个合法的空 VCALENDAR，但导出一个没有 VEVENT 的
       // 文件对用户没有意义；把按钮置灰，并且不留下可下载的字符串。

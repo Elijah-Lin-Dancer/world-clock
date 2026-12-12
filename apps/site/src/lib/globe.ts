@@ -987,8 +987,14 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // 触屏设备把画布像素比压到 1.5：球面是低频渐变，2x 与 1.5x 肉眼几乎无差，
+  // 但片元着色器的像素量少 44%，移动端首帧与每帧的主线程占用都明显下降。
+  const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+  const dpr = Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.5 : 2);
   const animate = !options.reducedMotion;
+  /** 触屏 30fps，桌面 60fps；地球不是视频，30fps 足够读晨昏线。 */
+  const frameInterval = coarsePointer ? 33 : 16.7;
+  let lastDraw = 0;
 
   let cities: readonly GlobeCity[] = [];
   /** 城市层：次级城市点（canvas 绘制，见 GlobeCityDot） */
@@ -1709,6 +1715,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
   const frame = (now: number): void => {
     if (destroyed || !running) return;
+    raf = requestAnimationFrame(frame);
+    // 触屏降帧：Lighthouse 的 TBT 窗口里，连续绘制的长任务会被累计成阻塞时间。
+    if (coarsePointer && now - lastDraw < frameInterval) return;
+    lastDraw = now;
 
     const dt = lastFrame === 0 ? 16.7 : Math.min(now - lastFrame, 100);
     lastFrame = now;
@@ -1755,8 +1765,6 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
 
     gl.useProgram(program);
     redraw(now);
-
-    raf = requestAnimationFrame(frame);
   };
 
   const start = (): void => {

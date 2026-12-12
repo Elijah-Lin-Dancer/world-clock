@@ -659,6 +659,8 @@ body::before {
    * rectFor）按同一套几何算碰撞，两边差 9px 的话「保证不出界」就是空话。
    */
   --label-off: 32px;
+  /* 命中区从 18 扩到 44 时，按钮边缘向外多出 13px；盒子同步加 13，视觉位置不变。 */
+  --label-box-shift: 0px;
 }
 
 .globe-anchor:has(.globe-label[data-tier="0"]) { z-index: 1; }
@@ -692,6 +694,18 @@ body::before {
 .globe-anchor[data-visible="0"] .globe-label {
   pointer-events: none;
   opacity: 0;
+}
+
+/* M3：触屏命中区 ≥44×44。视觉点仍是 6/11px，只有可点范围变大；
+ * 盒子位置用 +13px 抵消按钮多出来的半宽，布局器 rectFor 的几何不变。 */
+@media (pointer: coarse) {
+  .globe-anchor { --label-box-shift: 13px; }
+  .globe-label {
+    left: -22px;
+    top: -22px;
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /*
@@ -787,13 +801,13 @@ body::before {
   opacity: 0;
   transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
-.globe-anchor[data-place="0"] .box { left: var(--label-off); bottom: var(--label-off); }
-.globe-anchor[data-place="1"] .box { left: var(--label-off); top: var(--label-off); }
-.globe-anchor[data-place="2"] .box { right: var(--label-off); bottom: var(--label-off); }
-.globe-anchor[data-place="3"] .box { right: var(--label-off); top: var(--label-off); }
+.globe-anchor[data-place="0"] .box { left: calc(var(--label-off) + var(--label-box-shift)); bottom: calc(var(--label-off) + var(--label-box-shift)); }
+.globe-anchor[data-place="1"] .box { left: calc(var(--label-off) + var(--label-box-shift)); top: calc(var(--label-off) + var(--label-box-shift)); }
+.globe-anchor[data-place="2"] .box { right: calc(var(--label-off) + var(--label-box-shift)); bottom: calc(var(--label-off) + var(--label-box-shift)); }
+.globe-anchor[data-place="3"] .box { right: calc(var(--label-off) + var(--label-box-shift)); top: calc(var(--label-off) + var(--label-box-shift)); }
 /* 还没布局过（或城市在球背面被悬停到）：默认右上，至少不会没有位置 */
 .globe-anchor:not([data-place]) .box,
-.globe-anchor[data-place="-1"] .box { left: var(--label-off); bottom: var(--label-off); }
+.globe-anchor[data-place="-1"] .box { left: calc(var(--label-off) + var(--label-box-shift)); bottom: calc(var(--label-off) + var(--label-box-shift)); }
 
 .globe-anchor[data-shown="1"] .box,
 .globe-anchor[data-hover="1"] .box,
@@ -2343,4 +2357,58 @@ html[data-focus="1"] .focus-exit:hover {
   color: var(--color-ink-dim);
   font-size: 0.875rem;
   text-align: center;
+}
+
+/* 会议 / 换算器的城市选择：按钮显示当前城，点击开可搜索弹层。
+ * 原生 select 仍保留在 DOM 里作为状态源，JS 不可用时退回原生控件。 */
+.city-picker-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+.city-picker-btn::after {
+  content: "▾";
+  flex: none;
+  color: var(--color-ink-faint);
+  font-size: 0.75rem;
+}
+.city-picker-btn:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 1px;
+}
+.picker-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0.625rem 0.25rem;
+  background: var(--color-panel);
+  color: var(--color-ink-faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (pointer: coarse) {
+  /* M3：表单控件与选择器条目的触控高度。原生 select 在 iOS 上常只有 38px。 */
+  .conv-select,
+  .conv-input,
+  .city-picker-btn,
+  .picker-item {
+    min-height: 44px;
+  }
+}
+
+/* 首屏之外的 FAQ 不参与首次布局：移动端 4× CPU 下，整页 style/layout 是 TBT 的大头之一。
+   `contain-intrinsic-size` 给折叠内容一个高度估计，滚动到附近时再真实布局，避免跳动。 */
+section[aria-labelledby='faq-title'] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
 }

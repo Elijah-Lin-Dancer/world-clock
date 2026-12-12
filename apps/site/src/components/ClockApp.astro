@@ -9,7 +9,10 @@
  * 布局顺序按 M1 判据倒推：首屏第一眼是「两个城市 + 两个时间」，
  * 第二眼是「重叠时段」，第三眼是「复制按钮」——不需要滚动，不需要读说明。
  */
-import { cityByZone, citySlugOf } from '@world-clock/tz-core';
+import { cityByZone, citySlugOf, zonedAt } from '@world-clock/tz-core';
+import { hhmm } from '@world-clock/tz-core/time';
+import { cityMetaBySlug } from '@world-clock/tz-core/all-cities';
+import { BUILD_INSTANT } from '../lib/zone-page';
 import ThemeToggle from './ThemeToggle.astro';
 import GlobePanel from './GlobePanel.astro';
 import FaqSection from './FaqSection.astro';
@@ -19,9 +22,16 @@ interface Props {
   lang: Lang;
   /** 语言切换目标地址 */
   altHref: string;
+  /** 静态落地页的两个城市 slug；缺省用北京 × 伦敦 */
+  initialSlugs?: readonly string[];
+  /** 静态落地页：把构建时刻写进 HTML，无 JS 也能读到时间 */
+  staticTime?: boolean;
+  /** 静态落地页的 h1；缺省用工具页标题 */
+  heading?: string;
 }
 
 const { lang, altHref } = Astro.props;
+const heading = Astro.props.heading ?? t(lang, 'hero.title');
 const messages = messagesFor(lang);
 
 /**
@@ -31,8 +41,15 @@ const messages = messagesFor(lang);
  * 新用户第一眼看到「没有重叠」会以为产品坏了；北京×伦敦留出 16:00–18:00 的两小时窗口，
  * 一眼就能看懂这产品在解决什么。等 M1.5 的地球上线后，默认组合再按用户时区猜。
  */
-const initialZones = ['Asia/Shanghai', 'Europe/London'] as const;
-const initialCities = initialZones.map((zone) => cityByZone(zone, { locale: lang }));
+const fallbackZones = ['Asia/Shanghai', 'Europe/London'] as const;
+const slugs = (Astro.props.initialSlugs?.length === 2 ? Astro.props.initialSlugs : ['shanghai', 'london']) as readonly [string, string];
+const initialCities = slugs.map((slug, index) =>
+  cityMetaBySlug(slug, { locale: lang }) ?? cityByZone(fallbackZones[index]!, { locale: lang }),
+);
+const initialZones = initialCities.map((city, index) => (city?.zone as string | undefined) ?? fallbackZones[index]!);
+const staticTimes = Astro.props.staticTime
+  ? initialZones.map((zone) => zonedAt(zone, BUILD_INSTANT))
+  : null;
 const workStart = 9;
 const workEnd = 18;
 ---
@@ -42,6 +59,7 @@ const workEnd = 18;
   class="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pb-8 pt-6 sm:px-8"
   data-lang={lang}
   data-zones={JSON.stringify(initialZones)}
+  data-slugs={JSON.stringify(slugs)}
   data-work-start={workStart}
   data-work-end={workEnd}
 >
@@ -67,7 +85,7 @@ const workEnd = 18;
   <section class="mt-5 sm:mt-14">
     <p class="label">{t(lang, 'hero.kicker')}</p>
     <h1 class="page-title-lg mt-2.5 max-w-2xl sm:mt-3">
-      {t(lang, 'hero.title')}
+      {heading}
     </h1>
     <p class="page-sub mt-2.5 max-w-xl sm:mt-4">
       {t(lang, 'hero.subtitle')}
@@ -103,7 +121,7 @@ const workEnd = 18;
           </button>
 
           <div class="clock mt-1.5 text-[1.75rem] font-semibold sm:mt-3 sm:text-[3.25rem]" data-role="time">
-            --:--
+            {staticTimes ? hhmm(staticTimes[index]!.local) : '--:--'}
           </div>
 
           <div class="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-dim">
@@ -124,7 +142,7 @@ const workEnd = 18;
             点起来也会被 button 抢走。这里单独一行，比塞进标题行更不容易误点。
           */}
           <a
-            href={`${lang === 'zh' ? '' : '/en'}/city/${citySlugOf(initialZones[index]) ?? ''}`}
+            href={`${lang === 'zh' ? '' : '/en'}/city/${slugs[index] ?? citySlugOf(initialZones[index]) ?? ''}`}
             class="mt-2 inline-flex items-center gap-1 text-xs text-ink-faint no-underline transition-colors hover:text-mint"
             data-role="city-link"
           >
@@ -326,6 +344,7 @@ const workEnd = 18;
   } from '@world-clock/tz-core';
 
   import { unlockInStorage } from '../lib/game-storage';
+  import { webGLSupport } from '../lib/webgl-support';
   import { dstTransitionFacts } from '../lib/dst-note';
 
   type Lang = 'zh' | 'en';
@@ -354,7 +373,8 @@ const workEnd = 18;
      * 扩展城（如深圳）与 zone 代表城（北京）同 zone 不同城，只存 zone 会显示错城市。
      * 未加载全量表前为 null，展示回退 zone 代表城。
      */
-    const slotSlugs: (string | null)[] = zones.map((zone) => citySlugOf(zone) ?? null);
+    const initialSlugValues = JSON.parse(root.dataset.slugs ?? '[]') as (string | null)[];
+    const slotSlugs: (string | null)[] = zones.map((zone, index) => initialSlugValues[index] ?? citySlugOf(zone) ?? null);
     /** 语言前缀。城市页链接与「回到首页」共用，避免两处各拼一遍 */
     const basePath = lang === 'zh' ? '' : '/en';
 
@@ -453,17 +473,28 @@ const workEnd = 18;
      * init 后异步加载，加载完成前一切照旧（core 309 城），完成后重渲染一次。
      */
     let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
-    void (async () => {
-      try {
-        fullLib = await import('@world-clock/tz-core/all-cities');
-      } catch {
-        // 加载失败不致命：core 309 城照常可用
-      }
-      // 全量库就绪后：① 还原 URL（扩展城 slug 这时才解析得了）②重渲染
-      restoreFromUrl(fullLib!);
-      render();
-      syncGlobe();
-    })();
+    const loadFullCityLib = (): void => {
+      void (async () => {
+        try {
+          fullLib = await import('@world-clock/tz-core/all-cities');
+        } catch {
+          // 加载失败不致命：core 309 城照常可用
+        }
+        // 全量库就绪后：① 还原 URL（扩展城 slug 这时才解析得了）②重渲染
+        restoreFromUrl(fullLib!);
+        render();
+        syncGlobe();
+      })();
+    };
+    // 扩展城链接（?a= / ?b=）必须尽快还原；没有参数时，15KB 全量城市表不该和首屏
+    // 抢主线程——静态落地页尤其如此。推迟到空闲，TBT 窗口内只保留核心 309 城。
+    if (wanted.some(Boolean)) {
+      loadFullCityLib();
+    } else if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(loadFullCityLib, { timeout: 6000 });
+    } else {
+      window.setTimeout(loadFullCityLib, 1500);
+    }
 
     /** 槽位城市元数据：优先按 slug（扩展城），回退 zone 代表城（全量表未就绪时） */
     function cityMetaForSlot(index: number): CityMeta | undefined {
@@ -1269,14 +1300,10 @@ const workEnd = 18;
       const canvas = stage?.querySelector<HTMLCanvasElement>('[data-role="globe-canvas"]');
       if (!stage || !canvas) return;
 
-      const hasWebGL = (() => {
-        try {
-          const probe = document.createElement('canvas');
-          return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
-        } catch {
-          return false;
-        }
-      })();
+      // 软件光栅器（SwiftShader / llvmpipe）能跑 WebGL，但每帧要几十到上百毫秒；
+      // 真机一旦落到软件渲染，3D 地球只会拖垮页面。此时保留静态地球占位，
+      // 这是 M4「地球不进首屏关键路径」的降级路径，不是失败。
+      const webgl = webGLSupport();
 
       // 降级时把「拖动旋转」换掉：那个提示在没有球的时候是骗人的。
       // 这里只改状态属性，文案切换交给 CSS——降级与否只有一个事实来源。
@@ -1284,7 +1311,7 @@ const workEnd = 18;
         stage.dataset.globeState = 'unsupported';
       };
 
-      if (!hasWebGL) {
+      if (!webgl.available || webgl.software) {
         markUnsupported();
         return;
       }

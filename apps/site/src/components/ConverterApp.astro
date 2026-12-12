@@ -79,7 +79,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
       <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <label class="block">
           <span class="label">{t(lang, 'converter.fromLabel')}</span>
-          <select id="conv-from" class="conv-select mt-1.5 w-full" aria-label={t(lang, 'converter.fromLabel')}>
+          <select id="conv-from" data-city-select class="conv-select mt-1.5 w-full" aria-label={t(lang, 'converter.fromLabel')}>
             {cityOptions.map((c) => (
               <option value={c.zone} selected={c.zone === defaultFrom}>{c.city} · {c.country}</option>
             ))}
@@ -133,6 +133,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
 
 <script>
   import { convertAt, parseLocalInput, dayLabel } from '../lib/converter';
+  import { enhanceCitySelects } from '../lib/city-picker';
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang as 'zh' | 'en') === 'en' ? 'en' : 'zh';
@@ -196,13 +197,14 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
 
     function targetRow(value: string, idx: number): string {
       return `<div class="conv-target flex items-center gap-2" data-idx="${idx}">
-        <select class="conv-select conv-target-sel min-w-0 flex-1" aria-label="${esc(tr('converter.selectCity'))}">${optionsHtml(value)}</select>
+        <select class="conv-select conv-target-sel min-w-0 flex-1" data-city-select aria-label="${esc(tr('converter.selectCity'))}">${optionsHtml(value)}</select>
         <button type="button" class="conv-remove shrink-0 text-xs text-ink-faint hover:text-mint" aria-label="${esc(tr('converter.remove'))}">${esc(tr('converter.remove'))}</button>
       </div>`;
     }
 
     function renderTargets(): void {
       targetsEl.innerHTML = targetValues.map(targetRow).join('');
+      enhanceCitySelects(root, { lang, messages: msg });
     }
 
     function syncUrl(): void {

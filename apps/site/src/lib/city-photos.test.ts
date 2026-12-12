@@ -69,10 +69,11 @@ describe('城市横幅图契约', () => {
     }
   });
 
-  it('信息卡接线：命中查表、未命中降级、图挂了也有兜底', () => {
+  it('信息卡接线：照片表按需加载、命中查表、未命中降级、图挂了也有兜底', () => {
     const home = readFileSync(join(siteRoot, 'src/components/GlobeHome.astro'), 'utf8');
-    expect(home).toContain("import { CITY_PHOTOS, hasCityPhoto } from '../lib/city-photos'");
-    expect(home).toContain('hasCityPhoto(meta.slug)');
+    // 照片索引约 200KB，不能进首页首屏闭包；打开信息卡时才 import。
+    expect(home).toContain("import('../lib/city-photos')");
+    expect(home).toContain('photoLib?.hasCityPhoto(meta.slug)');
     expect(home).toContain('info-hero-empty');            // 无图占位
     expect(home).toContain('info-credit');                // 署名行
     expect(home).toContain("addEventListener('error'");   // 图挂了退回占位

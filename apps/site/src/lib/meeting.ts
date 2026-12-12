@@ -15,11 +15,13 @@ import {
   asZoneId,
   findOverlap,
   firstInstantOf,
+  formatGap,
   formatSlot,
   resolveLocal,
   zonedAt,
   type OverlapSlot,
   type WorkHours,
+  type WorkSpan,
 } from '@world-clock/tz-core';
 import { timeRangeOnAxis } from '@world-clock/tz-core/time';
 
@@ -43,6 +45,27 @@ function workPiece(zone: string, date: string, work: WorkHours): { start: number
     ) as number;
   };
   return { start: at(work.startMinute), end: at(work.endMinute) };
+}
+
+/** 双方都醒着的退路时段（与 ClockApp 的 AWAKE 同一口径）。 */
+const AWAKE: WorkHours = { startMinute: 7 * 60, endMinute: 23 * 60 };
+
+/** 某地某天的工作时段（墙钟），只用于解释错开量，不参与重叠计算。 */
+function spanOf(zone: string, date: string, work: WorkHours): WorkSpan {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  return {
+    zone,
+    start: {
+      year, month, day,
+      hour: Math.floor(work.startMinute / 60),
+      minute: work.startMinute % 60,
+    },
+    end: {
+      year, month, day,
+      hour: Math.floor(work.endMinute / 60),
+      minute: work.endMinute % 60,
+    },
+  };
 }
 
 const ymd = (zone: string, instant: number): string => {
@@ -80,6 +103,8 @@ export interface MeetingModel {
   readonly axisEnd: number;
   readonly rows: readonly MeetingRow[];
   readonly slots: readonly MeetingSlot[];
+  /** 无重叠且只有两座城市时，可直接粘贴的「为什么错开」文本；多城为空 */
+  readonly gap: string;
   readonly ics: string;
 }
 
@@ -161,6 +186,13 @@ export function meetingModel(args: {
     axisEnd,
     rows,
     slots,
+    gap: rawSlots.length === 0 && zones.length === 2
+      ? formatGap({
+          spans: zones.map((zone) => spanOf(zone, date, work)),
+          awake: findOverlap({ zones, date, anchorZone: args.anchorZone, work: AWAKE }),
+          options: { locale: lang, ...(args.names ? { names } : {}) },
+        })
+      : '',
     ics: buildIcs(rawSlots, names, lang),
   };
 }

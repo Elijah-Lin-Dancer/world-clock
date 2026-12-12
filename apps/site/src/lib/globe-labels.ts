@@ -76,17 +76,13 @@ export interface LayoutOptions {
 }
 
 /**
- * 命中区按钮的半宽（px）。
+ * 盒子近点距离的基准（px）。
  *
- * `.globe-label` 是一个 18×18 的按钮，用 `left:-9px; top:-9px` 钉在锚点上，
- * 也就是**以锚点为中心**。而 CSS 里盒子的偏移（`left: var(--label-off)` /
- * `right: var(--label-off)`）是相对这个按钮的边缘算的，不是相对锚点。
- *
- * 差这 9px 的后果不是小数点后的误差：布局器以为「标签右边缘在 x+off」，
- * 实际渲染出来在 x+off−9。偏移方向反了 9px，「保证不出界」就成了空话——
- * 移动端 390px 宽的舞台上，屏幕右缘的标签会真的被裁掉一截。
+ * 桌面按钮 18×18（`left:-9px`），盒子相对按钮边缘偏移 `d`，所以近点距离是 d−9。
+ * 触屏把命中区扩到 44×44 时，CSS 用 `--label-box-shift: 13px` 把盒子同步外移，
+ * 近点距离仍是 d−9；布局器只需要这套逻辑几何，不必跟着命中区尺寸分叉。
  */
-const BUTTON_HALF = 9;
+const BOX_NEAR_BASE = 9;
 
 interface Rect {
   readonly left: number;
@@ -108,7 +104,7 @@ interface Rect {
  */
 function rectFor(item: LabelItem, place: 0 | 1 | 2 | 3, d: number): Rect {
   const { x, y, w, h } = item;
-  const near = d - BUTTON_HALF; // 盒子靠近锚点那一侧的距离（d=9 时正好贴着点）
+  const near = d - BOX_NEAR_BASE; // 盒子靠近锚点那一侧的距离（d=9 时正好贴着点）
   switch (place) {
     case 0: // 右上：盒子左下角贴在按钮的右上
       return { left: x + near, right: x + near + w, top: y - near - h, bottom: y - near };

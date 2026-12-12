@@ -19,6 +19,7 @@ import { dateLong, deltaLabel, offsetLabel, splitHours, timeHM, timeHMS, wallDat
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 import { CITY_PHOTOS, COUNTRY_COVERS } from '../lib/city-photos';
 import { creditParts } from '../lib/credit';
+import { hasClockLanding } from '../lib/clock-landing';
 
 interface Props {
   lang: Lang;
@@ -291,8 +292,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       </ul>
     </section>
 
-    {/* 球体主页上线后，时钟工具迁到 /clock：CTA 跟着搬，ClockApp 的 ?city= 别名继续兼容 */}
-    <a href={`${base}/clock?city=${model.slug}`} class="btn-primary mt-8 no-underline">
+    {/* 球体主页上线后，时钟工具迁到 /clock：前 50 城直链静态落地页，其余保留 ?city= 别名 */}
+    <a href={hasClockLanding(model.slug) ? `${base}/clock/${model.slug}` : `${base}/clock?city=${model.slug}`} class="btn-primary mt-8 no-underline">
       {tf(lang, 'citypage.cta', { city: model.city })}
     </a>
     <p class="mt-3 text-center text-xs text-ink-faint">{t(lang, 'citypage.noscript')}</p>
