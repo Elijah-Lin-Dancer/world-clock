@@ -77,6 +77,7 @@ const earthCities = listCities({ locale: lang })
 
 <script>
   import { geoVector, project, litFactor, landAt, spinFacingSun, type Vec3 } from '../lib/earth';
+  import { layoutEarthLabels, type EarthLabelItem } from '../lib/earth-labels';
   import { subsolarVector } from '@world-clock/tz-core';
 
   async function init(root: HTMLElement): Promise<void> {
@@ -156,21 +157,61 @@ const earthCities = listCities({ locale: lang })
       }
 
       // 城市点：昼面一颗脉冲光点 + 名称
+      /*
+       * 标签要避让，也要预算。
+       *
+       * 原来 309 座 featured 城全部 `fillText` 常显 —— 叠成一片白噪，
+       * 这一页基本不可读。做法和首页的 WebGL 地球同一思路，只是这里是
+       * Canvas 2D：先量出每个名字的宽度，按优先级贪心占位，放不下的
+       * 只留点不画字。
+       *
+       * 优先级用 featured 的次序（越靠前越重要），同优先级再按昼面亮度排，
+       * 于是白天那一半的标签先占位置 —— 夜里看不清，本来也不该抢。
+       */
       const now = performance.now();
-      for (const c of cities) {
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const labelItems: EarthLabelItem[] = [];
+      const dots: { x: number; y: number; light: number; pulse: number }[] = [];
+      for (let i = 0; i < cities.length; i++) {
+        const c = cities[i]!;
         const v = geoVector(c.lat, c.lng);
         const p = project(v, spin, pitch, R);
         if (!p.visible) continue;
         const light = litFactor(v, sun);
         const x = cx + p.sx, y = cy + p.sy;
         const pulse = 2 + Math.sin(now / 400 + c.lng) * 0.6;
-        ctx.fillStyle = light > 0.1 ? '#fff6cf' : 'rgba(255,246,207,0.45)';
-        ctx.beginPath(); ctx.arc(x, y, pulse, 0, Math.PI * 2); ctx.fill();
-        if (R > 150) {
-          ctx.font = '11px system-ui, sans-serif';
-          ctx.fillStyle = light > 0.1 ? 'rgba(232,238,247,0.95)' : 'rgba(232,238,247,0.45)';
-          ctx.fillText(c.name, x + 6, y + 3);
-        }
+        dots.push({ x, y, light, pulse });
+        labelItems.push({
+          // id 用序号而不是城市名：不同国家有同名城市，名字会撞
+          id: String(i),
+          x, y,
+          text: c.name,
+          width: ctx.measureText(c.name).width,
+          priority: cities.length - i,
+          visible: true,
+          light,
+        });
+      }
+
+      for (const d of dots) {
+        ctx.fillStyle = d.light > 0.1 ? '#fff6cf' : 'rgba(255,246,207,0.45)';
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.pulse, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 标签预算随球径变化：球大了能多标几个，球小了只标最重要的几个
+      const maxShown = R >= 220 ? 34 : R >= 160 ? 22 : 12;
+      const placements = layoutEarthLabels(labelItems, {
+        width: w, height: h, maxShown,
+      });
+
+      for (const item of labelItems) {
+        const pl = placements.get(item.id);
+        if (!pl || !pl.shown) continue;
+        const light = item.light;
+        ctx.fillStyle = light > 0.1 ? 'rgba(232,238,247,0.95)' : 'rgba(232,238,247,0.45)';
+        ctx.fillText(item.text, item.x + pl.dx, item.y + pl.dy);
       }
 
       // 更新读数
