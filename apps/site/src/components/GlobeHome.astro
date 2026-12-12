@@ -764,7 +764,7 @@ const starsB = starShadows(1337, 38);
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             sunOverride,
             bordersUrl: `${import.meta.env.BASE_URL}earth-borders.png`,
-            citiesUrl: `${import.meta.env.BASE_URL}earth-cities.png`,
+            cityLayer: true,
           });
           globe = handle;
           return handle.ready.then(() => {

@@ -258,11 +258,14 @@ interface Options {
    */
   bordersUrl?: string;
   /**
-   * 城市建成区纹理地址（单通道 L，白=城市）。仅主页传。传入后 shader 变体会
-   * 多一次采样 + 一次 mix，近景按 zoom 显现"城市这一层"的面状划分。
-   * 与 bordersUrl 共用同一套编译期 shader 变体（二级页两者都不传 → 基础 shader）。
+   * 城市层开关（矢量区域面 + 次级城市点，两张叠在主 canvas 之上的 2D canvas）。
+   * 仅主页传；二级页不传 → 不建画布、不拉 `city-areas.bin`，零开销。
+   *
+   * 早先这里是 `citiesUrl`，指一张 4096×2048 的城市光斑贴图。第 8 条反馈把
+   * 城市层改成矢量后，那张图的视觉贡献归零，却仍在下载、占 32 MB 显存、
+   * 每帧被 shader 采样一次——所以改成布尔开关，贴图整条链路退役。
    */
-  citiesUrl?: string;
+  cityLayer?: boolean;
   /**
    * 覆盖太阳直射点（度）。只为两件事存在：
    * 1. ACCEPTANCE M5-3 的取证——必须在春分/夏至/秋分三个时刻各截一张图，
@@ -507,9 +510,7 @@ export const FRAG_WITH_BORDERS = FRAG_BASE
   .replace(
     '/*__BORDER_UNIFORMS__*/',
     `uniform sampler2D uBorders;
-uniform vec3 uBorderMix;
-uniform sampler2D uCities;
-uniform float uCityMix;`,
+uniform vec3 uBorderMix;`,
   )
   .replace(
     '/*__BORDER_DRAW__*/',
@@ -523,17 +524,7 @@ uniform float uCityMix;`,
                  + vec3(0.35, 0.92, 0.82) * bContinent
                  + vec3(0.82, 0.55, 0.96) * bZone;
   float borderLight = mix(0.46, 1.0, day);
-  col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);
-  // 城市建成区层（城市级划分）：光斑 + 轮廓。纹理本身已经把「面积」烘成
-  // 径向衰减的光点——单个城市在球面上只有几像素，不这么做就等于没画。
-  // 白天是浅青建成区，夜面转暖黄城市灯光，和夜半球的灯光语言一致。
-  float cityAmt = texture2D(uCities, uv).r * uCityMix;
-  // 白天：更深的墨绿——建成区是「更密的地表」，压深比提亮更像地图；
-  // 早先提亮成浅青，在浅绿陆地上等于雾块（截图里像脏东西）。
-  // 夜面：暖黄城市灯光，与夜半球灯光同一套语言。
-  vec3 cityInk = mix(vec3(1.00, 0.78, 0.38), vec3(0.97, 0.86, 0.64), day);
-  float cityLight = mix(0.9, 1.0, day);
-  col = mix(col, cityInk, cityAmt * cityLight * 0.62 * land);`,
+  col = mix(col, borderInk / max(borderAmt, 1e-4), borderAmt * borderLight * 0.82);`,
   );
 
 /* ── GL 辅助 ──────────────────────────────────────────── */
@@ -701,15 +692,16 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   if (!gl) throw new Error('globe: WebGL 不可用');
 
   // 基础 shader 用 4 个片元 uniform 槽位（uCam / uSun / uMap / uRes），
-  // 带边界版多 2 个（uBorders / uBorderMix），城市层再 +2（uCities / uCityMix）。
+  // 带边界版多 2 个（uBorders / uBorderMix）。
   // WebGL 规范保证至少 16 个，这个检查只是为了不让「上限为 0」的假实现混过去。
   const withBorders = Boolean(options.bordersUrl);
-  const withCities = Boolean(options.citiesUrl);
-  const withLayers = withBorders || withCities;
+  /* 城市层现在纯 canvas 矢量，不参与 shader：它开不开都不影响编译出的变体，
+   * 所以下面选变体只看 bordersUrl。 */
+  const withCityLayer = Boolean(options.cityLayer);
   const maxVec = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
-  if (maxVec < (withLayers ? 12 : 8)) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
+  if (maxVec < (withBorders ? 12 : 8)) throw new Error(`globe: uniform 预算不足 (${maxVec})`);
 
-  const program = linkProgram(gl, VERT, withLayers ? FRAG_WITH_BORDERS : FRAG);
+  const program = linkProgram(gl, VERT, withBorders ? FRAG_WITH_BORDERS : FRAG);
 
   const loc = {
     res: gl.getUniformLocation(program, 'uRes'),
@@ -718,8 +710,6 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     map: gl.getUniformLocation(program, 'uMap'),
     borders: withBorders ? gl.getUniformLocation(program, 'uBorders') : null,
     borderMix: withBorders ? gl.getUniformLocation(program, 'uBorderMix') : null,
-    cities: withCities ? gl.getUniformLocation(program, 'uCities') : null,
-    cityMix: withCities ? gl.getUniformLocation(program, 'uCityMix') : null,
   };
   const aPos = gl.getAttribLocation(program, 'aPos');
 
@@ -740,7 +730,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let cities: readonly GlobeCity[] = [];
   /** 城市层：次级城市点（canvas 绘制，见 GlobeCityDot） */
   let cityDots: readonly GlobeCityDot[] = [];
-  /** 城市层覆盖画布。仅主页（传了 citiesUrl）创建；二级页为 null，零开销 */
+  /** 城市层覆盖画布。仅主页（传了 cityLayer）创建；二级页为 null，零开销 */
   let areaCanvas: HTMLCanvasElement | null = null;
   let areaCtx: CanvasRenderingContext2D | null = null;
   let dotsCanvas: HTMLCanvasElement | null = null;
@@ -750,6 +740,15 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   /** 区域层上一帧画到的 LOD 级数：相机与级别都没变就跳过重绘 */
   let areaPainted = false;
   let areaCamKey = '';
+  /**
+   * 点层上一帧的相机指纹。
+   *
+   * 这层原来**每帧无条件全量重绘**：默认视角下球是静止的（`mode='follow'`
+   * 且无拖拽），像素一个都不变，却仍然每帧 156 次 `arc + fill` 加 52 次
+   * 文字描边/填充，一直烧到标签页关掉。手机上这就是「什么都不做也烫」。
+   * 指纹一变才重画，静止时成本归零。
+   */
+  let dotsKey = '';
   /** 访问者位置（第 5 条反馈）。null = 没定位到，不画 */
   let herePoint: { lat: number; lng: number; label: string } | null = null;
   /** 城市区域多边形（懒加载的 /city-areas.bin） */
@@ -834,7 +833,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
    * 用独立 canvas 而不是往 SVG 里塞几百个 <circle>：circle 每帧要改 cx/cy 属性，
    * 会触发 SVG 重排；canvas 只重画位图，且 clearRect 一次就干净。
    */
-  if (withCities) {
+  if (withCityLayer) {
     /*
      * 城市区域层：主 canvas 之上、点层之下。
      *
@@ -875,6 +874,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       dotsCanvas.width = w;
       dotsCanvas.height = h;
       dotsPainted = false;
+      dotsKey = '';
     }
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
@@ -1174,10 +1174,22 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, el.width, el.height);
         dotsPainted = false;
+        dotsKey = '';
       }
       dotHits = [];
       return;
     }
+
+    /*
+     * 相机与 mix 都没变就跳过：默认视角下球是静止的，重画出来的每个像素
+     * 都和上一帧一样。这里必须在 setPicked / setCityDots / setHere 里把
+     * dotsKey 清空，否则「点亮城市」会不刷新。
+     */
+    const key =
+      `${spin.toFixed(4)}|${pitch.toFixed(4)}|${camZ.toFixed(4)}|${cw}x${ch}|${mix.toFixed(3)}|` +
+      (herePoint ? `${herePoint.lat.toFixed(4)},${herePoint.lng.toFixed(4)}` : '-');
+    if (dotsPainted && key === dotsKey) return;
+    dotsKey = key;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
@@ -1339,19 +1351,6 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       const bw = effectiveBorderWeights();
       gl.uniform1i(loc.borders, 1);
       gl.uniform3f(loc.borderMix, bw[0], bw[1], bw[2]);
-    }
-    if (withCities) {
-      // 城市层分级：**默认关闭，放大才出**（用户 2026-12-11 明确要求：
-      // 「当地图大时只需要国家/洲际层的范围界限，缩放时再展现城市」）。
-      // 阈值与 canvas 点层共用 cityLayerMix，避免「光斑出来了点没出来」的错位。
-      const zoom = (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
-      gl.uniform1i(loc.cities, 2);
-      /*
-       * 这里固定传 0：城市层已经改由 canvas 矢量绘制（第 8 条反馈）。
-       * 贴图那层是 4096 宽、1 度 11 像素，只能是一团雾；再叠在清晰的多边形
-       * 上，等于给刚画好的区域蒙一层黄纱——先前的「怎么看都是雾」就是它。
-       */
-      gl.uniform1f(loc.cityMix, 0);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -1635,15 +1634,6 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       }
       gl.activeTexture(gl.TEXTURE0); // 恢复默认单元，draw() 不依赖活动单元状态
     }
-    if (withCities && options.citiesUrl) {
-      gl.activeTexture(gl.TEXTURE2);
-      const cityTex = await loadMaskTexture(gl, options.citiesUrl);
-      textures.push(cityTex);
-      if (destroyed) {
-        return;
-      }
-      gl.activeTexture(gl.TEXTURE0);
-    }
     updateSun(performance.now());
     // 首帧同步画一次，保证 ready resolve 时像素已经在 canvas 上
     redraw(performance.now(), true);
@@ -1676,6 +1666,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     },
     setCityDots(next) {
       cityDots = next;
+      dotsKey = '';
       if (running) redraw();
     },
     setCityAreas(next) {
@@ -1685,6 +1676,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     },
     setPicked(slugs) {
       pickedSlugs = new Set(slugs);
+      // 指纹里不含已选集合（它只影响画不画），所以必须手动失效
+      dotsKey = '';
       if (running) redraw();
     },
     dotAt(clientX, clientY) {
@@ -1707,6 +1700,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     },
     setHere(point) {
       herePoint = point;
+      dotsKey = '';
       if (running) redraw();
     },
     focus(list) {

@@ -64,6 +64,30 @@ describe('球体的城市层', () => {
     expect(redrawCalls, 'redraw 调用点太少，说明还有地方直接 draw()').toBeGreaterThanOrEqual(6);
     expect(globe).toMatch(/const redraw = [\s\S]{0,200}drawCityLayer/);
   });
+
+  /*
+   * 实测（1440×900 / dpr 1 / 软渲染）：默认视角球是静止的（mode='follow'，
+   * 无拖拽），点层却每帧照画 156 次 arc+fill、52 次文字描边 —— 什么都不做
+   * 也在烧 CPU。加相机指纹后静止帧成本归零。这组测试防它被改回去。
+   */
+  it('点层按相机指纹跳过重画（静止时不许每帧重绘）', () => {
+    expect(globe).toContain('let dotsKey =');
+    expect(globe).toMatch(/if \(dotsPainted && key === dotsKey\) return;/);
+    // 指纹必须包含相机三件套 + 画布尺寸 + 层级混合值
+    expect(globe).toMatch(/spin\.toFixed\(4\)/);
+    expect(globe).toMatch(/camZ\.toFixed\(4\)/);
+    expect(globe).toMatch(/mix\.toFixed\(3\)/);
+  });
+
+  it('三个改图层内容的入口都会让指纹失效（否则点亮/定位不刷新）', () => {
+    for (const setter of ['setCityDots', 'setPicked', 'setHere']) {
+      // 接口里也有一份同名声明，取最后一次出现（实现体）
+      const at = globe.lastIndexOf(`${setter}(`);
+      expect(at, `找不到 ${setter}`).toBeGreaterThan(0);
+      const body = globe.slice(at, at + 400);
+      expect(body, `${setter} 没清 dotsKey，改动不会重画`).toContain('dotsKey =');
+    }
+  });
 });
 
 describe('「你在这里」定位标记', () => {

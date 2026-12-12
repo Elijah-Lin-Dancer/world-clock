@@ -7,7 +7,7 @@
  * 页面静默降级 —— 本地 build 与 astro check 都拦不住这种错。
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FRAG, FRAG_WITH_BORDERS } from './globe';
 
@@ -30,7 +30,7 @@ describe('globe shader 源码', () => {
     expect(Number(m![1])).toBeGreaterThanOrEqual(200);
   });
 
-  describe('边界/城市纹理分辨率（主页专属，放大极限要锐利）', () => {
+  describe('边界纹理分辨率（主页专属，放大极限要锐利）', () => {
     const pngSize = (name: string): [number, number] => {
       const png = readFileSync(join(process.cwd(), `public/${name}`));
       // PNG IHDR: 宽高在字节 16..24，大端
@@ -41,28 +41,45 @@ describe('globe shader 源码', () => {
       expect(width).toBeGreaterThanOrEqual(4096);
       expect(height).toBeGreaterThanOrEqual(2048);
     });
-    it('earth-cities.png 至少 4096×2048（城市层与边界层共用 UV 精度）', () => {
-      const [width, height] = pngSize('earth-cities.png');
-      expect(width).toBeGreaterThanOrEqual(4096);
-      expect(height).toBeGreaterThanOrEqual(2048);
-    });
   });
 
-  describe('城市层接线（主页专属，缺一处就静默不显示）', () => {
+  /*
+   * 城市层从「贴图」改成「矢量」后，`earth-cities.png` 这条链路整条退役。
+   * 它不是无害的遗留：4096×2048 的 RGBA 贴图占 32 MB 显存，每帧还要被
+   * shader 采样一次，而 uCityMix 恒为 0 —— 纯成本、零收益，手机与微信
+   * WebView 上最容易在这里白屏。这组测试钉住「不许回来」。
+   */
+  describe('城市层接线（矢量 canvas，贴图链路已退役）', () => {
     const src = readFileSync(join(process.cwd(), 'src/lib/globe.ts'), 'utf8');
-    it('Options 有 citiesUrl，且 GL 端据它决定是否启用城市层', () => {
-      expect(src).toContain('citiesUrl?: string');
-      expect(src).toMatch(/const withCities\s*=\s*Boolean\(options\.citiesUrl\)/);
+
+    it('Options 是 cityLayer 布尔开关，不再是 citiesUrl 纹理地址', () => {
+      expect(src).toContain('cityLayer?: boolean');
+      expect(src).toMatch(/const withCityLayer\s*=\s*Boolean\(options\.cityLayer\)/);
+      expect(src, 'citiesUrl 不应再出现（除注释里的历史说明）').not.toMatch(/options\.citiesUrl/);
     });
-    it('城市纹理绑到纹理单元 2（不覆盖 mask=0 / borders=1）', () => {
-      expect(src).toMatch(/gl\.activeTexture\(gl\.TEXTURE2\)/);
-      expect(src).toMatch(/uniform1i\(loc\.cities,\s*2\)/);
-      expect(src).toMatch(/uniform1f\(loc\.cityMix/);
+
+    it('贴图链路彻底清干净：不下载、不绑纹理单元、不采样', () => {
+      expect(src).not.toContain('uCities');
+      expect(src).not.toContain('uCityMix');
+      expect(src).not.toContain('earth-cities.png');
+      expect(src).not.toContain('gl.TEXTURE2');
     });
-    it('主页传入 citiesUrl（否则 shader 变体虽在但无纹理）', () => {
+
+    it('贴图文件与生成脚本一并删除', () => {
+      expect(existsSync(join(process.cwd(), 'public/earth-cities.png')), 'earth-cities.png 应已删除').toBe(false);
+      expect(existsSync(join(process.cwd(), 'scripts/gen-earth-cities.py')), '生成脚本应已删除').toBe(false);
+    });
+
+    it('城市层的两张画布改由 cityLayer 开门（否则主页城市层会静默消失）', () => {
+      expect(src).toMatch(/if \(withCityLayer\) \{/);
+      expect(src).toContain(`areaCanvas.className = 'globe-area-layer'`);
+      expect(src).toContain(`dotsCanvas.className = 'globe-city-layer'`);
+    });
+
+    it('主页传 cityLayer: true', () => {
       const home = readFileSync(join(process.cwd(), 'src/components/GlobeHome.astro'), 'utf8');
-      expect(home).toContain('citiesUrl:');
-      expect(home).toContain('earth-cities.png');
+      expect(home).toContain('cityLayer: true');
+      expect(home).not.toContain('citiesUrl');
     });
   });
 
@@ -76,13 +93,12 @@ describe('globe shader 源码', () => {
       expect(FRAG_WITH_BORDERS).toContain('uniform vec3 uBorderMix');
       expect(FRAG_WITH_BORDERS).toContain('texture2D(uBorders');
     });
-    it('城市层 uniform/采样都在变体内（uCities/uCityMix，近景显现）', () => {
-      expect(FRAG_WITH_BORDERS).toContain('uniform sampler2D uCities');
-      expect(FRAG_WITH_BORDERS).toContain('uniform float uCityMix');
-      expect(FRAG_WITH_BORDERS).toContain('texture2D(uCities');
-      expect(FRAG_WITH_BORDERS).toMatch(/cityAmt\s*=\s*texture2D\(uCities[^\n]*\*\s*uCityMix/);
+    it('边界变体里不再有城市层 uniform（贴图退役后变体只剩边界两件）', () => {
+      expect(FRAG_WITH_BORDERS).not.toContain('uCities');
+      expect(FRAG_WITH_BORDERS).not.toContain('uCityMix');
+      expect(FRAG_WITH_BORDERS).not.toContain('cityAmt');
     });
-    it('基础变体保留占位注释且完全不提 uBorders/uCities（二级页零开销）', () => {
+    it('基础变体保留占位注释且完全不提 uBorders（二级页零开销）', () => {
       expect(FRAG).toContain('__BORDER_UNIFORMS__');
       expect(FRAG).not.toContain('uniform sampler2D uBorders');
       expect(FRAG).not.toContain('texture2D(uBorders');
@@ -105,9 +121,9 @@ describe('globe shader 源码', () => {
       const camZ = num(/const CAM_Z = ([\d.]+);/);
       const min = num(/const CAM_Z_MIN = ([\d.]+);/);
       const max = num(/const CAM_Z_MAX = ([\d.]+);/);
-      /* 阈值现在是具名常量 + 纯函数（`cityLayerMix`），shader 光斑与 canvas 点层
-       * 共用同一档。早先各写一份表达式，改一处忘一处，就会出现
-       * 「光斑已出现、城市点还没出现」的错位。 */
+      /* 阈值是具名常量 + 纯函数（`cityLayerMix`），区域层与点层共用同一档。
+       * 早先各写一份表达式，改一处忘一处，就会出现「区域面已出现、城市点
+       * 还没出现」的错位。 */
       const start = num(/export const CITY_LAYER_FROM = ([\d.]+);/);
       const full = num(/export const CITY_LAYER_FULL = ([\d.]+);/);
       expect(full, '满显阈值必须大于起始阈值').toBeGreaterThan(start);
@@ -119,33 +135,6 @@ describe('globe shader 源码', () => {
       expect(mixAt(1), '放到最大时城市层必须完全显出来').toBe(1);
       // 阈值不能贴着默认视角：滚一格就冒出来等于没分层
       expect(start, '阈值离默认视角太近，稍微一动就整球城市光斑').toBeGreaterThan(defaultZoom + 0.02);
-    });
-
-    it('城市纹理的填充/边缘足够亮（46/210 在默认视角几乎不可辨）', () => {
-      const py = readFileSync(join(process.cwd(), 'scripts/gen-earth-cities.py'), 'utf8');
-      const fill = Number(py.match(/^FILL = (\d+)/m)?.[1] ?? 0);
-      const edge = Number(py.match(/^EDGE = (\d+)/m)?.[1] ?? 0);
-      expect(fill, 'FILL 太暗').toBeGreaterThanOrEqual(70);
-      expect(edge, 'EDGE 太暗').toBeGreaterThanOrEqual(240);
-    });
-
-    /* 只画建成区轮廓这条路走不通：4096 宽的纹理在赤道上 1 度只有 11px，
-     * 一座 1000km² 的城市多边形只有 3×3 像素，整块被轮廓线吃掉——
-     * 球面上等于什么都没有（这就是「城市层」连做三版都说没实现的原因）。
-     * 所以纹理里必须有按面积画的高斯光斑，且半径不能缩回亚像素。 */
-    it('城市纹理必须带光斑（只画轮廓在全球尺度等于没画）', () => {
-      const py = readFileSync(join(process.cwd(), 'scripts/gen-earth-cities.py'), 'utf8');
-      expect(py, '找不到 stamp_glow：光斑被删了').toContain('stamp_glow');
-      const glow = Number(py.match(/^GLOW = (\d+)/m)?.[1] ?? 0);
-      expect(glow, 'GLOW 太暗').toBeGreaterThanOrEqual(180);
-      const rMax = Number(py.match(/^R_MIN, R_MAX = [\d.]+, ([\d.]+)/m)?.[1] ?? 0);
-      expect(rMax, '光斑半径太小，屏幕上不足一像素').toBeGreaterThanOrEqual(8);
-    });
-
-    it('城市层的混色系数足够（深绿陆地上低于 0.45 看不见）', () => {
-      const m = FRAG_WITH_BORDERS.match(/cityAmt \* cityLight \* ([\d.]+) \* land/);
-      expect(m, '找不到城市层混色系数').not.toBeNull();
-      expect(Number(m![1]), '城市层混得太淡').toBeGreaterThanOrEqual(0.45);
     });
   });
 });
