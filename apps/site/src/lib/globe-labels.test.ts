@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { layoutLabels, placeOrder, type LabelItem } from './globe-labels';
 
+/**
+ * 命中区按钮是 18×18、以锚点为中心（left/top 各 −9px），盒子的偏移是相对
+ * **按钮边缘**算的，不是相对锚点。差这 9px，「保证不出界」就是空话。
+ */
+const BUTTON_HALF = 9;
+
+/** 生产口径的普通城市偏移（与 globe.ts 的 LABEL_OFFSET_PLAIN 一致） */
+const PLAIN_OFFSET = 32;
+
 const item = (over: Partial<LabelItem> & { id: string }): LabelItem => ({
   x: 100,
   y: 100,
@@ -9,24 +18,30 @@ const item = (over: Partial<LabelItem> & { id: string }): LabelItem => ({
   visible: true,
   priority: 0,
   mandatory: false,
+  offset: PLAIN_OFFSET,
   ...over,
 });
 
 const W = 465;
 const H = 465;
 
-/** 把布局结果还原成屏幕矩形，用来验证不变量 */
-function rectOf(i: LabelItem, place: 0 | 1 | 2 | 3, d = 9) {
+/**
+ * 把布局结果还原成屏幕矩形，用来验证不变量。
+ *
+ * 必须与 lib/globe-labels.ts 的 rectFor 严格一致。
+ */
+function rectOf(i: LabelItem, place: 0 | 1 | 2 | 3, d = PLAIN_OFFSET) {
   const { x, y, w, h } = i;
+  const near = d - BUTTON_HALF;
   switch (place) {
     case 0:
-      return { left: x + d, right: x + d + w, top: y - d - h, bottom: y - d };
+      return { left: x + near, right: x + near + w, top: y - near - h, bottom: y - near };
     case 1:
-      return { left: x + d, right: x + d + w, top: y + d, bottom: y + d + h };
+      return { left: x + near, right: x + near + w, top: y + near, bottom: y + near + h };
     case 2:
-      return { left: x - d - w, right: x - d, top: y - d - h, bottom: y - d };
+      return { left: x - near - w, right: x - near, top: y - near - h, bottom: y - near };
     default:
-      return { left: x - d - w, right: x - d, top: y + d, bottom: y + d + h };
+      return { left: x - near - w, right: x - near, top: y + near, bottom: y + near + h };
   }
 }
 
@@ -133,15 +148,14 @@ describe('layoutLabels', () => {
 
   it('每项自带的 offset 真的进碰撞检测（已选城市拉远标签，连线才有长度）', () => {
     /* 同一个 b 点，a 的偏移不同 → b 拿到的位置不同：
-     * a 拉远到 44 时，a 的盒子在 y 132..156，不再压住 b 的右上位置，b 就地展开；
-     * a 用默认 9 时，a 的盒子下移到 167..191，b 的右上盒子会盖住 a 的点，
-     * 只能退到左上。 */
-    const b = item({ id: 'b', x: 245, y: 195, priority: 1 });
+     * a 拉远到 44 时，a 的盒子退到更外侧，b 的右上位置空出来，就地展开；
+     * a 贴得近（12）时，a 的盒子正压在 b 的右上位置，b 只能退到左上。 */
+    const b = item({ id: 'b', x: 260, y: 180, priority: 1 });
     const far = item({ id: 'a', x: 300, y: 200, priority: 100, mandatory: true, offset: 44 });
-    const near = item({ id: 'a', x: 300, y: 200, priority: 100, mandatory: true });
+    const near = item({ id: 'a', x: 300, y: 200, priority: 100, mandatory: true, offset: 12 });
 
-    expect(layoutLabels([far, b], W, H).get('b')).toEqual({ place: 0, shown: true });
-    expect(layoutLabels([near, b], W, H).get('b')).toEqual({ place: 2, shown: true });
+    expect(layoutLabels([far, b], W, H).get('b')).toEqual({ place: 2, shown: true });
+    expect(layoutLabels([near, b], W, H).get('b')).toEqual({ place: 0, shown: true });
   });
 
   it('同一输入结果稳定；输入顺序打乱，结果（按 id）不变', () => {
@@ -160,6 +174,27 @@ describe('layoutLabels', () => {
     const shuffled = layoutLabels([...items].reverse(), W, H);
     expect([...again.entries()]).toEqual([...first.entries()]);
     for (const [id, p] of first) expect(shuffled.get(id)).toEqual(p);
+  });
+
+  /*
+   * 回归：布局器算的矩形必须和 CSS 实际渲染的矩形**逐像素一致**。
+   *
+   * 命中区按钮是 18×18、以锚点为中心（left/top 各 −9px），而盒子的偏移
+   * （`left: var(--label-off)`）是相对**按钮边缘**算的。之前布局器当成
+   * 相对锚点算，差了 9px —— 于是「保证不出界」成了空话：移动端 390px
+   * 宽的舞台上，屏幕右缘的标签真的被裁掉一截。
+   *
+   * 这条测试把「屏幕右缘的点」钉死：标签必须整体落在舞台内。
+   */
+  it('屏幕右缘的城市：标签整体落在舞台内（9px 错位回归）', () => {
+    const edge = item({ id: 'edge', x: W - 14, y: 232, priority: 1 });
+    const out = layoutLabels([edge], W, H);
+    expect(out.get('edge')?.shown).toBe(true);
+    const r = rectOf(edge, out.get('edge')!.place as 0 | 1 | 2 | 3);
+    expect(r.right).toBeLessThanOrEqual(W - 1.999);
+    expect(r.left).toBeGreaterThanOrEqual(1.999);
+    // 点在右缘 → 标签只能往左放
+    expect(out.get('edge')!.place === 2 || out.get('edge')!.place === 3).toBe(true);
   });
 
   it('随机 400 组：凡常显的标签互不重叠、不出界；已选城市全部常显', () => {

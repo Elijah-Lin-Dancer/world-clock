@@ -75,6 +75,19 @@ export interface LayoutOptions {
   readonly maxShown?: number;
 }
 
+/**
+ * 命中区按钮的半宽（px）。
+ *
+ * `.globe-label` 是一个 18×18 的按钮，用 `left:-9px; top:-9px` 钉在锚点上，
+ * 也就是**以锚点为中心**。而 CSS 里盒子的偏移（`left: var(--label-off)` /
+ * `right: var(--label-off)`）是相对这个按钮的边缘算的，不是相对锚点。
+ *
+ * 差这 9px 的后果不是小数点后的误差：布局器以为「标签右边缘在 x+off」，
+ * 实际渲染出来在 x+off−9。偏移方向反了 9px，「保证不出界」就成了空话——
+ * 移动端 390px 宽的舞台上，屏幕右缘的标签会真的被裁掉一截。
+ */
+const BUTTON_HALF = 9;
+
 interface Rect {
   readonly left: number;
   readonly top: number;
@@ -82,17 +95,29 @@ interface Rect {
   readonly bottom: number;
 }
 
+/**
+ * 标签盒在屏幕上的矩形，**与 CSS 渲染结果严格一致**。
+ *
+ * 锚点在 (x, y)，命中区按钮占 [x−9, x+9] × [y−9, y+9]，
+ * 盒子相对按钮边缘偏移 d：
+ *   place 0 右上：left = d,   bottom = d   → 盒子在按钮的右上方
+ *   place 1 右下：left = d,   top = d
+ *   place 2 左上：right = d,  bottom = d
+ *   place 3 左下：right = d,  top = d
+ * 于是四个位置的盒子矩形分别是：
+ */
 function rectFor(item: LabelItem, place: 0 | 1 | 2 | 3, d: number): Rect {
   const { x, y, w, h } = item;
+  const near = d - BUTTON_HALF; // 盒子靠近锚点那一侧的距离（d=9 时正好贴着点）
   switch (place) {
-    case 0: // 右上：盒子左下角贴在点的右上方
-      return { left: x + d, right: x + d + w, top: y - d - h, bottom: y - d };
+    case 0: // 右上：盒子左下角贴在按钮的右上
+      return { left: x + near, right: x + near + w, top: y - near - h, bottom: y - near };
     case 1: // 右下
-      return { left: x + d, right: x + d + w, top: y + d, bottom: y + d + h };
+      return { left: x + near, right: x + near + w, top: y + near, bottom: y + near + h };
     case 2: // 左上
-      return { left: x - d - w, right: x - d, top: y - d - h, bottom: y - d };
+      return { left: x - near - w, right: x - near, top: y - near - h, bottom: y - near };
     default: // 左下
-      return { left: x - d - w, right: x - d, top: y + d, bottom: y + d + h };
+      return { left: x - near - w, right: x - near, top: y + near, bottom: y + near + h };
   }
 }
 
@@ -173,6 +198,19 @@ export function layoutLabels(
     let bestPlace: 0 | 1 | 2 | 3 = candidates[0];
     let bestCost = Number.POSITIVE_INFINITY;
     let cleanPlace: 0 | 1 | 2 | 3 | null = null;
+    /*
+     * 「不出界」的候选单独记一份最优。
+     *
+     * 为什么不能只靠代价函数：出界面积与「盖住城市点」的代价是同一个量级，
+     * 而一个 108px 宽的标签出界 40px 的面积（≈1066）比盖住一个点的
+     * 代价（108×26 = 2808）**更小** —— 于是代价函数会主动选一个出界的位置。
+     * 但这两种坏的严重程度完全不同：
+     *   - 盖住城市点：标签和点挤在一起，用户还能看出那是哪个城市；
+     *   - 出界：标签被裁掉半截，那几个字用户根本读不出来。
+     * 所以「不出界」是硬约束，不参与比价。
+     */
+    let inBoundsPlace: 0 | 1 | 2 | 3 | null = null;
+    let inBoundsCost = Number.POSITIVE_INFINITY;
 
     for (const place of candidates) {
       const r = rectFor(item, place, d);
@@ -183,23 +221,30 @@ export function layoutLabels(
         bottom: r.bottom + gap,
       };
 
-      let cost = outOfBoundsArea(r, width, height, margin);
+      const oob = outOfBoundsArea(r, width, height, margin);
+      // 冲突代价：与已占标签重叠 + 盖住别的城市点（与出界分开算，见下）
+      let clash = 0;
       for (const other of placed) {
-        cost += overlapArea(padded, other);
+        clash += overlapArea(padded, other);
       }
       // 不得盖住其它城市点。只看可见的点：球背面的点本来就画不出来
       for (const other of items) {
         if (other.id === item.id || !other.visible) continue;
         if (rectPointDist2(r, other.x, other.y) < keepOut * keepOut) {
-          cost += other.w * other.h; // 用一个标签面积的量级，让它比轻微出界更贵
+          clash += other.w * other.h; // 用一个标签面积的量级，让它比轻微出界更贵
         }
       }
 
+      const cost = clash + oob;
       if (cost < bestCost) {
         bestCost = cost;
         bestPlace = place;
       }
-      if (cost === 0 && cleanPlace === null) {
+      if (oob === 0 && clash < inBoundsCost) {
+        inBoundsCost = clash;
+        inBoundsPlace = place;
+      }
+      if (oob === 0 && clash === 0 && cleanPlace === null) {
         cleanPlace = place;
       }
     }
@@ -221,7 +266,24 @@ export function layoutLabels(
       continue;
     }
 
-    // 没有无冲突的位置：已选城市挤着也要显示，普通城市退回悬停
+    /*
+     * 没有完全干净的位置，但**有不冲突且不出界的位置**。
+     *
+     * 已选城市用它：信息不丢（ACCEPTANCE M5-5），而且至少不被裁掉半截。
+     * 普通城市不用它——普通城市随时可以悬停展开，硬挤只会让两串字叠在一起。
+     */
+    if (inBoundsPlace !== null) {
+      if (item.mandatory) {
+        placed.push(rectFor(item, inBoundsPlace, d));
+        out.set(item.id, { place: inBoundsPlace, shown: true });
+        shownCount += 1;
+      } else {
+        out.set(item.id, { place: inBoundsPlace, shown: false });
+      }
+      continue;
+    }
+
+    // 四个位置都出界：已选城市挤着也要显示（信息不丢），普通城市退回悬停
     if (item.mandatory) {
       placed.push(rectFor(item, bestPlace, d));
       out.set(item.id, { place: bestPlace, shown: true });

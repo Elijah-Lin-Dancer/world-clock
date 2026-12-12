@@ -537,9 +537,17 @@ body::before {
   height: 1px;
   pointer-events: none;
   will-change: transform;
-  /* 标签离点的距离：渲染器按「已选/普通」写 --label-off（44/24），
-   * 这里必须有同一个默认值，否则首帧标签贴上点、引线消失。 */
-  --label-off: 18px;
+  /*
+   * 标签离点的距离：渲染器按「已选/普通」写 --label-off（44/32），
+   * 这里必须有同一个默认值，否则首帧标签贴上点、引线消失。
+   *
+   * 32 必须与 lib/globe.ts 的 LABEL_OFFSET_PLAIN 一致。
+   *
+   * 注意这个值是相对**命中区按钮的边缘**算的（按钮 18×18、以锚点为中心，
+   * left/top 各 −9px），不是相对锚点。布局器（lib/globe-labels.ts 的
+   * rectFor）按同一套几何算碰撞，两边差 9px 的话「保证不出界」就是空话。
+   */
+  --label-off: 32px;
 }
 
 .globe-anchor:has(.globe-label[data-tier="0"]) { z-index: 1; }
@@ -1454,11 +1462,43 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   border-color: rgb(46 230 197 / 0.5);
 }
 
-/* 小屏：导航链接留「时钟 / 挑战」两个，专注按钮只留图标 */
+/*
+ * 小屏导航。
+ *
+ * 原做法是「按序号隐藏几条链接」，结果有两个毛病：
+ * 1. 专注模式按钮被挤出屏幕（右边缘 x=436 > 视口 390）——手机上根本点不到；
+ * 2. 藏掉的那几条（时区换算 / 会议规划 / 此刻的地球）从此没有入口，
+ *    而它们不是可有可无的边角料。
+ *
+ * 改成「链接区横向滚动」：logo 与右侧按钮固定，中间能滑就滑。
+ * 所有链接都还在，溢出也消了——横滑是移动端导航的标准解法，
+ * 比「藏功能」诚实。
+ */
 @media (max-width: 47.99rem) {
-  .site-links .site-link:nth-child(2),
-  .site-links .site-link:nth-child(3),
-  .site-links .site-link:nth-child(6) { display: none; }
+  .site-nav {
+    gap: 0.4rem;
+    padding-inline: 0.7rem;
+  }
+  .site-logo { flex: 0 0 auto; }
+  .site-links {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-inline: 0;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    /* 两侧留白，滚到头时链接不会贴着 logo */
+    padding-inline: 0.2rem;
+  }
+  .site-links::-webkit-scrollbar { display: none; }
+  .site-link {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.75rem;
+    flex: 0 0 auto;
+  }
+  .site-actions { flex: 0 0 auto; gap: 0.25rem; }
+  .site-btn { padding: 0 0.45rem; }
   .site-btn-text { display: none; }
 }
 
@@ -1576,8 +1616,10 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 
   /* 底部城市卡：单行横向滚动（6 张卡在 390 宽里一列放不下） */
   .hero-dock {
-    padding: 0.5rem 0.6rem 0.35rem;
+    padding: 0.5rem 0.6rem 0.6rem;
     gap: 0.25rem;
+    /* iPhone 的 home 指示条压在这条上，卡片会被切掉一截 */
+    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
   }
   .dock-inner {
     flex-wrap: nowrap;
