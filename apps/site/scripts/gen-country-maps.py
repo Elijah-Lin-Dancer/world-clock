@@ -409,8 +409,8 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
         if not (0 <= x <= W and 0 <= y <= H):
             continue
         name = (c["zh"] or c["name"]) if lang == "zh" else c["name"]
-        w = sum(11.0 if ord(ch) > 0x2E80 else 6.2 for ch in name)
-        box = (x + 4, y - 7, x + 4 + w, y + 7)
+        w = sum(13.6 if ord(ch) > 0x2E80 else 7.6 for ch in name)
+        box = (x + 4, y - 8.5, x + 4 + w, y + 8.5)
         if any(box[0] < q[2] and box[2] > q[0] and box[1] < q[3] and box[3] > q[1] for q in placed):
             continue
         placed.append(box)
@@ -424,12 +424,12 @@ def build_slug(slug, iso, countries_by_iso, admin1_by_iso, tz_shapes, cities, la
         # 那样描边会盖住字身，11px 的字直接糊成一团黑
         pieces.append(
             f'<text x="{fmt(x + 5)}" y="{fmt(y + 3.6)}" font-family="ui-sans-serif, system-ui, sans-serif" '
-            f'font-size="11.5" font-weight="600" fill="none" stroke="#060a12" stroke-opacity="0.9" '
+            f'font-size="14" font-weight="600" fill="none" stroke="#060a12" stroke-opacity="0.9" '
             f'stroke-width="2.4" stroke-linejoin="round">{name}</text>'
         )
         pieces.append(
             f'<text x="{fmt(x + 5)}" y="{fmt(y + 3.6)}" font-family="ui-sans-serif, system-ui, sans-serif" '
-            f'font-size="11.5" font-weight="600" fill="#fff4de">{name}</text>'
+            f'font-size="14" font-weight="600" fill="#fff4de">{name}</text>'
         )
 
     pieces.append("</svg>")

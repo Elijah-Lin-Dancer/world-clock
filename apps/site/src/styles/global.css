@@ -254,7 +254,9 @@ body::before {
     height: auto;
     /* 宽扁的国家（俄罗斯 1.9:1）按宽度排满；细高的（西班牙 0.96:1）
      * 到 26rem 就停，剩下的交给 contain 居中，不裁切也不变形。 */
-    max-height: clamp(15rem, 46vh, 26rem);
+    /* 26rem 在 1080 宽的正文里只有 424px，正方形图（中国 1000×980）
+     * 落到这个尺寸时城市名只剩 5px，等于没标。提到 32rem。 */
+    max-height: clamp(15rem, 46vh, 32rem);
     object-fit: contain;
   }
 
