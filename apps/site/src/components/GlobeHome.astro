@@ -381,18 +381,32 @@ const starsB = starShadows(1337, 38);
     /** slug → 城市元数据。静态表只有 featured；全量表懒加载后接管 */
     const staticMetas = new Map<string, CityMeta>();
     for (const meta of listCities({ locale: lang })) staticMetas.set(meta.slug, meta);
+    /** 定位成功后解析出的最近城市；只用于球上的「我所在城市」标签，不进对比槽 */
+    let hereMeta: CityMeta | null = null;
     let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
+    let fullLibPromise: Promise<typeof import('@world-clock/tz-core/all-cities')> | null = null;
+    const ensureFullCityLib = (): Promise<typeof import('@world-clock/tz-core/all-cities')> => {
+      if (fullLib) return Promise.resolve(fullLib);
+      if (!fullLibPromise) {
+        fullLibPromise = import('@world-clock/tz-core/all-cities')
+          .then((mod) => {
+            fullLib = mod;
+            // 全量库就绪后重画一次：扩展城的元数据这才拿得到
+            syncGlobe();
+            renderDock();
+            return mod;
+          })
+          .catch((err: unknown) => {
+            fullLibPromise = null;
+            throw err;
+          });
+      }
+      return fullLibPromise;
+    };
     const loadFullCityLib = (): void => {
-      void import('@world-clock/tz-core/all-cities')
-        .then((mod) => {
-          fullLib = mod;
-          // 全量库就绪后重画一次：扩展城的元数据这才拿得到
-          syncGlobe();
-          renderDock();
-        })
-        .catch(() => {
-          /* 全量库加载失败不是致命的：featured 城市照常可用 */
-        });
+      void ensureFullCityLib().catch(() => {
+        /* 全量库加载失败不是致命的：featured 城市照常可用 */
+      });
     };
     // 分享链接里的扩展城必须尽快解析；没有参数时把 15KB 全量表推迟到空闲，
     // 首屏只带 featured 309 城，避免与地球/时钟抢主线程。
@@ -581,6 +595,22 @@ const starsB = starShadows(1337, 38);
           mandatory: true,
         });
       }
+      /* 定位城市：即使和已选城市同时区也要单独出现（北京选中时仍要能看到郑州）；
+         它不进对比槽、不写 URL，只是「你在这里」的城市标签。 */
+      const here = hereMeta;
+      if (here && !list.some((city) => city.id === here.slug)) {
+        list.push({
+          id: here.slug,
+          zone: here.zone,
+          city: here.city,
+          lat: here.lat,
+          lng: here.lng,
+          tier: 0,
+          priority: 2000,
+          mandatory: true,
+        });
+        seen.add(here.zone);
+      }
       for (const meta of listCities({ locale: lang })) {
         if (!meta.featured || seen.has(meta.zone) || slugs.includes(meta.slug)) continue;
         if (list.length >= MAX_CITIES + EXTRA_CITIES) break;
@@ -617,6 +647,8 @@ const starsB = starShadows(1337, 38);
       }
       btn.dataset.tier = String(city.tier);
       btn.dataset.selected = city.tier === 1 ? '1' : '0';
+      if (hereMeta?.slug === city.id) btn.dataset.here = '1';
+      else delete btn.dataset.here;
       btn.querySelector<HTMLElement>('.n')!.textContent = city.city;
       const time = btn.querySelector<HTMLElement>('[data-globe-time]')!;
       if (huntMode) {
@@ -740,12 +772,13 @@ const starsB = starShadows(1337, 38);
       }
     }
 
-    function markHereCity(lat: number, lng: number): void {
-      clearHereCity();
-      let nearest: GlobeCity | null = null;
-      let best = 0.4 * 0.4;
+    /** 在 921 座城市里找离定位点最近的城；超出阈值不硬认，只保留「你在这里」标记。 */
+    function nearestCity(lat: number, lng: number): CityMeta | null {
+      const cities = fullLib ? fullLib.allCities({ locale: lang }) : listCities({ locale: lang });
       const cosLat = Math.cos((lat * Math.PI) / 180);
-      for (const city of globeList()) {
+      let nearest: CityMeta | null = null;
+      let best = 1.0 * 1.0;
+      for (const city of cities) {
         const dLat = city.lat - lat;
         const dLng = (city.lng - lng) * cosLat;
         const d = dLat * dLat + dLng * dLng;
@@ -754,21 +787,36 @@ const starsB = starShadows(1337, 38);
           nearest = city;
         }
       }
-      if (!nearest) return;
-      const label = globe?.anchor(nearest.id)?.querySelector<HTMLElement>('.globe-label');
+      return nearest;
+    }
+
+    function markHereCity(): void {
+      clearHereCity();
+      if (!hereMeta) return;
+      const label = globe?.anchor(hereMeta.slug)?.querySelector<HTMLElement>('.globe-label');
       if (label) label.dataset.here = '1';
     }
 
-    function paintHere(lat: number, lng: number): void {
+    async function paintHere(lat: number, lng: number): Promise<void> {
       if (!globe) return;
       globe.setHere({ lat, lng, label: hereLabel });
       globe.focusLng(lng);
-      markHereCity(lat, lng);
       if (hereBtn) {
         hereBtn.dataset.state = 'on';
         hereBtn.title = hereLabel;
         hereBtn.setAttribute('aria-label', hereLabel);
       }
+      try {
+        await ensureFullCityLib();
+        hereMeta = nearestCity(lat, lng);
+      } catch {
+        // 全量库拿不到就退到 featured 城市；仍可能找不到定位城市，但不影响画布标记
+        hereMeta = nearestCity(lat, lng);
+      }
+      syncGlobe();
+      markHereCity();
+      // setCities 可能把视角带回已选城市，最后再对准用户位置
+      globe?.focusLng(lng);
     }
 
     function locate(): void {
