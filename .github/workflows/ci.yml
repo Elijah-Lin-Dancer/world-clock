@@ -1,0 +1,95 @@
+name: CI
+
+# 为什么有这个文件：仓库是 push 即部署（Cloudflare Workers）。
+# 在 2026-12 之前，488 条测试只靠人记得在本地跑——推错一行就是线上错一行。
+# 这里把「类型 / 生成物新鲜度 / 测试 / 构建 / 产物」串成一条必过的链，
+# 任何一环红，deploy job 都不会执行。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 校验
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # 生成物必须与 data/ 下的源一致：改了源表却没重跑 gen 的提交在这里拦下。
+      # 放最前面是因为它最快（秒级），失败信息也最直白。
+      - name: 生成物新鲜度
+        run: pnpm -F @world-clock/tz-core check:gen
+
+      - name: 类型检查
+        run: pnpm check
+
+      - name: 测试
+        run: pnpm test
+
+      - name: 构建
+        run: pnpm build
+
+      # 产物级校验：双语完整性、标题唯一、canonical、sitemap 对齐、
+      # 结构化数据可解析、484 条 301 规则无链无环。
+      - name: 产物校验
+        run: pnpm check:dist
+
+  deploy:
+    name: 部署到 Cloudflare
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      # 没配凭据时跳过而非报红：新克隆的仓库不该因为「还没填 secret」而满屏失败。
+      # 代价是此时部署仍由 Cloudflare 的 Git 集成完成——也就没有门禁。
+      # 配好 secret 并断开 Cloudflare 的 Git 集成后，部署才真正只在 verify 绿后发生。
+      - name: 部署
+        if: env.CF_TOKEN != ''
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ env.CF_TOKEN }}
+          accountId: ${{ env.CF_ACCOUNT }}
+          command: deploy
+
+      - name: 未配置凭据
+        if: env.CF_TOKEN == ''
+        run: |
+          echo "::warning title=未部署::未配置 CLOUDFLARE_API_TOKEN，跳过部署。"
+          echo "此状态下线上由 Cloudflare 的 Git 自动构建更新，**不受本 workflow 门禁约束**。"
