@@ -131,7 +131,8 @@ describe('城市横幅图契约', () => {
     expect(page).toContain('city-photos-1200');
     expect(page).toContain('srcset');
     expect(page).toContain('900w');
-    expect(page).toContain('sizes="(min-width: 768px) 702px, 200px"');
+    expect(page).toContain('media="(max-width: 767px)"');
+    expect(page).toContain('sizes="(min-width: 768px) 702px, 100vw"');
     expect(page).toContain('width="1200"');
     expect(page).toContain('height="675"');
   });

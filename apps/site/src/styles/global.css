@@ -303,6 +303,7 @@ body::before {
     border-radius: 16px;
     background: var(--color-panel);
   }
+  .city-hero picture { display: block; }
   .city-hero img {
     display: block;
     width: 100%;
