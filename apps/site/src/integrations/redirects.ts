@@ -43,6 +43,12 @@ import { zoneAliasTable } from '@world-clock/tz-core';
 const MAX_STATIC_RULES = 2000;
 
 /**
+ * Cloudflare 的动态规则上限：从第一条带占位符/通配符的规则起，后面的都算动态。
+ * 通配规则必须排在全部静态规则之后，否则静态规则会被一并计入这 100 条。
+ */
+const MAX_DYNAMIC_RULES = 100;
+
+/**
  * 城市 slug 的人工重定向（ADR 0017）。
  *
  * 城市粒度升级修正「zone 名字面城市优先」后，6 个曾经的代表城（人口 < 50 万、
@@ -85,9 +91,6 @@ export default function redirects(): AstroIntegration {
         const pairs = zoneAliasTable();
 
         const rules: string[] = [];
-        // 旧英文前缀统一回到新的英文默认路径；中文改由 /zh 承载。
-        rules.push('/en/ / 301');
-        rules.push('/en/* /:splat 301');
         for (const [aliasSlug, canonicalSlug] of pairs) {
           // 两语各一条：英文默认站 `/zone/…`、中文站 `/zh/zone/…`
           rules.push(`/zone/${aliasSlug}/ /zone/${canonicalSlug}/ 301`);
@@ -103,11 +106,31 @@ export default function redirects(): AstroIntegration {
           rules.push(`/zh/country/${from}/ /zh${to} 301`);
         }
 
+        /*
+         * 旧英文前缀统一回到新的英文默认路径；中文改由 /zh 承载。
+         *
+         * 必须放在所有静态规则之后：Cloudflare 会把**第一条带占位符/通配符的规则
+         * 及其后的每一条**都算作动态规则，而上限只有 100 条。`/en/*` 放前面会让
+         * 后面 400 多条静态别名规则一起变成动态规则，部署报 100324。
+         */
+        rules.push('/en/ / 301');
+        rules.push('/en/* /:splat 301');
+
         if (rules.length > MAX_STATIC_RULES) {
           logger.error(
             `重定向规则 ${rules.length} 条，超过 Cloudflare 的 ${MAX_STATIC_RULES} 条上限`,
           );
           throw new Error('重定向规则超出上限');
+        }
+
+        const firstDynamic = rules.findIndex((r) => /[:*]/.test(r));
+        const dynamicCount = firstDynamic < 0 ? 0 : rules.length - firstDynamic;
+        if (dynamicCount > MAX_DYNAMIC_RULES) {
+          logger.error(
+            `动态重定向规则 ${dynamicCount} 条，超过 Cloudflare 的 ${MAX_DYNAMIC_RULES} 条上限；` +
+              '静态规则必须排在第一条通配规则之前',
+          );
+          throw new Error('动态重定向规则超出上限');
         }
 
         const tooLong = rules.filter((r) => r.length > MAX_LINE_LENGTH);
