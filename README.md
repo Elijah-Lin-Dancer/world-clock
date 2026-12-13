@@ -99,7 +99,7 @@ pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
 
 **部署链路**：`.github/workflows/ci.yml` 依次跑「生成物新鲜度 → 类型 → 测试 → 构建 → 产物校验」，全绿才进 `deploy` job 用 wrangler 推送。
 
-> ⚠️ 门禁要真正生效，需在 Cloudflare 控制台**断开 Workers 的 Git 集成**，并在 GitHub 仓库配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。未配置时 `deploy` job 会跳过——此时线上仍由 Cloudflare 自动构建更新，**不受门禁约束**。
+> ✅ 门禁当前已生效（2026-12-13）：GitHub 仓库已配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`；Cloudflare 侧 Workers 的 Git 集成已断开；`main` 已启用分支保护（要求 PR、必需检查 `校验`、分支最新、禁止管理员绕过、禁止 force push / 删除）。重建仓库时仍需按这三项重新配置。
 
 ## 七、不做什么
 
@@ -117,7 +117,7 @@ pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
 
 - **M3 / S6 真机复核未做**：`docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测。本地复核环境只有 Chromium，**微信里白屏就等于丢掉国内大半流量**，这条不能靠模拟器顶
 - **390 座外国城市在中文页仍显示英文名**：中文名表只收通行译名，宁可回退英文也不生造（机器翻译会把 Nice 译成「好」）
-- **性能基线**：M4 的 Lighthouse 报告已生成 52 份（未提交进仓库）；首页单次 TBT 仍有离群值，属贴线
+- **性能基线**：M4 的 Lighthouse 报告累计 140 份（未提交进仓库）；城市页移动端回归已闭环，首页历史 TBT 离群仍为旧观察
 
 ## 九、文档
 

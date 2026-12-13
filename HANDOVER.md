@@ -154,15 +154,17 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 `.github/workflows/ci.yml`：push 到 `main` 触发 `verify` job（生成物新鲜度 → 类型 → 测试 → 构建 → 产物校验，全绿才继续）→ `deploy` job（wrangler deploy 到 Cloudflare Workers）。
 
-### 5.2 ⚠️ 门禁现状：看得见、拦不住
+### 5.2 门禁现状：已生效（2026-12-13）
 
-这是**交接时最重要的未完成项**。当前 GitHub 仓库**没有配置** `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID` 两个 secret，deploy job 检测到无凭据会跳过并打 warning。此时线上更新仍由 **Cloudflare 侧的 Git 集成**（Workers Builds）完成——即：**CI 红了，线上照样更新，门禁形同虚设**。2026-12 的类型错误事故（见第 7 节）里，CI 连续 5 次 failure，但线上并未受影响，就是这个原因。
+2026-12-13 已完成三门禁配置：
 
-**接手后待办（按序）**：
+1. GitHub 仓库已配置 `CLOUDFLARE_API_TOKEN`（Workers Scripts Edit）与 `CLOUDFLARE_ACCOUNT_ID`，`deploy` job 不再跳过；
+2. Cloudflare 控制台已断开该 Workers 项目的 Git 集成，线上只由 GitHub Actions 的 `deploy` job 更新；
+3. `main` 已启用分支保护：要求 PR、0 approvals、必需检查 `校验`、合并前分支最新、禁止管理员绕过、禁止 force push / 删除。
 
-1. 在 GitHub 仓库 Settings → Secrets 添加 `CLOUDFLARE_API_TOKEN`（权限：Workers Scripts Edit）与 `CLOUDFLARE_ACCOUNT_ID`；
-2. 在 Cloudflare 控制台断开该 Workers 项目的 Git 集成；
-3. 推一个空改动验证：CI 绿后 deploy job 真正执行 `wrangler deploy`。
+实测证据：run #18（`d72f5be`）的 `校验` 与 `部署到 Cloudflare` 均 success，日志确认上传 2730 个文件并部署 `world-clock`；对 `main` 直推空提交被拒，返回 `GH006: Protected branch update failed`、`Changes must be made through a pull request`、`Required status check "校验" is expected`。
+
+历史事故保留为教训：2026-12 曾有 CI 连续 5 次 failure、线上仍由 Cloudflare Git 集成自动更新的阶段；该链路已经关闭。
 
 ### 5.3 域名与 URL
 
@@ -185,15 +187,16 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ## 7. 已知未完成与待办（建议按此优先级）
 
+> CI 门禁已于 2026-12-13 完成，不再列为待办；配置与实测证据见 5.2。
+
 | 序 | 事项 | 说明 | 影响 |
 |---|---|---|---|
-| 1 | **CI 门禁真正生效** | 见 5.2，配 secret + 断开 Cloudflare Git 集成 | 高——不做则测试全绿也可能被推错行 |
-| 2 | **M3 / S6 真机复核** | `docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测，本地复核环境只有 Chromium | 高——微信里白屏等于丢掉国内大半流量，这条不能靠模拟器顶 |
-| 3 | **性能优化：地球缩小时的渲染卡顿** | 测试员反馈：球缩小后渲染更多城市/区域导致卡顿。已完成调研（分层渲染、按缩放档收敛数据层、标签预算已有分档），**未实施**。基线数据见 4.3 的性能方法论 | 中高——用户直接可感 |
-| 4 | **Lighthouse 性能基线** | M4 的 Lighthouse 报告已生成 52 份（未提交进仓库）；首页单次 TBT 仍有离群值，属贴线 | 中 |
-| 5 | **390 座外国城市中文页显示英文名** | 中文名表只收通行译名，宁可回退英文也不生造（机器翻译会把 Nice 译成「好」）——这是刻意保守，扩充时同样只收可靠译名 | 中（内容质量） |
-| 6 | **视觉打磨第二批** | 用户明确「后续再讲具体要打磨什么」；本轮已复核判定非缺陷的两项（移动端「城市」把手完整、时钟页横向轨道为设计内行为）不要再当 bug 修 | 低 |
-| 7 | P2 团队看板 / P3 API | README 第七节「不做什么」写明了原因，接手者不要轻易推翻 | — |
+| 1 | **M3 / S6 真机复核** | `docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测，本地复核环境只有 Chromium | 高——微信里白屏等于丢掉国内大半流量，这条不能靠模拟器顶 |
+| 2 | **性能优化：地球缩小时的渲染卡顿** | 测试员反馈：球缩小后渲染更多城市/区域导致卡顿。已完成调研（分层渲染、按缩放档收敛数据层、标签预算已有分档），**未实施**。基线数据见 4.3 的性能方法论 | 中高——用户直接可感 |
+| 3 | **Lighthouse 性能基线** | M4 的 Lighthouse 报告累计 140 份（未提交进仓库）；城市页移动端回归已闭环，首页历史 TBT 离群仍为旧观察 | 中 |
+| 4 | **390 座外国城市中文页显示英文名** | 中文名表只收通行译名，宁可回退英文也不生造（机器翻译会把 Nice 译成「好」）——这是刻意保守，扩充时同样只收可靠译名 | 中（内容质量） |
+| 5 | **视觉打磨第二批** | 用户明确「后续再讲具体要打磨什么」；本轮已复核判定非缺陷的两项（移动端「城市」把手完整、时钟页横向轨道为设计内行为）不要再当 bug 修 | 低 |
+| 6 | P2 团队看板 / P3 API | README 第七节「不做什么」写明了原因，接手者不要轻易推翻 | — |
 
 ---
 
