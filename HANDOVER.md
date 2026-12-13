@@ -13,8 +13,8 @@
 | 线上 | <https://world-clock.linyvlin718.workers.dev>（`main` 分支推送后自动部署） |
 | 仓库 | <https://github.com/Elijah-Lin-Dancer/world-clock> |
 | 技术栈 | Astro 7 静态站 + TypeScript + pnpm workspace + 自绘 WebGL（无 three.js）+ Cloudflare Workers |
-| 规模 | 2752 个静态页（中英各半）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
-| 健康度 | 测试 **541 条全绿**（tz-core 215 + site 326，51 个文件）；CI 五步全过；构建稳定 |
+| 规模 | 2754 个静态页（中英各半；可索引 2750）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
+| 健康度 | 测试 **551 条全绿**（tz-core 215 + site 336，53 个文件）；CI 五步全过；构建稳定 |
 | 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器直接输出可粘贴文本 |
 | 文档 | `README.md`（现状）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（17 篇 ADR） |
 
@@ -34,9 +34,9 @@
 
 ```bash
 pnpm install        # 装依赖（workspace 3 个包）
-pnpm test           # 541 条测试，应全绿
+pnpm test           # 551 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
-pnpm build          # 产物在 apps/site/dist，应报 2752 页
+pnpm build          # 产物在 apps/site/dist，应报 2755 页（含 404）
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
 pnpm dev            # http://localhost:4321/ 是英文版，/zh/ 是中文版
 ```
@@ -60,7 +60,7 @@ pnpm dev            # http://localhost:4321/ 是英文版，/zh/ 是中文版
 ## 2. 仓库结构
 
 ```text
-apps/site            Astro 静态站，2752 页
+apps/site            Astro 静态站，2754 页
   src/lib/           核心客户端逻辑：globe.ts（WebGL 地球）、标签避让、时钟引擎
   src/components/    按页挂载的组件（页面只带自己需要的那一小段 JS）
   src/pages/         zh（无前缀）与 en/（带前缀）两套路由，一一对应
@@ -125,7 +125,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.1 测试怎么用
 
-541 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
+551 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
 
 | 测试文件 | 钉住什么 |
 |---|---|
@@ -139,7 +139,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.2 check:dist 在查什么
 
-产物级四件事：双语 1376 对路由一一等价、无 CJK 残留进英文页、SEO（标题唯一/canonical/sitemap 对齐/结构化数据可解析）、486 条 301 规则无链无环。
+产物级四件事：双语 1377 对路由一一等价、无 CJK 残留进英文页、SEO（标题唯一/canonical/sitemap 对齐/结构化数据可解析）、486 条 301 规则无链无环。
 
 ### 4.3 视觉与性能审计方法（重要：工具在仓库外）
 

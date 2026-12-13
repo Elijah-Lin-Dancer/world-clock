@@ -313,6 +313,7 @@ const starsB = starShadows(1337, 38);
   import { webGLSupport } from '../lib/webgl-support';
   import { creditParts } from '../lib/credit';
   import { plainText } from '../lib/plain-text';
+  import { unlockInStorage } from '../lib/game-storage';
   import {
     HUNT_LIVES,
     HUNT_ROUNDS,
@@ -396,6 +397,7 @@ const starsB = starShadows(1337, 38);
             // 全量库就绪后重画一次：扩展城的元数据这才拿得到
             syncGlobe();
             renderDock();
+            markSlugsUnlocked();
             return mod;
           })
           .catch((err: unknown) => {
@@ -422,6 +424,17 @@ const starsB = starShadows(1337, 38);
 
     const metaBySlug = (slug: string): CityMeta | null =>
       fullLib?.cityMetaBySlug(slug, { locale: lang }) ?? staticMetas.get(slug) ?? null;
+
+    /**
+     * 首页 dock 就是一组对比槽：加进 dock 的城市算「真的拿来比过」，
+     * 盖进同一本城市护照。只认能解析出元数据的 slug，避免把 URL 里的
+     * 脏值 / 旧 zone 名写进存档；隐私模式下 `unlockInStorage` 自己吞错。
+     */
+    const markSlugsUnlocked = (): void => {
+      for (const slug of slugs) {
+        if (metaBySlug(slug)) unlockInStorage(slug);
+      }
+    };
 
     // 736 张照片的作者/许可表约 200KB，只在信息面板真正需要时加载；
     // 进首屏闭包会把 TBT 顶到 300ms 以上。
@@ -532,6 +545,7 @@ const starsB = starShadows(1337, 38);
         return;
       }
       slugs = [...slugs, slug];
+      markSlugsUnlocked();
       syncAll();
       window.dispatchEvent(new CustomEvent('wc:city-added', { detail: { slug } }));
     }
@@ -1624,6 +1638,7 @@ const starsB = starShadows(1337, 38);
 
     renderDrawerResults('');
     renderDock();
+    markSlugsUnlocked();
     refreshTimeEls();
 
     let timer = window.setInterval(render, 1000);

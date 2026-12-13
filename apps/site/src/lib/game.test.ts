@@ -43,6 +43,14 @@ describe('每日题目：确定性', () => {
     const pairs = qs.map((q) => [q.askZone, q.answerZone].sort().join('|'));
     expect(new Set(pairs).size).toBe(5);
   });
+
+  it('每题带城市 slug，护照盖章不靠重名城市名', () => {
+    for (const q of dailyChallenges(DAY, 'zh')) {
+      expect(q.askSlug).toMatch(/^[a-z0-9-]+$/);
+      expect(q.answerSlug).toMatch(/^[a-z0-9-]+$/);
+      expect(q.askSlug).not.toBe(q.answerSlug);
+    }
+  });
 });
 
 describe('每日题目：答案必须对', () => {
@@ -131,6 +139,12 @@ describe('进度：损坏的存档也不能白屏', () => {
   it('序列化后能读回来（round-trip）', () => {
     const base = recordDaily(unlockCity(EMPTY_STATE, 'tokyo'), DAY, 3, 2);
     expect(parseState(serializeState(base))).toEqual(base);
+  });
+
+  it('全部 921 座城都存得下，护照不会停在 500/921', () => {
+    const slugs = Array.from({ length: 921 }, (_, i) => `city-${i}`);
+    const state = { ...EMPTY_STATE, unlocked: slugs };
+    expect(parseState(serializeState(state)).unlocked).toHaveLength(921);
   });
 });
 

@@ -1,0 +1,556 @@
+---
+/**
+ * 城市护照（`/play/passport/`）。
+ *
+ * 只读 `world-clock.game.v1`，不引入账号或后端：印章来自「真的比过」的城市，
+ * 导出文件是换设备时唯一的搬运方式。整页 noindex——它服务的是已经玩过的人，
+ * 不应该和 921 个城市页抢搜索预算。
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ThemeToggle from './ThemeToggle.astro';
+import { allCities } from '@world-clock/tz-core/all-cities';
+import { plainGraph } from '../lib/seo';
+import { t, type Lang, altPath } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const base = lang === 'en' ? '' : '/zh';
+const cities = allCities({ locale: lang }).map(({ slug, city, country }) => ({ slug, city, country }));
+const total = cities.length;
+const cityJson = JSON.stringify(cities).replace(/</g, '\\u003c');
+const title = `${t(lang, 'passport.title')} — ${t(lang, 'site.title')}`;
+const description = t(lang, 'passport.sub');
+const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
+---
+
+<BaseLayout lang={lang} title={title} description={description} noindex ld={ld}>
+  <div
+    id="passport"
+    class="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 pb-12 pt-6 sm:px-8"
+    data-lang={lang}
+    data-base={base}
+    data-total={total}
+    data-imported={t(lang, 'passport.imported')}
+    data-exported={t(lang, 'passport.exported')}
+    data-import-error={t(lang, 'passport.importError')}
+    data-storage-error={t(lang, 'passport.storageError')}
+  >
+    <header class="flex items-center justify-between gap-3">
+      <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+        <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
+        {t(lang, 'site.title')}
+      </a>
+      <div class="flex items-center gap-2">
+        <a
+          href={`${base}/play/`}
+          class="hidden rounded-full border border-line px-3 py-1 text-xs text-ink-dim no-underline transition-colors hover:border-mint/50 hover:text-mint sm:inline-block"
+        >
+          {t(lang, 'passport.backPlay')}
+        </a>
+        <a
+          href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)}
+          class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+          hreflang={lang === 'zh' ? 'en' : 'zh-CN'}
+        >
+          {t(lang, 'nav.switch')}
+        </a>
+        <ThemeToggle lang={lang} />
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <section class="mt-8 grid gap-6 sm:mt-12 lg:grid-cols-[minmax(0,1.12fr)_minmax(17rem,0.88fr)] lg:items-stretch">
+        <div>
+          <p class="label">{t(lang, 'passport.kicker')}</p>
+          <h1 class="page-title mt-2.5">{t(lang, 'passport.h1')}</h1>
+          <p class="page-sub mt-2">{t(lang, 'passport.sub')}</p>
+
+          <div class="card mt-6 p-5 sm:p-6">
+            <div class="flex items-end justify-between gap-4">
+              <div>
+                <p class="text-3xl font-semibold tracking-tight text-ink">
+                  <span data-role="count">0</span><span class="text-base font-normal text-ink-faint"> / {total}</span>
+                </p>
+                <p class="mt-1 text-xs text-ink-faint">{t(lang, 'passport.progressLabel')}</p>
+              </div>
+              <span class="label text-mint">{t(lang, 'passport.stamps')}</span>
+            </div>
+            <div class="passport-meter mt-4" aria-hidden="true">
+              <span data-role="bar"></span>
+            </div>
+            <p class="mt-3 text-xs leading-relaxed text-ink-faint">{t(lang, 'passport.progressNote')}</p>
+            <p class="mt-2 min-h-5 text-xs" data-role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-2">
+            <a href={`${base}/play/`} class="btn-primary !w-auto !px-4 !py-2 text-sm no-underline">
+              {t(lang, 'passport.challenge')}
+            </a>
+            <a
+              href={`${base}/cities/`}
+              class="rounded-xl border border-line px-4 py-2 text-sm text-ink-dim no-underline transition-colors hover:border-mint/50 hover:text-mint"
+            >
+              {t(lang, 'passport.browse')}
+            </a>
+          </div>
+
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="rounded-xl border border-line px-4 py-2 text-sm text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+              data-role="export"
+            >
+              {t(lang, 'passport.export')}
+            </button>
+            <button
+              type="button"
+              class="rounded-xl border border-line px-4 py-2 text-sm text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
+              data-role="import-trigger"
+            >
+              {t(lang, 'passport.import')}
+            </button>
+            <input
+              type="file"
+              accept=".json,application/json"
+              class="hidden"
+              data-role="import"
+              aria-label={t(lang, 'passport.import')}
+            />
+          </div>
+        </div>
+
+        <aside class="passport-cover" aria-hidden="true">
+          <div class="passport-cover-inner">
+            <p class="passport-cover-brand">WORLD CLOCK</p>
+            <p class="passport-cover-title">CITY<br />PASSPORT</p>
+            <div class="passport-cover-seal">WC</div>
+            <p class="passport-cover-issued">{t(lang, 'passport.issued')}</p>
+            <p class="passport-cover-code">UTC · 2026</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="mt-10 sm:mt-14">
+        <div class="flex items-baseline justify-between gap-3 border-b border-line pb-3">
+          <h2 class="label text-mint">{t(lang, 'passport.stamps')}</h2>
+          <span class="text-xs text-ink-faint" data-role="section-count"></span>
+        </div>
+
+        <div class="passport-grid mt-4" data-role="stamps" hidden></div>
+
+        <div class="passport-empty mt-4" data-role="empty">
+          <svg viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+            <rect x="12" y="5" width="40" height="54" rx="6" stroke="currentColor" stroke-width="1.6"></rect>
+            <circle cx="32" cy="29" r="9" stroke="currentColor" stroke-width="1.4"></circle>
+            <path d="M23 29h18M32 20c3.5 4.5 3.5 13.5 0 18M32 20c-3.5 4.5-3.5 13.5 0 18" stroke="currentColor" stroke-width="1.2"></path>
+            <path d="M21 47h22" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3"></path>
+          </svg>
+          <h3 class="mt-4 text-lg font-medium text-ink">{t(lang, 'passport.emptyTitle')}</h3>
+          <p class="mt-1.5 max-w-md text-sm leading-relaxed text-ink-dim">{t(lang, 'passport.emptyBody')}</p>
+          <a href={`${base}/play/`} class="mt-4 inline-block text-sm text-mint no-underline hover:underline">
+            {t(lang, 'passport.challenge')} →
+          </a>
+        </div>
+
+        <p class="mt-4 text-xs text-ink-faint" data-role="noscript">{t(lang, 'passport.noJs')}</p>
+      </section>
+    </main>
+  </div>
+</BaseLayout>
+
+<script type="application/json" id="passport-cities" set:html={cityJson} />
+
+<script>
+  import { parseState, serializeState, STORAGE_KEY, todayKey } from '../lib/game-storage';
+  import {
+    mergeStates,
+    parsePassportExport,
+    passportFileName,
+    serializePassportExport,
+    uniqueUnlocked,
+  } from '../lib/passport';
+
+  interface City {
+    slug: string;
+    city: string;
+    country: string;
+  }
+
+  const root = document.getElementById('passport');
+  const citiesEl = document.getElementById('passport-cities');
+
+  if (root && citiesEl) {
+    const base = root.dataset.base ?? '';
+    const total = Number(root.dataset.total ?? '0');
+    const cities = JSON.parse(citiesEl.textContent ?? '[]') as City[];
+    const cityBySlug = new Map(cities.map((city) => [city.slug, city]));
+
+    const countEl = root.querySelector<HTMLElement>('[data-role="count"]');
+    const sectionCountEl = root.querySelector<HTMLElement>('[data-role="section-count"]');
+    const barEl = root.querySelector<HTMLElement>('[data-role="bar"]');
+    const stampsEl = root.querySelector<HTMLElement>('[data-role="stamps"]');
+    const emptyEl = root.querySelector<HTMLElement>('[data-role="empty"]');
+    const statusEl = root.querySelector<HTMLElement>('[data-role="status"]');
+    const exportBtn = root.querySelector<HTMLButtonElement>('[data-role="export"]');
+    const importBtn = root.querySelector<HTMLButtonElement>('[data-role="import-trigger"]');
+    const importInput = root.querySelector<HTMLInputElement>('[data-role="import"]');
+    const noscriptEl = root.querySelector<HTMLElement>('[data-role="noscript"]');
+
+    let state = parseState(null);
+    let storageOk = true;
+    try {
+      state = parseState(localStorage.getItem(STORAGE_KEY));
+    } catch {
+      storageOk = false;
+    }
+
+    const save = (): boolean => {
+      try {
+        localStorage.setItem(STORAGE_KEY, serializeState(state));
+        storageOk = true;
+        return true;
+      } catch {
+        storageOk = false;
+        return false;
+      }
+    };
+
+    const setStatus = (text: string, tone: 'ok' | 'error' | 'idle' = 'idle'): void => {
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.className =
+        'mt-2 min-h-5 text-xs ' +
+        (tone === 'ok' ? 'text-mint' : tone === 'error' ? 'text-amber' : 'text-ink-faint');
+    };
+
+    const visibleSlugs = (): string[] =>
+      uniqueUnlocked(state)
+        .filter((slug) => cityBySlug.has(slug))
+        .reverse();
+
+    const tilts = ['-1.2deg', '1.4deg', '-0.6deg', '1.8deg', '-1.6deg', '0.8deg', '-0.2deg'];
+
+    const render = (): void => {
+      const slugs = visibleSlugs();
+      if (countEl) countEl.textContent = String(slugs.length);
+      if (sectionCountEl) sectionCountEl.textContent = slugs.length > 0 ? `${slugs.length} / ${total}` : '';
+      if (barEl) barEl.style.width = total > 0 ? `${Math.min(100, (slugs.length / total) * 100)}%` : '0%';
+
+      if (stampsEl) {
+        stampsEl.replaceChildren();
+        for (const [index, slug] of slugs.entries()) {
+          const city = cityBySlug.get(slug);
+          if (!city) continue;
+          const link = document.createElement('a');
+          link.className = 'passport-stamp';
+          link.href = `${base}/city/${encodeURIComponent(slug)}/`;
+          link.style.setProperty('--tilt', tilts[index % tilts.length] ?? '0deg');
+          link.setAttribute('aria-label', `${city.city}, ${city.country}`);
+
+          const number = document.createElement('span');
+          number.className = 'stamp-no';
+          // 印章按「最新在前」展示，但编号保留集章顺序：最早的是 No.01。
+          number.textContent = `No. ${String(slugs.length - index).padStart(2, '0')}`;
+
+          const name = document.createElement('span');
+          name.className = 'stamp-city';
+          name.textContent = city.city;
+
+          const country = document.createElement('span');
+          country.className = 'stamp-country';
+          country.textContent = city.country;
+
+          const mark = document.createElement('span');
+          mark.className = 'stamp-mark';
+          mark.setAttribute('aria-hidden', 'true');
+          mark.textContent = 'WC';
+
+          link.append(number, name, country, mark);
+          stampsEl.append(link);
+        }
+        stampsEl.hidden = slugs.length === 0;
+      }
+
+      if (emptyEl) emptyEl.hidden = slugs.length > 0;
+    };
+
+    const download = (text: string, filename: string): void => {
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = 'noopener';
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+
+    exportBtn?.addEventListener('click', () => {
+      try {
+        download(
+          serializePassportExport(state, new Date().toISOString()),
+          passportFileName(todayKey()),
+        );
+        setStatus(root.dataset.exported ?? '', 'ok');
+      } catch {
+        setStatus(root.dataset.storageError ?? '', 'error');
+      }
+    });
+
+    importBtn?.addEventListener('click', () => importInput?.click());
+
+    importInput?.addEventListener('change', async () => {
+      const file = importInput.files?.[0];
+      if (!file) return;
+      try {
+        const imported = parsePassportExport(await file.text());
+        if (!imported) {
+          setStatus(root.dataset.importError ?? '', 'error');
+          return;
+        }
+        state = mergeStates(state, imported);
+        const saved = save();
+        render();
+        setStatus(
+          saved
+            ? (root.dataset.imported ?? '').replace('{n}', String(visibleSlugs().length))
+            : (root.dataset.storageError ?? ''),
+          saved ? 'ok' : 'error',
+        );
+      } catch {
+        setStatus(root.dataset.importError ?? '', 'error');
+      } finally {
+        importInput.value = '';
+      }
+    });
+
+    try {
+      localStorage.setItem(`${STORAGE_KEY}.probe`, '1');
+      localStorage.removeItem(`${STORAGE_KEY}.probe`);
+    } catch {
+      storageOk = false;
+      setStatus(root.dataset.storageError ?? '', 'error');
+    }
+
+    render();
+    noscriptEl?.remove();
+
+    if (!storageOk) {
+      setStatus(root.dataset.storageError ?? '', 'error');
+    }
+  }
+</script>
+
+<style is:global>
+  .passport-meter {
+    height: 0.45rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--color-line);
+  }
+  .passport-meter > span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--color-mint), color-mix(in srgb, var(--color-mint) 55%, #7fa8ff));
+    transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .passport-cover {
+    position: relative;
+    min-height: 21rem;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--color-mint) 34%, transparent);
+    border-radius: 1.15rem;
+    background:
+      radial-gradient(circle at 82% 12%, rgba(46, 230, 197, 0.22), transparent 36%),
+      radial-gradient(circle at 10% 94%, rgba(70, 118, 255, 0.16), transparent 44%),
+      linear-gradient(145deg, #0b2b28 0%, #071614 58%, #050d0d 100%);
+    color: #f4f8f7;
+  }
+  .passport-cover::before {
+    content: '';
+    position: absolute;
+    inset: 0.7rem;
+    border: 1px solid rgba(46, 230, 197, 0.24);
+    border-radius: 0.7rem;
+    pointer-events: none;
+  }
+  .passport-cover-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    min-height: 21rem;
+    flex-direction: column;
+    padding: 1.6rem;
+  }
+  .passport-cover-brand,
+  .passport-cover-code {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.18em;
+    color: rgba(244, 248, 247, 0.58);
+  }
+  .passport-cover-brand {
+    color: var(--color-mint);
+  }
+  .passport-cover-title {
+    margin: 2.4rem 0 0;
+    font-size: clamp(2rem, 5vw, 2.8rem);
+    font-weight: 650;
+    line-height: 0.92;
+    letter-spacing: 0.05em;
+  }
+  .passport-cover-seal {
+    display: grid;
+    width: 5.4rem;
+    height: 5.4rem;
+    margin: auto 0 1.1rem auto;
+    place-items: center;
+    border: 2px dashed rgba(46, 230, 197, 0.66);
+    border-radius: 9999px;
+    color: var(--color-mint);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 1.1rem;
+    letter-spacing: 0.12em;
+    transform: rotate(-12deg);
+  }
+  .passport-cover-issued {
+    margin: 0;
+    font-size: 0.78rem;
+    color: rgba(244, 248, 247, 0.72);
+  }
+  .passport-cover-code {
+    margin-top: 0.35rem;
+  }
+
+  .passport-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+  }
+  .passport-stamp {
+    position: relative;
+    display: flex;
+    min-height: 6.8rem;
+    flex-direction: column;
+    gap: 0.18rem;
+    padding: 0.85rem 0.95rem;
+    overflow: hidden;
+    border: 2px solid color-mix(in srgb, var(--color-mint) 42%, transparent);
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--color-mint) 5%, transparent);
+    color: var(--color-mint);
+    text-decoration: none;
+    transform: rotate(var(--tilt, 0deg));
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--color-mint) 7%, transparent);
+    transition:
+      transform 180ms ease,
+      border-color 180ms ease,
+      background-color 180ms ease;
+  }
+  .passport-stamp::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border: 1px dashed color-mix(in srgb, var(--color-mint) 28%, transparent);
+    border-radius: 0.25rem;
+    pointer-events: none;
+  }
+  .passport-stamp:hover {
+    border-color: var(--color-mint);
+    background: color-mix(in srgb, var(--color-mint) 10%, transparent);
+    transform: rotate(0deg) translateY(-2px);
+  }
+  .stamp-no {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.58rem;
+    letter-spacing: 0.08em;
+    opacity: 0.62;
+  }
+  .stamp-city {
+    max-width: 85%;
+    color: var(--color-ink);
+    font-size: 1.02rem;
+    font-weight: 650;
+    line-height: 1.15;
+  }
+  .stamp-country {
+    max-width: 85%;
+    overflow: hidden;
+    color: var(--color-mint);
+    font-size: 0.62rem;
+    letter-spacing: 0.07em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .stamp-mark {
+    position: absolute;
+    right: 0.6rem;
+    bottom: 0.55rem;
+    display: grid;
+    width: 1.65rem;
+    height: 1.65rem;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--color-mint) 45%, transparent);
+    border-radius: 9999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.5rem;
+    letter-spacing: 0.04em;
+    opacity: 0.68;
+    transform: rotate(12deg);
+  }
+
+  .passport-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 16rem;
+    padding: 2rem 1.25rem;
+    border: 1px dashed color-mix(in srgb, var(--color-line) 85%, var(--color-mint));
+    border-radius: 1rem;
+    color: var(--color-ink-faint);
+    text-align: center;
+  }
+  .passport-empty[hidden],
+  .passport-grid[hidden] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .passport-meter > span,
+    .passport-stamp {
+      transition: none;
+    }
+    .passport-stamp,
+    .passport-stamp:hover {
+      transform: none;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .passport-cover {
+      min-height: 15rem;
+    }
+    .passport-cover-inner {
+      min-height: 15rem;
+    }
+    .passport-cover-title {
+      margin-top: 1.4rem;
+    }
+    .passport-cover-seal {
+      width: 4.2rem;
+      height: 4.2rem;
+      margin-bottom: 0.7rem;
+    }
+  }
+</style>
