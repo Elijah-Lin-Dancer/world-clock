@@ -1,0 +1,486 @@
+---
+/**
+ * 首页首航清单（新手引导）。
+ *
+ * 非模态、可跳过：桌面首次访问自动展开一次；移动端只露药丸，不盖地球。
+ * 三步都只做「把用户带到已有功能」这一件事，不新增后端状态。
+ */
+import { t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const base = lang === 'en' ? '' : '/zh';
+---
+
+<section
+  class="first-flight"
+  data-first-flight
+  data-ff-complete-label={t(lang, 'firstFlight.complete')}
+  data-ff-ready="0"
+  aria-label={t(lang, 'firstFlight.label')}
+>
+  <button
+    type="button"
+    class="ff-pill"
+    data-ff-toggle
+    aria-expanded="false"
+    aria-controls="first-flight-panel"
+  >
+    <span class="ff-glyph" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="m15.5 8.5-2.1 4.9-4.9 2.1 2.1-4.9 4.9-2.1Z" stroke-linejoin="round" />
+      </svg>
+    </span>
+    <span class="ff-pill-copy">
+      <span class="ff-pill-title">{t(lang, 'firstFlight.label')}</span>
+      <span class="ff-pill-meta" data-ff-pill-progress>0/3</span>
+    </span>
+    <svg class="ff-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    <span class="ff-sr">{t(lang, 'firstFlight.open')}</span>
+  </button>
+
+  <div
+    class="ff-panel"
+    id="first-flight-panel"
+    data-ff-panel
+    role="region"
+    aria-label={t(lang, 'firstFlight.label')}
+    tabindex="-1"
+  >
+    <header class="ff-head">
+      <div class="ff-head-copy">
+        <p class="ff-kicker">{t(lang, 'firstFlight.kicker')}</p>
+        <h2 class="ff-title">{t(lang, 'firstFlight.title')}</h2>
+        <p class="ff-sub">{t(lang, 'firstFlight.subtitle')}</p>
+      </div>
+      <button type="button" class="ff-close" data-ff-close aria-label={t(lang, 'firstFlight.close')}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
+        </svg>
+      </button>
+    </header>
+
+    <ol class="ff-list">
+      <li>
+        <button type="button" class="ff-step" data-ff-step="find" data-ff-action="find">
+          <span class="ff-index" aria-hidden="true">01</span>
+          <span class="ff-copy">
+            <strong>{t(lang, 'firstFlight.step.find.title')}</strong>
+            <span>{t(lang, 'firstFlight.step.find.body')}</span>
+          </span>
+          <span class="ff-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="m5 12.5 4.2 4.2L19 7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </button>
+      </li>
+      <li>
+        <a class="ff-step" href={`${base}/meeting/`} data-ff-step="overlap" data-ff-action="overlap">
+          <span class="ff-index" aria-hidden="true">02</span>
+          <span class="ff-copy">
+            <strong>{t(lang, 'firstFlight.step.overlap.title')}</strong>
+            <span>{t(lang, 'firstFlight.step.overlap.body')}</span>
+          </span>
+          <span class="ff-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="m5 12.5 4.2 4.2L19 7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </a>
+      </li>
+      <li>
+        <button type="button" class="ff-step" data-ff-step="challenge" data-ff-action="challenge">
+          <span class="ff-index" aria-hidden="true">03</span>
+          <span class="ff-copy">
+            <strong>{t(lang, 'firstFlight.step.challenge.title')}</strong>
+            <span>{t(lang, 'firstFlight.step.challenge.body')}</span>
+          </span>
+          <span class="ff-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="m5 12.5 4.2 4.2L19 7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </button>
+      </li>
+    </ol>
+
+    <div class="ff-foot">
+      <div
+        class="ff-progress"
+        data-ff-progress
+        role="progressbar"
+        aria-label={t(lang, 'firstFlight.progress')}
+        aria-valuemin="0"
+        aria-valuemax="3"
+        aria-valuenow="0"
+      >
+        <span class="ff-progress-fill" data-ff-progress-fill></span>
+      </div>
+      <div class="ff-actions">
+        <button type="button" class="ff-skip" data-ff-skip>{t(lang, 'firstFlight.skip')}</button>
+        <button type="button" class="ff-skip ff-replay" data-ff-replay hidden>{t(lang, 'firstFlight.replay')}</button>
+      </div>
+    </div>
+    <p class="ff-sr" data-ff-status aria-live="polite"></p>
+    <span class="ff-stamp" data-ff-stamp aria-hidden="true" title={t(lang, 'firstFlight.complete')}>
+      {t(lang, 'firstFlight.stamp')}
+    </span>
+  </div>
+</section>
+
+<script>
+  import '../lib/first-flight';
+</script>
+
+<style>
+  .first-flight {
+    position: relative;
+    z-index: 36;
+    width: min(21.5rem, calc(100vw - 1.5rem));
+    margin-top: 1rem;
+    pointer-events: none;
+    color: var(--color-ink);
+  }
+  .first-flight[data-ff-ready="0"] { visibility: hidden; }
+
+  .ff-pill {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    position: relative;
+    width: max-content;
+    max-width: 100%;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.85rem;
+    background: var(--color-panel);
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+  }
+  .ff-pill:hover,
+  .ff-pill:focus-visible {
+    border-color: rgb(46 230 197 / 0.5);
+  }
+  .ff-pill:focus-visible,
+  .ff-close:focus-visible,
+  .ff-skip:focus-visible,
+  .ff-step:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-mint) 72%, transparent);
+    outline-offset: 2px;
+  }
+  .first-flight[data-open="1"] .ff-pill {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .ff-glyph {
+    display: grid;
+    place-items: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    color: var(--color-mint);
+    background: rgb(46 230 197 / 0.1);
+  }
+  .ff-glyph svg { width: 1.05rem; height: 1.05rem; }
+  .ff-pill-copy {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .ff-pill-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .ff-pill-meta {
+    font-size: 0.625rem;
+    color: var(--color-ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .ff-chevron {
+    width: 0.9rem;
+    height: 0.9rem;
+    flex: 0 0 auto;
+    color: var(--color-ink-faint);
+    transition: transform 0.2s ease;
+  }
+  .first-flight[data-open="1"] .ff-chevron { transform: rotate(90deg); }
+
+  .ff-panel {
+    pointer-events: auto;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: min(21.5rem, calc(100vw - 1.5rem));
+    max-height: min(70dvh, 32rem);
+    overflow: auto;
+    padding: 1rem 1rem 0.85rem;
+    border: 1px solid color-mix(in srgb, var(--color-line) 82%, rgb(46 230 197 / 0.28));
+    border-radius: 1rem;
+    background: var(--color-panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 18px 50px rgb(0 0 0 / 0.38);
+    display: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .first-flight[data-open="1"] .ff-panel {
+    display: block;
+    visibility: visible;
+  }
+  .ff-panel:focus { outline: none; }
+  .first-flight[data-complete="1"] .ff-panel { padding-bottom: 4rem; }
+
+  .ff-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+  .ff-head-copy { flex: 1 1 auto; min-width: 0; }
+  .ff-kicker {
+    margin: 0 0 0.1rem;
+    color: var(--color-mint);
+    font-size: 0.5625rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .ff-title {
+    margin: 0;
+    font-size: 1.02rem;
+    line-height: 1.25;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .ff-sub {
+    margin: 0.35rem 0 0;
+    max-width: 17rem;
+    color: var(--color-ink-dim);
+    font-size: 0.6875rem;
+    line-height: 1.5;
+  }
+  .ff-close {
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    flex: 0 0 auto;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    color: var(--color-ink-faint);
+    background: transparent;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .ff-close:hover,
+  .ff-close:focus-visible {
+    color: var(--color-ink);
+    border-color: var(--color-line);
+  }
+  .ff-close svg { width: 0.8rem; height: 0.8rem; }
+
+  .ff-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0.8rem 0 0;
+    padding: 0;
+  }
+  .ff-step {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.55rem;
+    border: 1px solid transparent;
+    border-radius: 0.7rem;
+    color: var(--color-ink);
+    background: transparent;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .ff-step:hover,
+  .ff-step:focus-visible {
+    border-color: var(--color-line);
+    background: color-mix(in srgb, var(--color-panel) 65%, transparent);
+  }
+  .ff-step[data-done="1"] {
+    background: rgb(46 230 197 / 0.06);
+    border-color: rgb(46 230 197 / 0.18);
+  }
+  .ff-index {
+    display: grid;
+    place-items: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    color: var(--color-mint);
+    background: rgb(46 230 197 / 0.1);
+    font-size: 0.5625rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ff-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+  }
+  .ff-copy strong {
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .ff-copy span {
+    color: var(--color-ink-faint);
+    font-size: 0.625rem;
+    line-height: 1.35;
+  }
+  .ff-step[data-done="1"] .ff-copy strong { color: var(--color-mint); }
+  .ff-check {
+    display: grid;
+    place-items: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: 0 0 auto;
+    border: 1px dashed color-mix(in srgb, var(--color-ink-faint) 55%, transparent);
+    border-radius: 50%;
+    color: transparent;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+  .ff-check svg { width: 0.7rem; height: 0.7rem; }
+  .ff-step[data-done="1"] .ff-check {
+    border-style: solid;
+    border-color: var(--color-mint);
+    background: var(--color-mint);
+    color: #06100f;
+  }
+
+  .ff-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+  }
+  .ff-progress {
+    flex: 1 1 auto;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-line);
+  }
+  .ff-progress-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(0);
+    transform-origin: left center;
+    border-radius: inherit;
+    background: var(--color-mint);
+    transition: transform 0.3s ease;
+  }
+  .ff-actions { display: flex; align-items: center; gap: 0.15rem; }
+  .ff-skip {
+    padding: 0.25rem 0.45rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    color: var(--color-ink-faint);
+    background: transparent;
+    font-size: 0.625rem;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .ff-skip:hover,
+  .ff-skip:focus-visible {
+    color: var(--color-ink);
+    border-color: var(--color-line);
+  }
+  .ff-replay { color: var(--color-mint); }
+
+  .ff-stamp {
+    position: absolute;
+    right: 1.1rem;
+    bottom: 0.9rem;
+    display: inline-block;
+    padding: 0.18rem 0.45rem;
+    border: 2px solid var(--color-amber);
+    border-radius: 0.25rem;
+    color: var(--color-amber);
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    line-height: 1.1;
+    text-transform: uppercase;
+    transform: rotate(-8deg);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .first-flight[data-complete="1"] .ff-stamp { opacity: 1; }
+  .first-flight[data-complete="0"] .ff-stamp { opacity: 0; }
+
+  .ff-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  :global(html[data-focus="1"]) .first-flight {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (max-width: 47.99rem) {
+    .first-flight {
+      width: auto;
+      margin-top: 0.8rem;
+    }
+    .ff-pill {
+      width: max-content;
+      max-width: 100%;
+    }
+    .ff-pill-copy { flex: 0 1 auto; }
+    .ff-panel { max-height: min(62dvh, 28rem); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ff-pill,
+    .ff-chevron,
+    .ff-progress-fill,
+    .ff-step,
+    .ff-check,
+    .ff-close,
+    .ff-skip {
+      transition-duration: 0.01s;
+    }
+  }
+</style>

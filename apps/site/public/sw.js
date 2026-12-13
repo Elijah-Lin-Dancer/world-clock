@@ -14,7 +14,7 @@
  * 版本纪律：CACHE_VERSION 变更（哪怕只是内容更新）触发 activate 全量清理旧版本。
  * 2652 页面是静态构建的产物，HTML 缓存过期靠这个版本号——改了内容就 bump。
  */
-const CACHE_VERSION = 'wc-v1';
+const CACHE_VERSION = 'wc-v2';
 const CORE_SHELL = [
   '/',
   '/clock/',

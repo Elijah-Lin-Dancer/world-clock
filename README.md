@@ -40,7 +40,7 @@
 | 项 | 数字 |
 |---|---|
 | 静态页 | 2752（英文 1376 / 中文 1376，一一对应；构建日志含 404 页为 2753） |
-| 测试 | 533 条全绿（`tz-core` 215 + `site` 318，49 个文件） |
+| 测试 | 539 条全绿（`tz-core` 215 + `site` 324，50 个文件） |
 | 结构化数据 | WebSite / WebPage / City / Country / FAQPage / BreadcrumbList 等 18 类 |
 | 301 规则 | 486 条（时区别名 236 + 城市修正 5 + 国家页 1，双向计 484；另加旧 `/en/*` 兼容跳转 2） |
 | 产物 | 约 308 MB（其中城市照片 734 张：手机/信息卡 640 宽 / 32 MB，桌面 1× 900 宽 / 75 MB，桌面 2× 1200 宽 / 131 MB） |
@@ -91,7 +91,7 @@ packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独
 ```bash
 pnpm install
 pnpm dev          # http://localhost:4321/ 为英文版，/zh/ 为中文版
-pnpm test         # 533 条
+pnpm test         # 539 条
 pnpm check        # 类型检查
 pnpm build        # 产物在 apps/site/dist
 pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301

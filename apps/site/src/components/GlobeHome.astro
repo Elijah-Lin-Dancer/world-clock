@@ -19,6 +19,7 @@
  * WebGL 不可用时降级为提示文案，dock 与抽屉照常可用。
  */
 import SiteNav from './SiteNav.astro';
+import FirstFlight from './FirstFlight.astro';
 import { citySlugOf, listCities } from '@world-clock/tz-core';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 
@@ -131,6 +132,7 @@ const starsB = starShadows(1337, 38);
       <p class="label">{t(lang, 'home.kicker')}</p>
       <h1 class="hero-title">{t(lang, 'home.title')}</h1>
       <p class="hero-sub">{t(lang, 'home.subtitle')}</p>
+      <FirstFlight lang={lang} />
     </section>
 
     <div class="globe-stage hero-stage" data-role="globe-stage" data-theme="dark">
@@ -475,6 +477,7 @@ const starsB = starShadows(1337, 38);
     const dockToast = root.querySelector<HTMLElement>('[data-role="dock-toast"]')!;
     const drawer = root.querySelector<HTMLElement>('[data-role="drawer"]')!;
     const drawerHandle = root.querySelector<HTMLButtonElement>('[data-role="drawer-handle"]')!;
+    const zoomControls = root.querySelector<HTMLElement>('[data-role="zoom-controls"]');
     const drawerInput = root.querySelector<HTMLInputElement>('[data-role="drawer-search"]')!;
     const drawerList = root.querySelector<HTMLElement>('[data-role="drawer-list"]')!;
 
@@ -530,6 +533,7 @@ const starsB = starShadows(1337, 38);
       }
       slugs = [...slugs, slug];
       syncAll();
+      window.dispatchEvent(new CustomEvent('wc:city-added', { detail: { slug } }));
     }
 
     function removeCity(slug: string): void {
@@ -1368,6 +1372,16 @@ const starsB = starShadows(1337, 38);
     }
 
     drawerHandle.addEventListener('click', () => toggleDrawer());
+    window.addEventListener('wc:first-flight:open-drawer', () => toggleDrawer(true));
+    window.addEventListener('wc:first-flight:close-drawer', () => toggleDrawer(false));
+    window.addEventListener('wc:first-flight:panel-open', () => {
+      drawerHandle.hidden = true;
+      if (zoomControls) zoomControls.style.display = 'none';
+    });
+    window.addEventListener('wc:first-flight:panel-close', () => {
+      drawerHandle.hidden = false;
+      if (zoomControls) zoomControls.style.display = '';
+    });
 
     function renderDrawerResults(keyword: string): void {
       const kw = keyword.trim();
@@ -1544,6 +1558,7 @@ const starsB = starShadows(1337, 38);
       huntBestEl.textContent = tr('hunt.best', { n: huntBest() });
       // 球面恢复成自由浏览的城市（结算面板浮在上面）
       syncGlobe();
+      window.dispatchEvent(new CustomEvent('wc:hunt-complete', { detail: { score: huntScore } }));
     }
 
     function exitHunt(): void {
@@ -1596,6 +1611,9 @@ const starsB = starShadows(1337, 38);
     root.querySelector('[data-role="hunt-exit"]')?.addEventListener('click', exitHunt);
     root.querySelector('[data-role="hunt-close"]')?.addEventListener('click', exitHunt);
     root.querySelector('[data-role="hunt-again"]')?.addEventListener('click', startHunt);
+    window.addEventListener('wc:first-flight:start-hunt', () => {
+      if (!huntMode) startHunt();
+    });
 
     // 缩放按钮：与滚轮/双击/pinch 走同一个 zoomBy，targetCamZ 由渲染器 clamp
     root.querySelector('[data-role="zoom-in"]')?.addEventListener('click', () => globe?.zoomBy(1 / 1.35));
