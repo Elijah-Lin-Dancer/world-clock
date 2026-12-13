@@ -35,6 +35,13 @@ const AS_JSON = args.includes('--json');
  */
 const CJK_ALLOW = new Set(['中文']);
 
+/**
+ * `/lab/` 是隔离的动效实验区：英文单语、noindex、不链入生产导航，
+ * 也不参与 sitemap。它不该被「双语完整」门禁要求配一份 `/zh/lab/`。
+ * 只跳过 `/lab/` 前缀，不扩大到其他 noindex 页（如 `/play/` 仍要双语）。
+ */
+const isLabPage = (url) => url === '/lab/' || url.startsWith('/lab/');
+
 const CJK = /[\u4e00-\u9fff]+/g;
 
 /** 递归找所有 html，返回相对 dist 的 POSIX 路径（`city/tokyo/index.html` 或 `zh/city/tokyo/index.html`）。 */
@@ -105,6 +112,7 @@ for (const file of files) {
 let enPages = 0;
 let zhPages = 0;
 for (const [url, { html }] of pages) {
+  if (isLabPage(url)) continue;
   const isZh = url === '/zh/' || url.startsWith('/zh/');
   if (isZh) zhPages++;
   else enPages++;
@@ -123,6 +131,7 @@ const expectLang = { zh: 'zh-CN', en: 'en' };
 // noindex 页（如挑战页）同样要有双语，但允许它的链接不参与导航检查
 let pairs = 0;
 for (const [url, { html }] of pages) {
+  if (isLabPage(url)) continue;
   const lang = langOfUrl(url);
   const bare = bareOf(url);
   // 同一份内容的两个地址：hreflang 描述的是「哪种语言在哪个地址」，

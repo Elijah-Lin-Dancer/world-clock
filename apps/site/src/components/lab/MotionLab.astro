@@ -1,0 +1,191 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { plainGraph } from '../../lib/seo';
+import { cityById, CITY_POOL, INITIAL_CITY_IDS, type City, type Engine } from '../../lab/motion/shared';
+import '../../lab/motion/lab.css';
+
+interface Props {
+  engine: Engine;
+}
+
+const { engine } = Astro.props;
+const lang = 'en' as const;
+const engineLabel = { css: 'CSS', gsap: 'GSAP', motion: 'Motion' }[engine];
+const title = `Motion Lab · ${engineLabel} — World Clock`;
+const description = `Isolated ${engineLabel} motion PoC: same DOM, same timings; compare CSS, GSAP and Motion without touching production.`;
+const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
+
+const initialCities = INITIAL_CITY_IDS.map((id) => cityById(id)).filter((city): city is City => Boolean(city));
+const tabs = [
+  { engine: 'css' as const, label: 'CSS', href: '/lab/motion/css/' },
+  { engine: 'gsap' as const, label: 'GSAP', href: '/lab/motion/gsap/' },
+  { engine: 'motion' as const, label: 'Motion', href: '/lab/motion/motion/' },
+];
+const otherCityCount = CITY_POOL.length - initialCities.length;
+---
+
+<BaseLayout lang={lang} title={title} description={description} noindex noAlternates ld={ld} darkPage>
+  <main class="lab" data-motion-lab data-engine={engine}>
+    <div class="lab-shell">
+      <header class="lab-head">
+        <div>
+          <p class="lab-kicker">
+            <span class="lab-signal" aria-hidden="true"></span>
+            Motion Lab <span class="lab-sep">/</span> {engineLabel}
+          </p>
+          <h1>Motion,<br /><span class="lab-h1-accent">measured.</span></h1>
+          <p class="lab-lede">
+            Same DOM. Same 120 / 180 / 280 / 420 ms tokens. Only the engine changes. This route is
+            <code>noindex</code> and is never linked from production.
+          </p>
+        </div>
+
+        <aside class="lab-aside" aria-label="Lab configuration">
+          <p class="lab-aside-label">Engine under test</p>
+          <nav class="lab-switch" aria-label="Motion engine">
+            {tabs.map((tab) => (
+              <a
+                href={tab.href}
+                aria-current={engine === tab.engine ? 'page' : undefined}
+              >
+                {tab.label}
+              </a>
+            ))}
+          </nav>
+          <dl class="lab-specs">
+            <div><dt>Scenarios</dt><dd>02</dd></div>
+            <div><dt>Viewports</dt><dd>Desktop + mobile</dd></div>
+            <div><dt>Status</dt><dd><span class="lab-live"></span>lab only</dd></div>
+          </dl>
+        </aside>
+      </header>
+
+      <section class="lab-grid" aria-label="Motion scenarios">
+        <article class="lab-panel lab-guide">
+          <header class="lab-panel-head">
+            <div>
+              <p class="lab-panel-kicker">Scenario A</p>
+              <h2 class="lab-panel-title">First Flight</h2>
+            </div>
+            <button type="button" class="lab-btn lab-btn-quiet" data-guide-replay>Replay</button>
+          </header>
+
+          <div class="guide-stage">
+            <div class="guide-card" data-guide-card>
+              <div class="guide-card-top">
+                <span class="guide-badge">FIRST FLIGHT</span>
+                <button type="button" class="guide-skip" data-guide-skip>Skip</button>
+              </div>
+              <h3 class="guide-title" data-guide-title>Three small things before you fly.</h3>
+              <p class="guide-copy">A 60-second tour. No modal, no wall of text.</p>
+
+              <ol class="guide-tasks">
+                <li class="guide-task" data-guide-task style="--i:0">
+                  <button type="button" aria-pressed="false">
+                    <span class="guide-task-index">01</span>
+                    <span class="guide-task-copy">
+                      <span class="guide-task-label">Find your city</span>
+                      <span class="guide-task-hint">Use the timezone your browser already knows.</span>
+                    </span>
+                    <span class="guide-check" aria-hidden="true">✓</span>
+                  </button>
+                </li>
+                <li class="guide-task" data-guide-task style="--i:1">
+                  <button type="button" aria-pressed="false">
+                    <span class="guide-task-index">02</span>
+                    <span class="guide-task-copy">
+                      <span class="guide-task-label">See one overlap</span>
+                      <span class="guide-task-hint">Open a meeting window that works for both sides.</span>
+                    </span>
+                    <span class="guide-check" aria-hidden="true">✓</span>
+                  </button>
+                </li>
+                <li class="guide-task" data-guide-task style="--i:2">
+                  <button type="button" aria-pressed="false">
+                    <span class="guide-task-index">03</span>
+                    <span class="guide-task-copy">
+                      <span class="guide-task-label">Finish today's challenge</span>
+                      <span class="guide-task-hint">One daily puzzle, then collect the stamp.</span>
+                    </span>
+                    <span class="guide-check" aria-hidden="true">✓</span>
+                  </button>
+                </li>
+              </ol>
+
+              <div class="guide-progress" aria-hidden="true">
+                <svg viewBox="0 0 240 4" preserveAspectRatio="none">
+                  <path data-guide-progress d="M2 2H238" pathLength="1" />
+                </svg>
+              </div>
+              <div class="guide-status">
+                <span data-guide-status>0 / 3 tasks</span>
+                <span class="guide-status-hint">tap a task</span>
+              </div>
+              <div class="guide-stamp" data-guide-stamp aria-hidden="true">FIRST FLIGHT</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="lab-panel lab-cities">
+          <header class="lab-panel-head">
+            <div>
+              <p class="lab-panel-kicker">Scenario B</p>
+              <h2 class="lab-panel-title">City Stack</h2>
+            </div>
+            <p class="lab-panel-note">Add, remove, shuffle. The list reflows; the cards should not jump.</p>
+          </header>
+
+          <div class="city-toolbar">
+            <button type="button" class="lab-btn" data-city-add>Add city</button>
+            <button type="button" class="lab-btn" data-city-shuffle>Shuffle</button>
+            <button type="button" class="lab-btn" data-city-reset>Reset</button>
+          </div>
+
+          <ul class="city-list" data-city-list>
+            {initialCities.map((city, index) => (
+              <li
+                class="city-card"
+                data-city-card
+                data-city-id={city.id}
+                data-city-zone={city.zone}
+                style={`--dot:${city.tone};--i:${index}`}
+              >
+                <span class="city-dot" aria-hidden="true"></span>
+                <span class="city-main">
+                  <span class="city-name">{city.name}</span>
+                  <span class="city-zone">{city.label}</span>
+                </span>
+                <time class="city-time" data-city-time>--:--</time>
+                <button class="city-remove" type="button" data-city-remove aria-label={`Remove ${city.name}`}>×</button>
+              </li>
+            ))}
+          </ul>
+
+          <p class="city-note" data-city-note aria-live="polite">
+            {initialCities.length} cities · {otherCityCount} more in the pool · times update once on load
+          </p>
+
+          <template data-city-template>
+            <li class="city-card" data-city-card>
+              <span class="city-dot" aria-hidden="true"></span>
+              <span class="city-main">
+                <span class="city-name"></span>
+                <span class="city-zone"></span>
+              </span>
+              <time class="city-time" data-city-time>--:--</time>
+              <button class="city-remove" type="button" data-city-remove aria-label="Remove city">×</button>
+            </li>
+          </template>
+        </article>
+      </section>
+
+      <footer class="lab-foot">
+        <p>
+          <strong>Read this as an instrument, not a product.</strong> The two panels use the same
+          markup and the same state machine. The only variable is the animation layer.
+        </p>
+        <p><a href="/">Back to the clock</a> · <code>/lab/motion/{engine}/</code></p>
+      </footer>
+    </div>
+  </main>
+</BaseLayout>
