@@ -80,13 +80,14 @@ jobs:
       # 没配凭据时跳过而非报红：新克隆的仓库不该因为「还没填 secret」而满屏失败。
       # 代价是此时部署仍由 Cloudflare 的 Git 集成完成——也就没有门禁。
       # 配好 secret 并断开 Cloudflare 的 Git 集成后，部署才真正只在 verify 绿后发生。
+      # 直接在项目根目录调用 wrangler：wrangler-action 会尝试在 workspace
+      # 根目录执行 `pnpm add wrangler`，pnpm 会以 ERR_PNPM_ADDING_TO_ROOT 拒绝。
       - name: 部署
         if: env.CF_TOKEN != ''
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ env.CF_TOKEN }}
-          accountId: ${{ env.CF_ACCOUNT }}
-          command: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT }}
+        run: pnpm dlx wrangler@4.173.1 deploy --config wrangler.jsonc
 
       - name: 未配置凭据
         if: env.CF_TOKEN == ''
