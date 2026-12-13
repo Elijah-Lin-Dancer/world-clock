@@ -11,7 +11,7 @@
 
 用法（仓库根目录）：
     python3 scripts/make-og.py
-需要 playwright + chromium（沙箱与 CI 镜像里都有）。
+需要 playwright + chromium（本地与 CI 镜像里都有）。
 """
 from pathlib import Path
 
