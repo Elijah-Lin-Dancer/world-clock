@@ -53,7 +53,11 @@ const photoSlug = ownPhoto ? model.slug : coverSlug;
 const photo = ownPhoto ?? (coverSlug ? (CITY_PHOTOS[coverSlug] ?? null) : null);
 const isFallbackPhoto = !ownPhoto && photo !== null;
 const photoUrl = photoSlug ? `${import.meta.env.BASE_URL}city-photos/${photoSlug}.webp` : '';
+const photoUrl900 = photoSlug ? `${import.meta.env.BASE_URL}city-photos-900/${photoSlug}.webp` : '';
 const photoUrl1200 = photoSlug ? `${import.meta.env.BASE_URL}city-photos-1200/${photoSlug}.webp` : '';
+/* `sizes` 的移动端 200px 是选图提示，不是布局宽度：横幅实际约 348 CSS px。
+ * 手机（DPR 3）目标 600px，浏览器选 640；桌面 702px 选 900，DPR 2 选 1200。
+ * 900 档只服务桌面 1×，手机不下载它——Lome 等最大图在 900 档下 LCP 会超 2.5s。 */
 /* 作者名单独一段：Commons 用户名可能是中文，英文页要照写原名（署名权），
  * 用 data-foreign-name 标出来让 CJK 检查跳过。 */
 const credit = photo ? creditParts(lang, photo.author, photo.license) : null;
@@ -164,8 +168,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <figure class="city-hero mt-4 sm:mt-6">
         <img
           src={photoUrl}
-          srcset={`${photoUrl} 640w, ${photoUrl1200} 1200w`}
-          sizes="(min-width: 768px) 702px, 100vw"
+          srcset={`${photoUrl} 640w, ${photoUrl900} 900w, ${photoUrl1200} 1200w`}
+          sizes="(min-width: 768px) 702px, 200px"
           width="1200"
           height="675"
           alt=""
