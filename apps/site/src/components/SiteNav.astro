@@ -18,7 +18,7 @@ interface Props {
 }
 
 const { lang, altHref } = Astro.props;
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 const links: { href: string; key: Parameters<typeof t>[1] }[] = [
   { href: `${base}/clock`, key: 'nav.clock' },
   { href: `${base}/converter`, key: 'nav.converter' },

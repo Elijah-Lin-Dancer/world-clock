@@ -29,7 +29,7 @@ interface Props {
 
 const { lang, altHref } = Astro.props;
 const messages = messagesFor(lang);
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 
 /**
  * 城市层（第 7 条反馈）：球面上「城市这一层」的点位。
@@ -327,7 +327,7 @@ const starsB = starShadows(1337, 38);
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang ?? 'zh') as 'zh' | 'en';
-    const base = lang === 'zh' ? '' : '/en';
+    const base = lang === 'en' ? '' : '/zh';
     const messages: Record<string, string> = JSON.parse(
       document.getElementById('home-messages')?.textContent ?? '{}',
     );
@@ -1277,8 +1277,8 @@ const starsB = starShadows(1337, 38);
       // 有横幅图才渲染 <img>；没有就走渐变 + 首位字水印，不留破图。
       const photo = photoLib?.hasCityPhoto(meta.slug) ? photoLib.CITY_PHOTOS[meta.slug] : null;
       if (!photoLib) loadPhotoLib();
-      // 图片放在站点根（public 是部署根），不能带语言前缀——否则 /en/ 页会去请求
-      // /en/city-photos/x.webp 直接 404。路由前缀（base）与静态资源根是两回事。
+      // 图片放在站点根（public 是部署根），不能带语言前缀——否则 /zh/ 页会去请求
+      // /zh/city-photos/x.webp 直接 404。路由前缀（base）与静态资源根是两回事。
       const photoUrl = `${import.meta.env.BASE_URL}city-photos/${meta.slug}.webp`;
       infoPanel.innerHTML = `
         <div class="info-hero${photo ? '' : ' info-hero-empty'}">

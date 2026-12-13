@@ -33,8 +33,8 @@ describe('会议规划器页的接线约束', () => {
   });
 
   it('两语页面成对存在，lang 与路径一致，语言切换指向对方', () => {
-    const z = read('pages/meeting.astro');
-    const e = read('pages/en/meeting.astro');
+    const e = read('pages/meeting.astro');
+    const z = read('pages/zh/meeting.astro');
     expect(z).toMatch(/const lang = 'zh' as const/);
     expect(e).toMatch(/const lang = 'en' as const/);
     expect(z).toContain("altPath('en', Astro.url.pathname)");
@@ -42,7 +42,7 @@ describe('会议规划器页的接线约束', () => {
   });
 
   it('两语页面都渲染 MeetingApp 且用 appGraph', () => {
-    for (const f of ['pages/meeting.astro', 'pages/en/meeting.astro']) {
+    for (const f of ['pages/meeting.astro', 'pages/zh/meeting.astro']) {
       const src = read(f);
       expect(src).toContain('MeetingApp');
       expect(src).toContain('appGraph');
@@ -51,7 +51,7 @@ describe('会议规划器页的接线约束', () => {
   });
 
   it('sitemap 收录会议规划器这一对 URL', () => {
-    expect(read('pages/sitemap.xml.ts')).toContain("pair('/meeting/', '/en/meeting/'");
+    expect(read('pages/sitemap.xml.ts')).toContain("pair('/meeting/', '/zh/meeting/'");
   });
 
   it('首页 footer 有会议规划器入口', () => {

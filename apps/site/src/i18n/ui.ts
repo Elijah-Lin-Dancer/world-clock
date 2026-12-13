@@ -10,7 +10,25 @@ export const languages = { zh: '简体中文', en: 'English' } as const;
 export type Lang = keyof typeof languages;
 export const locales = Object.keys(languages) as Lang[];
 
-export const defaultLang: Lang = 'zh';
+/** 默认语言：英文。中文走 /zh 前缀。 */
+export const defaultLang: Lang = 'en';
+
+/** 非默认语言的路径前缀：en → ''，zh → '/zh'。 */
+export function localePrefix(lang: Lang): string {
+  return lang === defaultLang ? '' : `/${lang}`;
+}
+
+/** 把站内绝对路径挂到目标语言下：/cities/ → /zh/cities/。 */
+export function localePath(lang: Lang, pathname: string): string {
+  const clean = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  if (lang === defaultLang) return clean;
+  return clean === '/' ? `/${lang}/` : `/${lang}${clean}`;
+}
+
+/** 首页地址：默认语言无前缀。 */
+export function homePath(lang: Lang): string {
+  return localePath(lang, '/');
+}
 
 const dict: Record<Lang, Record<string, string>> = { zh, en };
 export type MessageKey = keyof typeof zh;
@@ -51,12 +69,12 @@ export function messagesFor(lang: Lang): Record<string, string> {
 
 /**
  * 同一页面在目标语言下的路径。
- * ADR 0002：默认语言（zh）无前缀，其他语言加 /<lang> 前缀。
+ * 默认语言 en 无前缀，中文加 /zh 前缀。
  */
 export function altPath(lang: Lang, pathname: string): string {
   const clean = pathname.startsWith('/') ? pathname : `/${pathname}`;
-  // 先剥掉已有的语言前缀，再按目标语言重新加
-  const bare = clean.replace(/^\/(en)(\/|$)/, '/');
+  // 先剥掉任意语言前缀（含旧 /en），再按目标语言重新加
+  const bare = clean.replace(/^\/(?:zh|en)(\/|$)/, '/');
   if (lang === defaultLang) return bare;
   return bare === '/' ? `/${lang}/` : `/${lang}${bare}`;
 }

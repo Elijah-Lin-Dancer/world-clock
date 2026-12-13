@@ -15,7 +15,7 @@
 import { countryDisplayName, listCities, sovereignCodeOf, zoneSlug } from '@world-clock/tz-core';
 import { allCities } from '@world-clock/tz-core/all-cities';
 import { SITE_URL } from '../config';
-import { htmlLang, t, tf, type Lang } from '../i18n/ui';
+import { htmlLang, localePath, localePrefix, t, tf, type Lang } from '../i18n/ui';
 import type { CityPageModel } from './city-page';
 import type { CountryPageModel } from './country-page';
 import type { ZonePageModel } from './zone-page';
@@ -28,8 +28,8 @@ const ORIGIN = new URL(SITE_URL).origin;
 /** 全站唯一的 WebSite 标识，所有页面都指向它。 */
 const WEBSITE_ID = `${ORIGIN}/#website`;
 
-/** 首页地址：默认语言无前缀（ADR 0002）。 */
-const homePath = (lang: Lang): string => (lang === 'zh' ? '/' : '/en/');
+/** 首页地址：默认语言英文无前缀（ADR 0020）。 */
+const homePath = (lang: Lang): string => localePath(lang, '/');
 
 function webSite(lang: Lang): LdNode {
   return {
@@ -209,7 +209,7 @@ export function cityGraph(args: {
     { ...cityNode(args.model, args.lang), '@id': placeId },
     breadcrumb(args.url, [
       { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
-      { name: t(args.lang, 'citypage.crumbCities'), path: args.lang === 'zh' ? '/cities/' : '/en/cities/' },
+      { name: t(args.lang, 'citypage.crumbCities'), path: localePath(args.lang, '/cities/') },
       { name: args.model.city, path: args.url },
     ]),
   ]);
@@ -238,7 +238,7 @@ export function zoneGraph(args: {
 }): string {
   const termId = `${abs(args.url)}#term`;
   const crumbId = `${abs(args.url)}#breadcrumb`;
-  const setId = `${abs(args.lang === 'zh' ? '/zones/' : '/en/zones/')}#termset`;
+  const setId = `${abs(localePath(args.lang, '/zones/'))}#termset`;
   return graph([
     webSite(args.lang),
     webPage({ ...args, type: 'WebPage', aboutId: termId, breadcrumbId: crumbId }),
@@ -256,12 +256,12 @@ export function zoneGraph(args: {
       '@type': 'DefinedTermSet',
       '@id': setId,
       name: t(args.lang, 'zonepage.indexTitle'),
-      url: abs(args.lang === 'zh' ? '/zones/' : '/en/zones/'),
+      url: abs(localePath(args.lang, '/zones/')),
       inLanguage: htmlLang(args.lang),
     },
     breadcrumb(args.url, [
       { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
-      { name: t(args.lang, 'zonepage.crumb'), path: args.lang === 'zh' ? '/zones/' : '/en/zones/' },
+      { name: t(args.lang, 'zonepage.crumb'), path: localePath(args.lang, '/zones/') },
       { name: args.model.zone, path: args.url },
     ]),
   ]);
@@ -322,12 +322,12 @@ export function countryGraph(args: {
         '@id': `${abs(args.url)}#zone-${zoneSlug(z.zone)}`,
         name: z.zone,
         termCode: z.zone,
-        url: abs(`${args.lang === 'zh' ? '' : '/en'}/zone/${zoneSlug(z.zone)}/`),
+        url: abs(`${localePrefix(args.lang)}/zone/${zoneSlug(z.zone)}/`),
       })),
     },
     breadcrumb(args.url, [
       { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
-      { name: t(args.lang, 'countrypage.crumb'), path: args.lang === 'zh' ? '/countries/' : '/en/countries/' },
+      { name: t(args.lang, 'countrypage.crumb'), path: localePath(args.lang, '/countries/') },
       { name: args.model.country, path: args.url },
     ]),
   ]);
@@ -398,7 +398,7 @@ export function articleGraph(args: {
     },
     breadcrumb(args.url, [
       { name: t(args.lang, 'site.title'), path: homePath(args.lang) },
-      { name: t(args.lang, 'guide.crumb'), path: args.lang === 'zh' ? '/guides/' : '/en/guides/' },
+      { name: t(args.lang, 'guide.crumb'), path: localePath(args.lang, '/guides/') },
       { name: args.title, path: args.url },
     ]),
   ];

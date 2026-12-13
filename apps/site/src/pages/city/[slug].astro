@@ -1,9 +1,9 @@
 ---
 /**
- * 城市页（中文）。全部城市（featured 309 + 扩展城）静态生成 —— 城市页的价值在「可以直接分享/被搜到」，
+ * 城市页（英文）。全部城市（featured 309 + 扩展城）静态生成 —— 城市页的价值在「可以直接分享/被搜到」，
  * 而动态渲染会让每一个城市在分享出去时都多一次冷启动。
  *
- * 双语各自的页面在 `altPath` 下成对存在（`/city/tokyo` ↔ `/en/city/tokyo`），
+ * 双语各自的页面在 `altPath` 下成对存在（`/city/tokyo` ↔ `/zh/city/tokyo`），
  * canoncial 与 hreflang 由 BaseLayout 统一处理。
  */
 import { allCityEntries } from '@world-clock/tz-core/all-cities';
@@ -18,12 +18,12 @@ export function getStaticPaths() {
   return allCityEntries().map(({ slug }) => ({ params: { slug } }));
 }
 
-const lang = 'zh' as const;
+const lang = 'en' as const;
 const slug = Astro.params.slug ?? '';
 const model = cityPageModel(slug, lang);
 if (!model) throw new Error(`城市页数据缺失：${slug}`);
 
-const altHref = altPath('en', Astro.url.pathname);
+const altHref = altPath('zh', Astro.url.pathname);
 const title = cityPageTitle(model, lang);
 const description = tf(lang, model.transition ? 'citypage.desc' : 'citypage.descNoDst', {
   city: model.city,

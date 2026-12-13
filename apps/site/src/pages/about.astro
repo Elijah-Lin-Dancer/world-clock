@@ -1,11 +1,8 @@
 ---
 /**
- * 关于页（`/about/`）。
+ * About page (`/`).
  *
- * M6-c 点名的四类 100% 双语核心页里，唯一到 M2④ 才补上的一页（ADR 0015）。
- * 内容边界见 ADR 0015 第 3.2 节：只讲工具本身，不重复首页 FAQ 与城市/时区/国家页。
- *
- * 语言由路由决定：本文件对应中文（默认语言无前缀，ADR 0002），硬编码 zh。
+ * English is the default locale; the Chinese twin lives at `/zh/about/`.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
@@ -13,7 +10,7 @@ import { plainGraph } from '../lib/seo';
 import { t, tf, altPath } from '../i18n/ui';
 import { COUNTRY_TZDB_VERSION } from '@world-clock/tz-core/time';
 
-const lang = 'zh' as const;
+const lang = 'en' as const;
 const site = t(lang, 'site.title');
 const title = tf(lang, 'about.title', { site });
 const description = t(lang, 'about.description');
@@ -29,9 +26,9 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       </a>
       <div class="flex items-center gap-2">
       <a
-        href={altPath('en', Astro.url.pathname)}
+        href={altPath('zh', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
-        hreflang="en"
+        hreflang="zh-CN"
       >
         {t(lang, 'nav.switch')}
       </a>

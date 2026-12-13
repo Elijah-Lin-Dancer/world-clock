@@ -38,7 +38,7 @@ pnpm test           # 530 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
 pnpm build          # 产物在 apps/site/dist，应报 2752 页
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
-pnpm dev            # http://localhost:4321/ ，/en/ 是英文版
+pnpm dev            # http://localhost:4321/ 是英文版，/zh/ 是中文版
 ```
 
 五步全过，说明环境健康，可以开始干活。任何一步红，先看第 7 节「已知坑」。
@@ -139,7 +139,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.2 check:dist 在查什么
 
-产物级四件事：双语 1376 对路由一一等价、无 CJK 残留进英文页、SEO（标题唯一/canonical/sitemap 对齐/结构化数据可解析）、484 条 301 规则无链无环。
+产物级四件事：双语 1376 对路由一一等价、无 CJK 残留进英文页、SEO（标题唯一/canonical/sitemap 对齐/结构化数据可解析）、486 条 301 规则无链无环。
 
 ### 4.3 视觉与性能审计方法（重要：工具在仓库外）
 

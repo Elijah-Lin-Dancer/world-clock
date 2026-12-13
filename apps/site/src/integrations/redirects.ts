@@ -85,19 +85,22 @@ export default function redirects(): AstroIntegration {
         const pairs = zoneAliasTable();
 
         const rules: string[] = [];
+        // 旧英文前缀统一回到新的英文默认路径；中文改由 /zh 承载。
+        rules.push('/en/ / 301');
+        rules.push('/en/* /:splat 301');
         for (const [aliasSlug, canonicalSlug] of pairs) {
-          // 两语各一条：中文站 `/zone/…`、英文站 `/en/zone/…`
+          // 两语各一条：英文默认站 `/zone/…`、中文站 `/zh/zone/…`
           rules.push(`/zone/${aliasSlug}/ /zone/${canonicalSlug}/ 301`);
-          rules.push(`/en/zone/${aliasSlug}/ /en/zone/${canonicalSlug}/ 301`);
+          rules.push(`/zh/zone/${aliasSlug}/ /zh/zone/${canonicalSlug}/ 301`);
         }
         for (const [from, to] of CITY_SLUG_REDIRECTS) {
           rules.push(`/city/${from}/ /city/${to}/ 301`);
-          rules.push(`/en/city/${from}/ /en/city/${to}/ 301`);
+          rules.push(`/zh/city/${from}/ /zh/city/${to}/ 301`);
         }
         for (const [from, to] of COUNTRY_SLUG_REDIRECTS) {
           // to 写的是站内绝对路径（城市页），中英各一条
           rules.push(`/country/${from}/ ${to} 301`);
-          rules.push(`/en/country/${from}/ /en${to} 301`);
+          rules.push(`/zh/country/${from}/ /zh${to} 301`);
         }
 
         if (rules.length > MAX_STATIC_RULES) {

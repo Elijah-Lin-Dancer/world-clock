@@ -32,7 +32,7 @@ interface Props {
 const { lang, model, altHref } = Astro.props;
 const m = messagesFor(lang);
 
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 const colon = lang === 'zh' ? '：' : ': ';
 
 /**
@@ -45,7 +45,7 @@ const colon = lang === 'zh' ? '：' : ': ';
  * 缺文件时组件自动不渲染（`COUNTRY_MAPS[slug]` 未命中），
  * 而不是给用户一个破图 —— 这层判断放在页面里，而不是靠构建时人肉保证。
  */
-// 静态资源在 public 根下，**不带语言前缀**：`/en/flags/cn.svg` 是 404
+// 静态资源在 public 根下，**不带语言前缀**：`/zh/flags/cn.svg` 是 404
 // （`base` 是页面路由前缀，不是资源前缀）
 const assetBase = import.meta.env.BASE_URL;
 const flagUrl = model.countryCode ? `${assetBase}flags/${model.countryCode.toLowerCase()}.svg` : null;

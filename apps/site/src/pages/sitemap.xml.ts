@@ -2,7 +2,7 @@
  * sitemap.xml —— 静态端点，构建时生成。
  *
  * 为什么手写而不是用 `@astrojs/sitemap`：站点只有两种页面（首页、城市页），
- * 而每个城市页必须带**成对的 hreflang**（`/city/x` ↔ `/en/city/x`），
+ * 而每个城市页必须带**成对的 hreflang**（`/city/x` ↔ `/zh/city/x`），
  * 这正好是「比竞品多出来的那 610 个 URL 能被正确索引」的关键。手写 30 行，
  * 换来完全可控的输出，比装一个插件再跟它的默认行为搏斗便宜。
  */
@@ -19,15 +19,16 @@ const abs = (path: string): string => new URL(path, SITE_URL).href;
 export const GET: APIRoute = async () => {
   const rows: string[] = [];
 
-  const pair = (zhPath: string, enPath: string, priority: string, changefreq: string): void => {
-    for (const path of [zhPath, enPath]) {
+  /** 英文是默认语言，放在根路径；中文统一在 /zh。 */
+  const pair = (enPath: string, zhPath: string, priority: string, changefreq: string): void => {
+    for (const path of [enPath, zhPath]) {
       rows.push(
         [
           '  <url>',
           `    <loc>${abs(path)}</loc>`,
           `    <xhtml:link rel="alternate" hreflang="zh-CN" href="${abs(zhPath)}"/>`,
           `    <xhtml:link rel="alternate" hreflang="en" href="${abs(enPath)}"/>`,
-          `    <xhtml:link rel="alternate" hreflang="x-default" href="${abs(zhPath)}"/>`,
+          `    <xhtml:link rel="alternate" hreflang="x-default" href="${abs(enPath)}"/>`,
           `    <changefreq>${changefreq}</changefreq>`,
           `    <priority>${priority}</priority>`,
           '  </url>',
@@ -39,26 +40,26 @@ export const GET: APIRoute = async () => {
   // 路径一律带尾斜杠：Astro 输出的是 `/cities/index.html`，canonical 也是 `/cities/`。
   // 少一个斜杠，Cloudflare 会 301 一次 —— 622 条全 301 等于把抓取预算白送掉，
   // 而 Search Console 会把它报成「已提交的网址有重定向」。这一处最容易被忽略。
-  pair('/', '/en/', '1.0', 'hourly');
+  pair('/', '/zh/', '1.0', 'hourly');
   // 关于页（ADR 0015）：支撑页，优先级低于索引页与内容页；内容稳定，不装作天天更新。
-  pair('/about/', '/en/about/', '0.5', 'monthly');
+  pair('/about/', '/zh/about/', '0.5', 'monthly');
   // 工具页：换算器、会议规划器、时钟、此刻的地球。优先级高于支撑页，低于首页。
-  pair('/converter/', '/en/converter/', '0.7', 'monthly');
-  pair('/meeting/', '/en/meeting/', '0.7', 'monthly');
-  pair('/clock/', '/en/clock/', '0.7', 'monthly');
+  pair('/converter/', '/zh/converter/', '0.7', 'monthly');
+  pair('/meeting/', '/zh/meeting/', '0.7', 'monthly');
+  pair('/clock/', '/zh/clock/', '0.7', 'monthly');
   // 前 50 城的静态时钟落地页：与 /clock/ 同一工具，但 URL 自带城市身份。
-  for (const { slug } of topClockCities('zh')) {
-    pair(`/clock/${slug}/`, `/en/clock/${slug}/`, '0.65', 'daily');
+  for (const { slug } of topClockCities('en')) {
+    pair(`/clock/${slug}/`, `/zh/clock/${slug}/`, '0.65', 'daily');
   }
-  pair('/earth/', '/en/earth/', '0.7', 'monthly');
-  pair('/cities/', '/en/cities/', '0.8', 'weekly');
-  pair('/guides/', '/en/guides/', '0.8', 'weekly');
+  pair('/earth/', '/zh/earth/', '0.7', 'monthly');
+  pair('/cities/', '/zh/cities/', '0.8', 'weekly');
+  pair('/guides/', '/zh/guides/', '0.8', 'weekly');
   // 时区冷知识：内容页，优先级同指南但更新少。
-  pair('/facts/', '/en/facts/', '0.6', 'monthly');
-  pair('/zones/', '/en/zones/', '0.8', 'weekly');
-  pair('/countries/', '/en/countries/', '0.8', 'weekly');
+  pair('/facts/', '/zh/facts/', '0.6', 'monthly');
+  pair('/zones/', '/zh/zones/', '0.8', 'weekly');
+  pair('/countries/', '/zh/countries/', '0.8', 'weekly');
   for (const { slug } of allCitySlugs()) {
-    pair(`/city/${slug}/`, `/en/city/${slug}/`, '0.6', 'daily');
+    pair(`/city/${slug}/`, `/zh/city/${slug}/`, '0.6', 'daily');
   }
 
   /**
@@ -73,7 +74,7 @@ export const GET: APIRoute = async () => {
    * （「东京几点」比「Asia/Tokyo 时区」量大）。
    */
   for (const { slug } of allZoneSlugs()) {
-    pair(`/zone/${slug}/`, `/en/zone/${slug}/`, '0.55', 'weekly');
+    pair(`/zone/${slug}/`, `/zh/zone/${slug}/`, '0.55', 'weekly');
   }
 
   /**
@@ -87,7 +88,7 @@ export const GET: APIRoute = async () => {
    * 是稳的，变的只有「现在几点」——那是页面上的一行数字。
    */
   for (const { slug } of allCountrySlugs()) {
-    pair(`/country/${slug}/`, `/en/country/${slug}/`, '0.6', 'weekly');
+    pair(`/country/${slug}/`, `/zh/country/${slug}/`, '0.6', 'weekly');
   }
 
   /**
@@ -98,9 +99,9 @@ export const GET: APIRoute = async () => {
    * 但**不写 `lastmod`**——构建时间每次都变，写上去等于告诉搜索引擎
    * 「这页昨天刚改过」，那是假的（ADR 0011 后果 2）。
    */
-  const zhGuides = await guideSlugs('zh');
-  for (const slug of zhGuides) {
-    pair(`/guides/${slug}/`, `/en/guides/${slug}/`, '0.7', 'daily');
+  const guideSlugsEn = await guideSlugs('en');
+  for (const slug of guideSlugsEn) {
+    pair(`/guides/${slug}/`, `/zh/guides/${slug}/`, '0.7', 'daily');
   }
 
   const xml = [

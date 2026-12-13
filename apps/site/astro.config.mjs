@@ -6,7 +6,7 @@ import redirects from './src/integrations/redirects';
 import trailingSlashLinks from './src/integrations/trailing-slash-links';
 import { SITE_URL } from './src/config';
 
-// i18n 路由依据 ADR 0002：默认语言 zh 无前缀，其他语言带 /<lang> 前缀。
+// i18n 路由依据 ADR 0002 与默认语言切换决策：默认语言 en 无前缀，中文带 /zh 前缀。
 // 不设 base —— 部署在 Workers 根域，避开子路径部署的链接前缀坑。
 // Tailwind v4 走 Vite 插件（零配置，ADR 0002 留白项「v3 还是 v4」→ v4）。
 export default defineConfig({
@@ -15,8 +15,8 @@ export default defineConfig({
   // 否则每次跳转都多一次 301（622 条 sitemap 全错就是这么来的，见 #038）
   trailingSlash: 'always',
   i18n: {
-    locales: ['zh', 'en'],
-    defaultLocale: 'zh',
+    locales: ['en', 'zh'],
+    defaultLocale: 'en',
     routing: { prefixDefaultLocale: false },
   },
   vite: {

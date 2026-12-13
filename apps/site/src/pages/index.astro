@@ -4,8 +4,8 @@ import GlobeHome from '../components/GlobeHome.astro';
 import { appGraph } from '../lib/seo';
 import { t, altPath } from '../i18n/ui';
 
-const lang = 'zh' as const;
-const altHref = altPath('en', Astro.url.pathname);
+const lang = 'en' as const;
+const altHref = altPath('zh', Astro.url.pathname);
 const title = `${t(lang, 'site.title')} — ${t(lang, 'home.title')}`;
 const description = t(lang, 'home.subtitle');
 const ld = appGraph({ lang, url: Astro.url.pathname, title, description });

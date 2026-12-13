@@ -24,7 +24,7 @@ interface Props {
 
 const { lang } = Astro.props;
 const m = messagesFor(lang);
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 
 const clientKeys = [
   'play.difficulty',

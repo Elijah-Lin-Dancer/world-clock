@@ -6,13 +6,13 @@ from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:4321"
 PAGES = [
-    ("/country/china/", "中国"),
-    ("/country/russia/", "俄罗斯"),
-    ("/country/canada/", "加拿大"),
-    ("/country/united-states/", "美国"),
-    ("/en/country/canada/", "Canada"),
-    ("/countries/", "全部国家"),
-    ("/en/countries/", "All countries"),
+    ("/zh/country/china/", "中国"),
+    ("/zh/country/russia/", "俄罗斯"),
+    ("/zh/country/canada/", "加拿大"),
+    ("/zh/country/united-states/", "美国"),
+    ("/country/canada/", "Canada"),
+    ("/zh/countries/", "全部国家"),
+    ("/countries/", "All countries"),
 ]
 
 fails = []
@@ -54,7 +54,7 @@ with sync_playwright() as p:
         check(h1 == 1, f"{path} h1 数量 = {h1}")
 
         # 5. 时间在走（等 2 秒后大时钟应变化）
-        if path.startswith("/country/") and path.count("/") == 3:
+        if "/country/" in path and path.count("/") in (3, 4):
             el = page.locator('[data-live="time"]').first
             t1 = el.inner_text()
             page.wait_for_timeout(2100)
@@ -64,9 +64,9 @@ with sync_playwright() as p:
         print(f"  · {path} ok")
 
     # 6. 中英成对：中文页的语言切换链接指向英文对应页
-    page.goto(BASE + "/country/china/", wait_until="networkidle")
+    page.goto(BASE + "/zh/country/china/", wait_until="networkidle")
     href = page.get_attribute("a[hreflang='en']", "href")
-    check(href is not None and "/en/country/china" in href, f"语言切换链接异常：{href}")
+    check(href is not None and "/country/china" in href, f"语言切换链接异常：{href}")
 
     # 7. 首页 footer 有国家索引入口（防孤岛，ADR 0013 决策 3.6）
     page.goto(BASE + "/", wait_until="networkidle")
