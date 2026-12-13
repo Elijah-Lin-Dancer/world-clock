@@ -6,6 +6,16 @@ on:
       - ".github/workflows/refetch-city-photos-1200.yml"
       - "apps/site/scripts/refetch-city-photos-1200.py"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated city slugs; empty means all missing/all"
+        required: false
+        default: ""
+      resume:
+        description: "Skip slugs whose output already exists"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -22,7 +32,17 @@ jobs:
       - name: Install image dependencies
         run: python -m pip install --disable-pip-version-check pillow numpy
       - name: Generate 1200px WebP variants
-        run: python apps/site/scripts/refetch-city-photos-1200.py --allow-missing
+        env:
+          INPUT_ONLY: ${{ inputs.only }}
+          INPUT_RESUME: ${{ inputs.resume }}
+        run: |
+          if [ -n "$INPUT_ONLY" ]; then
+            python apps/site/scripts/refetch-city-photos-1200.py --allow-missing --only "$INPUT_ONLY"
+          elif [ "$INPUT_RESUME" = "true" ]; then
+            python apps/site/scripts/refetch-city-photos-1200.py --allow-missing --resume
+          else
+            python apps/site/scripts/refetch-city-photos-1200.py --allow-missing
+          fi
       - name: Upload generated images
         uses: actions/upload-artifact@v4
         with:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import re
 import sys
@@ -30,7 +31,10 @@ HERE = Path(__file__).resolve().parent
 SITE = HERE.parent
 INDEX = SITE / "src/lib/city-photos.ts"
 OUT_DIR = SITE / "public/city-photos-1200"
-UA = "WorldClockDemo/1.0 (educational demo; contact: demo@example.com)"
+UA = (
+    "WorldClockDemo/1.0 "
+    "(educational demo; +https://github.com/Elijah-Lin-Dancer/world-clock)"
+)
 HERO_W, HERO_H = 1200, 675
 ASPECT = HERO_W / HERO_H
 ENTRY_RE = re.compile(
@@ -65,33 +69,77 @@ def source_name(source: str) -> str:
     return name.replace(" ", "_")
 
 
+def fetch_bytes(url: str) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": UA,
+            "Accept": "image/jpeg,image/png,image/webp,*/*",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=90) as response:
+        return response.read()
+
+
+def api_thumb_url(name: str) -> str:
+    """Resolve the thumbnail through the Commons API.
+
+    Special:FilePath occasionally returns 403 for an otherwise valid file
+    (the same file is reachable from upload.wikimedia.org), so retries use
+    the API's canonical thumburl instead of the redirect endpoint.
+    """
+    query = urllib.parse.urlencode(
+        {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "prop": "imageinfo",
+            "iiprop": "url",
+            "iiurlwidth": str(HERO_W),
+            "titles": f"File:{name}",
+        }
+    )
+    payload = fetch_bytes(f"https://commons.wikimedia.org/w/api.php?{query}")
+    data = json.loads(payload)
+    pages = data.get("query", {}).get("pages", [])
+    if not pages or "imageinfo" not in pages[0]:
+        raise ValueError(f"no imageinfo for {name}")
+    info = pages[0]["imageinfo"][0]
+    url = info.get("thumburl") or info.get("url")
+    if not url:
+        raise ValueError(f"no thumburl for {name}")
+    return url
+
+
+def decode_image(data: bytes) -> Image.Image:
+    if len(data) < 12_000:
+        raise ValueError(f"too small: {len(data)} bytes")
+    image = Image.open(io.BytesIO(data))
+    image.load()
+    return image
+
+
 def download(name: str) -> Image.Image:
-    url = (
+    path_url = (
         "https://commons.wikimedia.org/wiki/Special:FilePath/"
         + urllib.parse.quote(name, safe="")
         + f"?width={HERO_W}"
     )
     last: Exception | None = None
     for attempt in range(4):
-        try:
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": UA,
-                    "Accept": "image/jpeg,image/png,image/webp,*/*",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=90) as response:
-                data = response.read()
-            if len(data) < 12_000:
-                raise ValueError(f"too small: {len(data)} bytes")
-            image = Image.open(io.BytesIO(data))
-            image.load()
-            return image
-        except Exception as error:  # noqa: BLE001
-            last = error
-            if attempt < 3:
-                time.sleep(2.0 * (attempt + 1))
+        urls = [path_url]
+        if attempt >= 1:
+            try:
+                urls.insert(0, api_thumb_url(name))
+            except Exception as error:  # noqa: BLE001
+                last = error
+        for url in urls:
+            try:
+                return decode_image(fetch_bytes(url))
+            except Exception as error:  # noqa: BLE001
+                last = error
+        if attempt < 3:
+            time.sleep(2.0 * (attempt + 1))
     raise RuntimeError(str(last)[:200])
 
 
