@@ -11,6 +11,9 @@
 
 export const STORAGE_KEY = 'world-clock.game.v1';
 
+/** 全部 921 座城 + 未来余量；旧上限 500 会让护照永远停在 500/921 */
+export const MAX_UNLOCKED = 1000;
+
 export interface GameState {
   /** 已解锁的城市 slug（「真的拿来比过」的城市） */
   readonly unlocked: readonly string[];
@@ -23,7 +26,7 @@ export interface GameState {
 export const EMPTY_STATE: GameState = { unlocked: [], daily: {}, bestStreak: 0 };
 
 function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, 500) : [];
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, MAX_UNLOCKED) : [];
 }
 
 /**
@@ -59,7 +62,7 @@ export function parseState(raw: string | null): GameState {
 
 export function serializeState(state: GameState): string {
   return JSON.stringify({
-    unlocked: [...new Set(state.unlocked)].slice(0, 500),
+    unlocked: [...new Set(state.unlocked)].slice(0, MAX_UNLOCKED),
     daily: state.daily,
     bestStreak: state.bestStreak,
   });

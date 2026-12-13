@@ -65,9 +65,12 @@ export interface ChallengeQuestion {
   /** 出题城市（给定它的当地时间） */
   readonly askZone: string;
   readonly askCity: string;
+  /** 用于城市护照盖章；城市名可能重名，slug 不会 */
+  readonly askSlug: string;
   /** 要你回答的城市 */
   readonly answerZone: string;
   readonly answerCity: string;
+  readonly answerSlug: string;
   /** 出题时刻（绝对时刻，等于当天 09:00 在 askZone） */
   readonly at: Instant;
   /** `HH:mm` 候选，含正确答案 */
@@ -188,8 +191,10 @@ export function dailyChallenges(dayKey: string, lang: 'zh' | 'en', count = 5): r
     questions.push({
       askZone: ask.zone,
       askCity: ask.city,
+      askSlug: ask.slug,
       answerZone: answer.zone,
       answerCity: answer.city,
+      answerSlug: answer.slug,
       at,
       options,
       answerIndex: options.indexOf(correct),
