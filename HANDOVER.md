@@ -14,7 +14,7 @@
 | 仓库 | <https://github.com/Elijah-Lin-Dancer/world-clock> |
 | 技术栈 | Astro 7 静态站 + TypeScript + pnpm workspace + 自绘 WebGL（无 three.js）+ Cloudflare Workers |
 | 规模 | 2752 个静态页（中英各半）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
-| 健康度 | 测试 **530 条全绿**（tz-core 215 + site 315，49 个文件）；CI 五步全过；构建稳定 |
+| 健康度 | 测试 **532 条全绿**（tz-core 215 + site 317，49 个文件）；CI 五步全过；构建稳定 |
 | 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器直接输出可粘贴文本 |
 | 文档 | `README.md`（现状）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（17 篇 ADR） |
 
@@ -34,7 +34,7 @@
 
 ```bash
 pnpm install        # 装依赖（workspace 3 个包）
-pnpm test           # 530 条测试，应全绿
+pnpm test           # 532 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
 pnpm build          # 产物在 apps/site/dist，应报 2752 页
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
@@ -125,7 +125,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.1 测试怎么用
 
-530 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
+532 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
 
 | 测试文件 | 钉住什么 |
 |---|---|
@@ -214,7 +214,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 | 时区规则 | `@vvo/tzdb`（tzdata 2026f） | 偏移永远问 ICU，版本戳写进生成物 |
 | 国界 / 建成区 / 州界 | Natural Earth 50m | 公有领域 |
 | 中国行政区划 | DataV `100000_full` | 含九段线（adcode `100000_JD`）；20 个自交省做 `buffer(0)` 修形 |
-| 城市照片 | Wikimedia Commons | 734 张，遵循各自许可并在页面标注来源；缺图用本国封面兜底并标「示意图」 |
+| 城市照片 | Wikimedia Commons | 734 张（信息卡 640×360、城市页 1200×675），遵循各自许可并在页面标注来源；缺图用本国封面兜底并标「示意图」 |
 | 城市中文名 | `data/zh-city-names.ts` 人工维护 | 124/124 中国城市、309/309 代表城已有中文名 |
 
 本站为独立开发的原创项目，与任何现有时间查询站点无关联、未获其授权、未使用其内容。页面文章为自行撰写。

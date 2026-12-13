@@ -16,6 +16,29 @@ import { join } from 'node:path';
 const siteRoot = process.cwd();
 const indexPath = join(siteRoot, 'src/lib/city-photos.ts');
 const photoDir = join(siteRoot, 'public/city-photos');
+const heroDir = join(siteRoot, 'public/city-photos-1200');
+
+function webpSize(file: string): { width: number; height: number } {
+  const bytes = readFileSync(file);
+  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') {
+    throw new Error(`${file} 不是 WebP`);
+  }
+  const chunk = bytes.toString('ascii', 12, 16);
+  if (chunk === 'VP8X') {
+    return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+  }
+  if (chunk === 'VP8 ') {
+    if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) {
+      throw new Error(`${file} VP8 帧头异常`);
+    }
+    return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+  }
+  if (chunk === 'VP8L') {
+    const bits = bytes.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  throw new Error(`${file} WebP 编码 ${chunk} 未覆盖`);
+}
 
 const indexSrc = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '';
 const slugs = [...indexSrc.matchAll(/^ {2}'([a-z0-9-]+)': \{/gm)].map((m) => m[1]);
@@ -39,6 +62,16 @@ describe('城市横幅图契约', () => {
       const file = join(photoDir, `${slug}.webp`);
       expect(existsSync(file), `缺 ${slug}.webp`).toBe(true);
       expect(statSync(file).size, `${slug}.webp 过小`).toBeGreaterThan(6_000);
+    }
+  });
+
+  it('每个索引条目都有 1200×675 的城市页高清变体', () => {
+    expect(slugs.length).toBeGreaterThan(0);
+    for (const slug of slugs) {
+      const file = join(heroDir, `${slug}.webp`);
+      expect(existsSync(file), `缺 ${slug}@1200.webp`).toBe(true);
+      expect(statSync(file).size, `${slug}@1200.webp 过小`).toBeGreaterThan(12_000);
+      expect(webpSize(file), `${slug}@1200.webp 尺寸不对`).toEqual({ width: 1200, height: 675 });
     }
   });
 
@@ -78,5 +111,13 @@ describe('城市横幅图契约', () => {
     expect(home).toContain('info-credit');                // 署名行
     expect(home).toContain("addEventListener('error'");   // 图挂了退回占位
     expect(home).toContain('loading="lazy"');
+  });
+
+  it('城市页横幅使用 1200 变体，并保留 640 回退', () => {
+    const page = readFileSync(join(siteRoot, 'src/components/CityPage.astro'), 'utf8');
+    expect(page).toContain('city-photos-1200');
+    expect(page).toContain('srcset');
+    expect(page).toContain('width="1200"');
+    expect(page).toContain('height="675"');
   });
 });

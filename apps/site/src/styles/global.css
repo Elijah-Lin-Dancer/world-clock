@@ -292,8 +292,9 @@ body::before {
     color: var(--color-ink-faint);
   }
 
-  /* 城市详情页的地标横幅：与信息卡同一张图（16:9 裁切后 16:7 显示），
-   * 圆角与 .card 对齐。署名压在图上，用半透明胶囊保证在任何照片上都读得清。 */
+  /* 城市详情页的地标横幅：与信息卡同一构图，16:9 显示；
+   * 640 图用于窄屏，1200 图用于桌面 2×；圆角与 .card 对齐。
+   * 署名压在图上，用半透明胶囊保证在任何照片上都读得清。 */
   .city-hero {
     position: relative;
     overflow: hidden;
@@ -1274,7 +1275,7 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 /* ── 信息卡顶部的城市横幅图 ─────────────────────────────
  * 一张真实地标照把「抽象的时间数字」变成「有温度的地方」。图片由
  * scripts/fetch-city-photos.py + optimize-city-photos.py 离线烘焙成 16:9 WebP，
- * 只对 featured 与部分重要城市有图；没图的城市走 .info-hero-empty 的渐变 +
+ * 734 座城市有实景照；没图的城市走 .info-hero-empty 的渐变 +
  * 首位字水印，绝不留破图。
  *
  * 出血处理：卡片自身有 1.1rem/1.15rem 的 padding，这里用负 margin 把图顶到

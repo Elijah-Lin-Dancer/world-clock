@@ -1,0 +1,53 @@
+name: Build 1200px city photos
+
+on:
+  push:
+    paths:
+      - ".github/workflows/refetch-city-photos-1200.yml"
+      - "apps/site/scripts/refetch-city-photos-1200.py"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated city slugs; empty means all missing/all"
+        required: false
+        default: ""
+      resume:
+        description: "Skip slugs whose output already exists"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install image dependencies
+        run: python -m pip install --disable-pip-version-check pillow numpy
+      - name: Generate 1200px WebP variants
+        env:
+          INPUT_ONLY: ${{ inputs.only }}
+          INPUT_RESUME: ${{ inputs.resume }}
+        run: |
+          if [ -n "$INPUT_ONLY" ]; then
+            python apps/site/scripts/refetch-city-photos-1200.py --allow-missing --only "$INPUT_ONLY"
+          elif [ "$INPUT_RESUME" = "true" ]; then
+            python apps/site/scripts/refetch-city-photos-1200.py --allow-missing --resume
+          else
+            python apps/site/scripts/refetch-city-photos-1200.py --allow-missing
+          fi
+      - name: Upload generated images
+        uses: actions/upload-artifact@v4
+        with:
+          name: city-photos-1200
+          path: apps/site/public/city-photos-1200
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

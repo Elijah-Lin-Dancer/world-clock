@@ -275,7 +275,7 @@ def download(filename: str, dest: str, width: int, attempt: int = 0) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="逗号分隔的 slug，只处理这些")
-    ap.add_argument("--width", type=int, default=1000, help="下载宽度")
+    ap.add_argument("--width", type=int, default=1600, help="下载宽度")
     ap.add_argument("--force", action="store_true", help="已存在也重新抓")
     ap.add_argument("--validate", action="store_true", help="只核对 slug，不下载")
     args = ap.parse_args()
