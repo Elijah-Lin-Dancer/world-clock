@@ -42,6 +42,12 @@ const clientKeys = [
   'play.tomorrow',
   'play.unlocked',
   'play.again',
+  'play.share',
+  'play.shareBusy',
+  'play.shareShared',
+  'play.shareDownloaded',
+  'play.shareError',
+  'play.shareNote',
   'play.noscript',
   'play.empty',
 ] as const;
@@ -122,7 +128,12 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
           <button type="button" class="rounded-xl border border-line px-4 py-2 text-sm text-ink-dim transition-colors hover:border-mint/50 hover:text-mint" data-role="again">
             {t(lang, 'play.again')}
           </button>
+          <button type="button" class="rounded-xl border border-mint/40 px-4 py-2 text-sm text-mint transition-colors hover:border-mint hover:bg-mint/10 disabled:cursor-wait disabled:opacity-60" data-role="share">
+            {t(lang, 'play.share')}
+          </button>
         </div>
+        <p class="mt-2 min-h-4 text-xs text-ink-faint" data-role="share-note" aria-live="polite"></p>
+        <p class="mt-1 text-[11px] leading-relaxed text-ink-faint/80">{t(lang, 'play.shareNote')}</p>
         <a href={`${base}/cities`} class="mt-3 inline-block text-xs text-mint no-underline hover:underline" data-role="result-unlocked"></a>
       </section>
 
@@ -136,6 +147,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 <script>
   import { zonedAt } from '@world-clock/tz-core';
   import { dailyChallenges, explain, msUntilTomorrow, parseState, recordDaily, serializeState, STORAGE_KEY, todayKey } from '../lib/game';
+  import { buildShareCardModel, renderShareCard, saveShareCard } from '../lib/share-card';
 
   type Lang = 'zh' | 'en';
 
@@ -165,6 +177,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     const unlockedEl = role('unlocked');
     const unlockedLink = role<HTMLAnchorElement>('unlocked-link');
     const againBtn = role<HTMLButtonElement>('again');
+    const shareBtn = role<HTMLButtonElement>('share');
+    const shareNote = role<HTMLElement>('share-note');
     const cityCount = Number(root.dataset.cityCount ?? '309');
 
     const dayKey = todayKey();
@@ -175,6 +189,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     let correctCount = 0;
     let streak = 0;
     let answered = false;
+    let sharing = false;
 
     /**
      * 当前进度。每次写盘都基于**它**，不是基于「打开页面那一刻的存档」——
@@ -284,6 +299,14 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       if (!resultEl || !cardEl) return;
       cardEl.classList.add('hidden');
       resultEl.classList.remove('hidden');
+      if (shareNote) {
+        shareNote.textContent = '';
+        shareNote.className = 'mt-2 min-h-4 text-xs text-ink-faint';
+      }
+      if (shareBtn) {
+        shareBtn.disabled = false;
+        shareBtn.textContent = msg('play.share');
+      }
       const score = role('result-score');
       const best = role('result-best');
       const tomorrow = role('result-tomorrow');
@@ -312,6 +335,46 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       index += 1;
       if (index >= total) showResult();
       else showQuestion();
+    });
+
+    shareBtn?.addEventListener('click', async () => {
+      if (!shareBtn || sharing) return;
+      sharing = true;
+      shareBtn.disabled = true;
+      shareBtn.setAttribute('aria-busy', 'true');
+      shareBtn.textContent = msg('play.shareBusy');
+      if (shareNote) {
+        shareNote.textContent = '';
+        shareNote.className = 'mt-2 min-h-4 text-xs text-ink-faint';
+      }
+      try {
+        const fresh = parseState(localStorage.getItem(STORAGE_KEY));
+        const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href;
+        const model = buildShareCardModel({
+          lang,
+          date: dayKey,
+          score: correctCount,
+          total,
+          bestStreak: fresh.bestStreak,
+          url: canonical || window.location.href,
+        });
+        const blob = await renderShareCard(model);
+        const outcome = await saveShareCard(blob, model.filename, model.title);
+        if (shareNote) {
+          shareNote.textContent = msg(outcome === 'shared' ? 'play.shareShared' : 'play.shareDownloaded');
+          shareNote.className = 'mt-2 min-h-4 text-xs text-mint';
+        }
+      } catch {
+        if (shareNote) {
+          shareNote.textContent = msg('play.shareError');
+          shareNote.className = 'mt-2 min-h-4 text-xs text-amber';
+        }
+      } finally {
+        sharing = false;
+        shareBtn.disabled = false;
+        shareBtn.removeAttribute('aria-busy');
+        shareBtn.textContent = msg('play.share');
+      }
     });
 
     againBtn?.addEventListener('click', () => {

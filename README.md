@@ -29,7 +29,7 @@
 | 代号 | 能力 | 入口 | 状态 |
 |---|---|---|---|
 | P0 | 时钟 + 转换器 | `/` `/clock` `/converter` | ✅ 已上线 |
-| P0.5 | 3D 地球 + 城市猎手小游戏 | `/` `/earth` `/play` | ✅ 已上线 |
+| P0.5 | 3D 地球 + 城市猎手 + 每日时差挑战与战绩卡 | `/` `/earth` `/play` | ✅ 已上线 |
 | P1 | 会议协调器（重叠工作时段 + 可粘贴文本） | `/meeting` | ✅ 已上线 |
 | 内容层 | 城市 / 时区 / 国家 / 指南 / 数据 | `/cities` `/zones` `/countries` `/guides` `/facts` | ✅ 已上线 |
 | P2 | 团队时区看板 | — | ⬜ 未开始（需账号体系，见第七节） |
@@ -40,7 +40,7 @@
 | 项 | 数字 |
 |---|---|
 | 静态页 | 2752（英文 1376 / 中文 1376，一一对应；构建日志含 404 页为 2753） |
-| 测试 | 539 条全绿（`tz-core` 215 + `site` 324，50 个文件） |
+| 测试 | 541 条全绿（`tz-core` 215 + `site` 326，51 个文件） |
 | 结构化数据 | WebSite / WebPage / City / Country / FAQPage / BreadcrumbList 等 18 类 |
 | 301 规则 | 486 条（时区别名 236 + 城市修正 5 + 国家页 1，双向计 484；另加旧 `/en/*` 兼容跳转 2） |
 | 产物 | 约 308 MB（其中城市照片 734 张：手机/信息卡 640 宽 / 32 MB，桌面 1× 900 宽 / 75 MB，桌面 2× 1200 宽 / 131 MB） |
@@ -91,7 +91,7 @@ packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独
 ```bash
 pnpm install
 pnpm dev          # http://localhost:4321/ 为英文版，/zh/ 为中文版
-pnpm test         # 539 条
+pnpm test         # 541 条
 pnpm check        # 类型检查
 pnpm build        # 产物在 apps/site/dist
 pnpm check:dist   # 产物级校验：双语 / SEO / sitemap / 301
