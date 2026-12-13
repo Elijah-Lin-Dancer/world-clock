@@ -279,7 +279,7 @@ def main() -> int:
         url = (
             "https://commons.wikimedia.org/wiki/Special:FilePath/"
             + urllib.parse.quote(hit["file"].replace(" ", "_"))
-            + "?width=900"
+            + "?width=1600"
         )
         res = download(c["slug"], url)
         return c, hit, res

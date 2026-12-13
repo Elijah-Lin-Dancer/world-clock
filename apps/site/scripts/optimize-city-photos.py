@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""把抓来的城市地标照裁成信息卡横幅并转 WebP，同时生成前端索引。
+"""把抓来的城市地标照裁成信息卡横幅与城市页高清横幅，同时生成前端索引。
 
 为什么单独一步
 --------------
 抓来的原图尺寸/构图都不一致（有的 4:3、有的 3:2，主体偏上或偏下）。信息卡
-顶部是固定 16:9 横幅，如果直接 `<img>` 拉伸会变形、用 `object-fit: cover` 又
-可能把地标裁掉。所以离线统一处理：居中裁 16:9 → 缩到 640 宽 → WebP。
+与城市页横幅都是 16:9，如果直接 `<img>` 拉伸会变形、用 `object-fit: cover` 又
+可能把地标裁掉。所以离线统一处理：裁 16:9 → 分别缩到 640 / 1200 宽 → WebP。
 
-640 宽的依据：信息卡宽度约 340 CSS px，2× 屏需要 680，取 640 + `srcset` 的
-1×/2× 两档已经够清晰，单张约 30–50KB。
+两档宽度的依据
+--------------
+- 信息卡宽约 340 CSS px，2× 屏需要 680，640 够用，单张约 30–50KB。
+- 城市页横幅在 1440 视口实测约 702 CSS px，2× 屏需要约 1,404；1200 是
+  在体积与清晰度之间取的实用值，配合 `srcset`，手机仍会选 640 档。
 
 产物
 ----
-    apps/site/public/city-photos/<slug>.webp
-    apps/site/src/lib/city-photos.ts     前端索引（哪些城市有图 + 署名信息）
+    apps/site/public/city-photos/<slug>.webp          640×360，信息卡
+    apps/site/public/city-photos-1200/<slug>.webp     1200×675，城市页
+    apps/site/src/lib/city-photos.ts                  前端索引（哪些城市有图 + 署名信息）
 
 索引必须是静态文件而不是运行时 fetch：信息卡是点开才渲染的，运行时再请求清单
 会多一次往返，而且失败时无法区分「这个城市没图」和「网络挂了」。
@@ -32,10 +36,12 @@ SITE = os.path.normpath(os.path.join(HERE, ".."))
 # 原图与 manifest 在 .cache（大、不入库），成品 WebP 在 public（随站发布）
 SRC_DIR = os.path.join(HERE, ".cache", "city-photos")
 OUT_DIR = os.path.join(SITE, "public", "city-photos")
+HERO_DIR = os.path.join(SITE, "public", "city-photos-1200")
 INDEX_TS = os.path.join(SITE, "src", "lib", "city-photos.ts")
 
-TARGET_W, TARGET_H = 640, 360  # 16:9
-ASPECT = TARGET_W / TARGET_H
+CARD_W, CARD_H = 640, 360  # 16:9，信息卡
+HERO_W, HERO_H = 1200, 675  # 16:9，城市页
+ASPECT = CARD_W / CARD_H
 
 
 def crop_banner(im: Image.Image) -> Image.Image:
@@ -126,11 +132,8 @@ def crop_banner(im: Image.Image) -> Image.Image:
     offset = max(0, min(offset, max_offset))
 
     if axis == "y":
-        im = im.crop((0, offset, win_w, offset + win_h))
-    else:
-        im = im.crop((offset, 0, offset + win_w, win_h))
-
-    return im.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+        return im.crop((0, offset, win_w, offset + win_h))
+    return im.crop((offset, 0, offset + win_w, win_h))
 
 
 def ts_escape(s: str) -> str:
@@ -146,26 +149,34 @@ def main() -> int:
         manifest: dict = json.load(f)
 
     os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(HERO_DIR, exist_ok=True)
 
     entries: dict[str, dict] = {}
     total = 0
+    hero_total = 0
     for slug, meta in sorted(manifest.items()):
         src = os.path.join(SRC_DIR, f"{slug}.jpg")
         if not os.path.exists(src):
             print(f"  skip {slug}（缺 jpg）")
             continue
         out = os.path.join(OUT_DIR, f"{slug}.webp")
+        hero_out = os.path.join(HERO_DIR, f"{slug}.webp")
         try:
-            im = crop_banner(Image.open(src))
-            im.save(out, "WEBP", quality=74, method=6)
+            banner = crop_banner(Image.open(src))
+            card = banner.resize((CARD_W, CARD_H), Image.LANCZOS)
+            card.save(out, "WEBP", quality=74, method=6)
+            hero = banner.resize((HERO_W, HERO_H), Image.LANCZOS)
+            hero.save(hero_out, "WEBP", quality=82, method=6)
             size = os.path.getsize(out)
+            hero_size = os.path.getsize(hero_out)
             total += size
+            hero_total += hero_size
             entries[slug] = {
                 "license": (meta.get("license") or "").strip(),
                 "author": (meta.get("artist") or "").strip(),
                 "source": (meta.get("source") or "").strip(),
             }
-            print(f"  ok   {slug:16s} {size // 1024:3d}KB")
+            print(f"  ok   {slug:16s} 640:{size // 1024:3d}KB 1200:{hero_size // 1024:3d}KB")
         except Exception as e:  # noqa: BLE001
             print(f"  FAIL {slug:16s} {str(e)[:60]}")
 
@@ -234,7 +245,10 @@ def main() -> int:
     with open(INDEX_TS, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
-    print(f"\n完成 {len(entries)} 张，WebP 合计 {total / 1024:.0f}KB，索引写入 {os.path.relpath(INDEX_TS, SITE)}")
+    print(
+        f"\n完成 {len(entries)} 张，WebP 合计 640:{total / 1024:.0f}KB + "
+        f"1200:{hero_total / 1024:.0f}KB，索引写入 {os.path.relpath(INDEX_TS, SITE)}"
+    )
     return 0
 
 
