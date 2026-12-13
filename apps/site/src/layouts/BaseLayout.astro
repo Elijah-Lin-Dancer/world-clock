@@ -143,7 +143,7 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     {/*
       Service Worker 注册（ADR 0018）。window load 之后注册——注册本身不进关键路径，
       SW 的 install（precache 核心壳）在后台跑，不占首屏带宽。
-      生产环境判断：沙箱/localhost 预览时 SW 会让调试变混乱，跳过。
+      生产环境判断：localhost 预览时 SW 会让调试变混乱，跳过。
     */}
     <script is:inline>
       // https 线上 / localhost 本地调试都注册；file: 等场景跳过

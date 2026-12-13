@@ -95,7 +95,7 @@ def wiki_main_image(title: str) -> dict | None:
     """条目主图（走 api.wikimedia.org 的搜索接口）。
 
     为什么不用 `en.wikipedia.org/w/api.php?prop=pageimages`：在这个网络环境里
-    en.wikipedia.org 直接超时（沙箱实测 000），而 api.wikimedia.org 的 core REST
+    en.wikipedia.org 直接超时（当前网络实测 000），而 api.wikimedia.org 的 core REST
     是通的。搜索结果第一条就是同名条目，取它的 thumbnail 即条目主图——
     「Seoul」的主图必然是首尔，不会张冠李戴（这条链路是 fetch-city-photos.py
     验证过的，这里只是把它批量化）。
