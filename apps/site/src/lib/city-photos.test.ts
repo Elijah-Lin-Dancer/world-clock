@@ -16,6 +16,7 @@ import { join } from 'node:path';
 const siteRoot = process.cwd();
 const indexPath = join(siteRoot, 'src/lib/city-photos.ts');
 const photoDir = join(siteRoot, 'public/city-photos');
+const midDir = join(siteRoot, 'public/city-photos-900');
 const heroDir = join(siteRoot, 'public/city-photos-1200');
 
 function webpSize(file: string): { width: number; height: number } {
@@ -62,6 +63,17 @@ describe('城市横幅图契约', () => {
       const file = join(photoDir, `${slug}.webp`);
       expect(existsSync(file), `缺 ${slug}.webp`).toBe(true);
       expect(statSync(file).size, `${slug}.webp 过小`).toBeGreaterThan(6_000);
+      expect(statSync(file).size, `${slug}.webp 超过 84KB，移动端 LCP 会退化`).toBeLessThanOrEqual(84_000);
+    }
+  });
+
+  it('每个索引条目都有 900×506 的桌面 1× 城市页变体', () => {
+    expect(slugs.length).toBeGreaterThan(0);
+    for (const slug of slugs) {
+      const file = join(midDir, `${slug}.webp`);
+      expect(existsSync(file), `缺 ${slug}@900.webp`).toBe(true);
+      expect(statSync(file).size, `${slug}@900.webp 过小`).toBeGreaterThan(8_000);
+      expect(webpSize(file), `${slug}@900.webp 尺寸不对`).toEqual({ width: 900, height: 506 });
     }
   });
 
@@ -113,10 +125,13 @@ describe('城市横幅图契约', () => {
     expect(home).toContain('loading="lazy"');
   });
 
-  it('城市页横幅使用 1200 变体，并保留 640 回退', () => {
+  it('城市页横幅：手机 640、桌面 900/1200，保留 640 回退', () => {
     const page = readFileSync(join(siteRoot, 'src/components/CityPage.astro'), 'utf8');
+    expect(page).toContain('city-photos-900');
     expect(page).toContain('city-photos-1200');
     expect(page).toContain('srcset');
+    expect(page).toContain('900w');
+    expect(page).toContain('sizes="(min-width: 768px) 702px, 200px"');
     expect(page).toContain('width="1200"');
     expect(page).toContain('height="675"');
   });

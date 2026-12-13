@@ -31,11 +31,13 @@ HERE = Path(__file__).resolve().parent
 SITE = HERE.parent
 INDEX = SITE / "src/lib/city-photos.ts"
 OUT_DIR = SITE / "public/city-photos-1200"
+MID_DIR = SITE / "public/city-photos-900"
 UA = (
     "WorldClockDemo/1.0 "
     "(educational demo; +https://github.com/Elijah-Lin-Dancer/world-clock)"
 )
 HERO_W, HERO_H = 1200, 675
+MID_W, MID_H = 900, 506
 ASPECT = HERO_W / HERO_H
 ENTRY_RE = re.compile(
     r"^'([a-z0-9-]+)': \{ license: '((?:\\.|[^'])*)', "
@@ -234,6 +236,10 @@ def build(slug: str, source: str) -> tuple[str, int, tuple[int, int]]:
     banner = crop_banner(image).resize((HERO_W, HERO_H), Image.LANCZOS)
     destination = OUT_DIR / f"{slug}.webp"
     banner.save(destination, "WEBP", quality=82, method=6)
+    MID_DIR.mkdir(parents=True, exist_ok=True)
+    banner.resize((MID_W, MID_H), Image.LANCZOS).save(
+        MID_DIR / f"{slug}.webp", "WEBP", quality=82, method=6
+    )
     return slug, destination.stat().st_size, source_size
 
 
