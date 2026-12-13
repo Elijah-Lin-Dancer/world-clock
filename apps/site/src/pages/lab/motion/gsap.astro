@@ -1,0 +1,11 @@
+---
+import MotionLab from '../../../components/lab/MotionLab.astro';
+---
+<MotionLab engine="gsap" />
+<script>
+  import { initMotionLab } from '../../../lab/motion/shared';
+  import { createGsapAdapter } from '../../../lab/motion/gsap';
+
+  const root = document.querySelector<HTMLElement>('[data-motion-lab]');
+  if (root) initMotionLab(root, createGsapAdapter(root));
+</script>

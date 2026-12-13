@@ -1,0 +1,11 @@
+---
+import MotionLab from '../../../components/lab/MotionLab.astro';
+---
+<MotionLab engine="motion" />
+<script>
+  import { initMotionLab } from '../../../lab/motion/shared';
+  import { createMotionAdapter } from '../../../lab/motion/motion';
+
+  const root = document.querySelector<HTMLElement>('[data-motion-lab]');
+  if (root) initMotionLab(root, createMotionAdapter());
+</script>
