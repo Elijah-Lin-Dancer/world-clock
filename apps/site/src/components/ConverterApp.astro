@@ -54,7 +54,7 @@ const dayTxt = (d: number) => dayLabel(lang === 'en' ? 'en' : 'zh', d);
   data-default-value={defaultValue}
 >
   <header class="flex items-center justify-between">
-    <a href={lang === 'zh' ? '/' : '/en/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+    <a href={lang === 'en' ? '/' : '/zh/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>

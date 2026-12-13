@@ -27,13 +27,13 @@ describe('时区冷知识页', () => {
   });
 
   it('英文页文件本身不含中文正文（内容全走字典）', () => {
-    const src = read('pages/en/facts.astro');
+    const src = read('pages/facts.astro');
     expect(src).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('两语页面成对存在，lang 与路径一致', () => {
-    const z = read('pages/facts.astro');
-    const e = read('pages/en/facts.astro');
+    const e = read('pages/facts.astro');
+    const z = read('pages/zh/facts.astro');
     expect(z).toMatch(/const lang = 'zh' as const/);
     expect(e).toMatch(/const lang = 'en' as const/);
     expect(z).toContain('FactsPage');
@@ -41,7 +41,7 @@ describe('时区冷知识页', () => {
   });
 
   it('sitemap 收录 facts 这一对，首页 footer 有入口', () => {
-    expect(read('pages/sitemap.xml.ts')).toContain("pair('/facts/', '/en/facts/'");
+    expect(read('pages/sitemap.xml.ts')).toContain("pair('/facts/', '/zh/facts/'");
     const home = read('components/ClockApp.astro');
     expect(home).toMatch(/\/facts/);
     expect(home).toContain("t(lang, 'nav.facts')");

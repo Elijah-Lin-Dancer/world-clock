@@ -19,8 +19,8 @@ describe('此刻的地球页', () => {
   });
 
   it('两语页面成对存在，lang 与路径一致，渲染 EarthApp + appGraph', () => {
-    const z = read('pages/earth.astro');
-    const e = read('pages/en/earth.astro');
+    const e = read('pages/earth.astro');
+    const z = read('pages/zh/earth.astro');
     expect(z).toMatch(/const lang = 'zh' as const/);
     expect(e).toMatch(/const lang = 'en' as const/);
     for (const src of [z, e]) {
@@ -38,7 +38,7 @@ describe('此刻的地球页', () => {
   });
 
   it('sitemap 收录 earth 这一对，首页 footer 有入口', () => {
-    expect(read('pages/sitemap.xml.ts')).toContain("pair('/earth/', '/en/earth/'");
+    expect(read('pages/sitemap.xml.ts')).toContain("pair('/earth/', '/zh/earth/'");
     const home = read('components/ClockApp.astro');
     expect(home).toMatch(/\/earth/);
     expect(home).toContain("t(lang, 'nav.earth')");

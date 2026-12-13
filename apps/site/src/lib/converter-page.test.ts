@@ -48,8 +48,8 @@ describe('时区换算器页的接线约束', () => {
   });
 
   it('两语页面文件成对存在，lang 与路径一致，语言切换指向对方', () => {
-    const z = read('pages/converter.astro');
-    const e = read('pages/en/converter.astro');
+    const e = read('pages/converter.astro');
+    const z = read('pages/zh/converter.astro');
     expect(z).toMatch(/const lang = 'zh' as const/);
     expect(e).toMatch(/const lang = 'en' as const/);
     expect(z).toContain("altPath('en', Astro.url.pathname)");
@@ -57,7 +57,7 @@ describe('时区换算器页的接线约束', () => {
   });
 
   it('两语页面都渲染 ConverterApp 且用 appGraph（不挂不可见的 FAQ）', () => {
-    for (const f of ['pages/converter.astro', 'pages/en/converter.astro']) {
+    for (const f of ['pages/converter.astro', 'pages/zh/converter.astro']) {
       const src = read(f);
       expect(src).toContain('ConverterApp');
       expect(src).toContain('appGraph');
@@ -66,7 +66,7 @@ describe('时区换算器页的接线约束', () => {
   });
 
   it('sitemap 收录换算器这一对 URL', () => {
-    expect(read('pages/sitemap.xml.ts')).toContain("pair('/converter/', '/en/converter/'");
+    expect(read('pages/sitemap.xml.ts')).toContain("pair('/converter/', '/zh/converter/'");
   });
 
   it('首页 footer 有换算器入口（新工具页不能是孤岛）', () => {

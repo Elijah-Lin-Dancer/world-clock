@@ -30,7 +30,7 @@ const { lang, model, altHref } = Astro.props;
 const m = messagesFor(lang);
 const heading = zonePageHeading(model, lang);
 
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 const colon = lang === 'zh' ? '：' : ': ';
 
 /**

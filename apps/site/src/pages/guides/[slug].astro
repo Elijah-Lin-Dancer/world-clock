@@ -1,12 +1,12 @@
 ---
 /**
- * 指南详情页（中文，`/guides/<slug>/`）。
+ * 指南详情页（英文，`/guides/<slug>/`）。
  *
  * 三条设计约束：
  *
  * 1. **一个文件一种语言**（ADR 0011 决策 2.1）。中文与英文是各写各的两篇文章，
  *    不是翻译关系 —— 英文版按英文语序重写，所以英文文件里不可能出现中文。
- * 2. **slug 两语一致**：`/guides/x` ↔ `/en/guides/x`。hreflang 与「切换语言停在等价页」
+ * 2. **slug 两语一致**：`/guides/x` ↔ `/zh/guides/x`。hreflang 与「切换语言停在等价页」
  *    因此天然成立，不靠代码去猜配对关系。
  * 3. **正文里嵌组件**（MDX）。场景表在服务端算好写进 HTML（搜索引擎能读到答案），
  *    客户端再按打开页面那一刻重算（「今天」会变）。
@@ -20,11 +20,11 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import FaqSection from '../../components/FaqSection.astro';
 
 export async function getStaticPaths() {
-  const slugs = await guideSlugs('zh');
+  const slugs = await guideSlugs('en');
   return slugs.map((slug) => ({ params: { slug } }));
 }
 
-const lang = 'zh' as const;
+const lang = 'en' as const;
 const slug = Astro.params.slug ?? '';
 const doc = await guideBySlug(lang, slug);
 if (!doc) throw new Error(`指南数据缺失：${slug}`);
@@ -32,7 +32,7 @@ if (!doc) throw new Error(`指南数据缺失：${slug}`);
 const { Content } = await renderGuide(doc);
 
 const base = '';
-const altHref = altPath('en', Astro.url.pathname);
+const altHref = altPath('zh', Astro.url.pathname);
 const title = guideTitle(doc.data, lang);
 const description = doc.data.description;
 
@@ -73,7 +73,7 @@ const ld = articleGraph({
       <a
         href={altHref}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
-        hreflang="en"
+        hreflang="zh-CN"
       >
         {t(lang, 'nav.switch')}
       </a>

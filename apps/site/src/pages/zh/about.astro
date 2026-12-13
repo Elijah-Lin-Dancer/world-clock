@@ -1,10 +1,8 @@
 ---
 /**
- * About page (`/en/about/`).
+ * 关于页（`/zh/about/`）。
  *
- * The last of the four core pages named in M6-c (see ADR 0015). Content scope:
- * the tool itself only — it does not repeat the home FAQ or the city/zone/country
- * pages. Language is fixed by route: this file is English, under the /en prefix.
+ * 英文默认页在 `/about/`；本文件是中文对应页。
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ThemeToggle from '../../components/ThemeToggle.astro';
@@ -12,7 +10,7 @@ import { plainGraph } from '../../lib/seo';
 import { t, tf, altPath } from '../../i18n/ui';
 import { COUNTRY_TZDB_VERSION } from '@world-clock/tz-core/time';
 
-const lang = 'en' as const;
+const lang = 'zh' as const;
 const site = t(lang, 'site.title');
 const title = tf(lang, 'about.title', { site });
 const description = t(lang, 'about.description');
@@ -22,15 +20,15 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 <BaseLayout lang={lang} title={title} description={description} ld={ld}>
   <div class="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-5 pb-12 pt-6 sm:px-8">
     <header class="flex items-center justify-between">
-      <a href="/en/" class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+      <a href="/zh/" class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
         <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
         {site}
       </a>
       <div class="flex items-center gap-2">
       <a
-        href={altPath('zh', Astro.url.pathname)}
+        href={altPath('en', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
-        hreflang="zh-CN"
+        hreflang="en"
       >
         {t(lang, 'nav.switch')}
       </a>
@@ -76,7 +74,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       </section>
 
       <nav class="mt-10 text-sm" aria-label={t(lang, 'about.crumb')}>
-        <a href="/en/" class="text-mint underline decoration-mint/40 underline-offset-4">← {site}</a>
+        <a href="/zh/" class="text-mint underline decoration-mint/40 underline-offset-4">← {site}</a>
       </nav>
     </main>
   </div>

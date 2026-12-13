@@ -1,6 +1,6 @@
 ---
 /**
- * 指南详情页（英文，`/en/guides/<slug>/`）。
+ * 指南详情页（中文，`/zh/guides/<slug>/`）。
  *
  * 与中文版是**同一个内容集合的两个地址**：
  * 数据来自 `lib/guides.ts` 的同一组函数，只有 `lang` 不同。
@@ -14,19 +14,19 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import FaqSection from '../../../components/FaqSection.astro';
 
 export async function getStaticPaths() {
-  const slugs = await guideSlugs('en');
+  const slugs = await guideSlugs('zh');
   return slugs.map((slug) => ({ params: { slug } }));
 }
 
-const lang = 'en' as const;
+const lang = 'zh' as const;
 const slug = Astro.params.slug ?? '';
 const doc = await guideBySlug(lang, slug);
 if (!doc) throw new Error(`guide data missing: ${slug}`);
 
 const { Content } = await renderGuide(doc);
 
-const base = '/en';
-const altHref = altPath('zh', Astro.url.pathname);
+const base = '/zh';
+const altHref = altPath('en', Astro.url.pathname);
 const title = guideTitle(doc.data, lang);
 const description = doc.data.description;
 
@@ -61,7 +61,7 @@ const ld = articleGraph({
       <a
         href={altHref}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
-        hreflang="zh-CN"
+        hreflang="en"
       >
         {t(lang, 'nav.switch')}
       </a>

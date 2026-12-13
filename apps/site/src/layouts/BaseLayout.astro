@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
 import { SITE_URL } from '../config';
-import { languages, defaultLang, altPath, htmlLang, t, type Lang } from '../i18n/ui';
+import { languages, defaultLang, altPath, htmlLang, localePrefix, t, type Lang } from '../i18n/ui';
 import { ogLocale } from '../lib/seo';
 
 interface Props {
@@ -34,8 +34,8 @@ const pathname = Astro.url.pathname;
  * 集中放在 BaseLayout，不用逐页改组件——所有二级页自动获得一致的返回入口。
  */
 const backTarget = (() => {
-  const seg = pathname.replace(/\/en\/?/, '/').split('/').filter(Boolean);
-  const prefix = lang === 'zh' ? '' : '/en';
+  const seg = pathname.replace(/\/zh\/?/, '/').split('/').filter(Boolean);
+  const prefix = localePrefix(lang);
   const head = seg[0] ?? '';
   const indexRoutes: Record<string, { href: string; title: 'citypage.indexTitle' | 'zonepage.indexTitle' | 'countrypage.indexTitle' | 'guide.indexTitle' }> = {
     city: { href: `${prefix}/cities`, title: 'citypage.indexTitle' },
@@ -49,7 +49,7 @@ const backTarget = (() => {
   }
   return { href: `${prefix}/`, label: `${t(lang, 'nav.back')} · ${t(lang, 'site.title')}` };
 })();
-const isHome = pathname === '/' || pathname === '/en/';
+const isHome = pathname === '/' || pathname === '/zh/';
 
 const absolute = (p: string) => new URL(p, SITE_URL).href;
 const canonical = absolute(pathname);
@@ -69,8 +69,8 @@ const alternates = (Object.keys(languages) as Lang[]).map((l) => ({
 const ogImage = absolute(lang === 'zh' ? '/og-zh.png' : '/og-en.png');
 const locale = ogLocale(lang);
 
-// 把 Astro 实际解析出的语言写进 HTML 属性 —— 这是 ADR 0002「currentLocale 在无前缀页
-// 是否返回 zh」的验证点：curl 抓 HTML 就能核对，不用靠猜。
+// 把 Astro 实际解析出的语言写进 HTML 属性 —— 这是 ADR 0020「currentLocale 在无前缀页
+// 是否返回 en」的验证点：curl 抓 HTML 就能核对，不用靠猜。
 const resolvedLocale = Astro.currentLocale ?? 'undefined';
 ---
 <!doctype html>

@@ -59,9 +59,9 @@ describe('关于页（ADR 0015）', () => {
   });
 
   it('两个语言的页面文件成对存在，且 lang 与路径一致', () => {
-    const zhPage = read('pages/about.astro');
-    const enPage = read('pages/en/about.astro');
-    // 语言由路由决定：硬编码的 lang 必须与路径一致
+    const zhPage = read('pages/zh/about.astro');
+    const enPage = read('pages/about.astro');
+    // 语言由路由决定：默认英文在根路径，中文在 /zh/
     expect(zhPage).toMatch(/const lang = 'zh' as const/);
     expect(enPage).toMatch(/const lang = 'en' as const/);
     // 语言切换指向对方，且落在等价页
@@ -70,7 +70,7 @@ describe('关于页（ADR 0015）', () => {
   });
 
   it('页面正文文案全部走 t()/tf()，不写死字典里的句子', () => {
-    for (const file of ['pages/about.astro', 'pages/en/about.astro']) {
+    for (const file of ['pages/about.astro', 'pages/zh/about.astro']) {
       const src = read(file);
       for (const sentence of ['about.why.body', 'about.data.body', 'about.scope.body']) {
         expect(src).toContain(sentence);
@@ -83,7 +83,7 @@ describe('关于页（ADR 0015）', () => {
 
   it('sitemap 收录关于页这一对 URL', () => {
     const sitemap = read('pages/sitemap.xml.ts');
-    expect(sitemap).toContain("pair('/about/', '/en/about/'");
+    expect(sitemap).toContain("pair('/about/', '/zh/about/'");
   });
 
   it('首页 footer 有关于页入口（M6-c 核心页不能是孤岛）', () => {

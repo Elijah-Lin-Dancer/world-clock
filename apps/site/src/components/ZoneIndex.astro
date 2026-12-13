@@ -21,7 +21,7 @@ interface Props {
 }
 
 const { lang } = Astro.props;
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 const groups = zoneIndex(lang);
 const total = groups.reduce((sum, g) => sum + g.zones.length, 0);
 const title = `${t(lang, 'zonepage.indexTitle')} — ${t(lang, 'site.title')}`;
@@ -32,7 +32,7 @@ const ld = collectionGraph({
   title,
   description,
   crumbs: [
-    { name: t(lang, 'site.title'), path: lang === 'zh' ? '/' : '/en/' },
+    { name: t(lang, 'site.title'), path: lang === 'en' ? '/' : '/zh/' },
     { name: t(lang, 'zonepage.crumb'), path: `${base}/zones` },
   ],
 });

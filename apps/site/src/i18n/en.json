@@ -5,7 +5,7 @@
   "about.description": "Why this tool exists, where the data comes from, how the two languages are organised, and what the city, time zone and country pages each answer.",
   "about.h1": "From checking the time to settling on a meeting",
   "about.kicker": "About",
-  "about.lang.body": "Chinese lives at the root, English under /en/. Both languages share the same pages and data, and switching language keeps you on the current page instead of sending you home. The dictionary is the single home for all interface text — adding a third language means adding a content directory and a dictionary, not rewriting pages.",
+  "about.lang.body": "English lives at the root, Chinese under /zh/. Both languages share the same pages and data, and switching language keeps you on the current page instead of sending you home. The dictionary is the single home for all interface text — adding a third language means adding a content directory and a dictionary, not rewriting pages.",
   "about.lang.title": "Two languages",
   "about.lead": "Most world clocks answer what time it is right now. We do the next thing: help you settle on a meeting.",
   "about.scope.body": "City pages answer \"what is it like here right now\"; time-zone pages answer \"what rules does this zone follow and how often do they change\"; country pages answer \"how many zones does one country span and how far apart are they\"; scenario guides answer \"how do I use this in a real situation\". This page only talks about the tool itself.",

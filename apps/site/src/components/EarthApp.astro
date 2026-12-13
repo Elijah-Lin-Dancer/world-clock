@@ -27,7 +27,7 @@ const earthCities = listCities({ locale: lang })
     与首页的 3D 面板同理——点阵球、晨昏线、色带的配色只按深色调过。
   -->
   <header class="flex items-center justify-between">
-    <a href={lang === 'zh' ? '/' : '/en/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
+    <a href={lang === 'en' ? '/' : '/zh/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
       <span class="inline-block size-2 rounded-full bg-mint shadow-[0_0_12px_var(--color-mint)]"></span>
       {t(lang, 'site.title')}
     </a>

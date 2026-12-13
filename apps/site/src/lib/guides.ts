@@ -8,7 +8,7 @@
  * 三条规则在这里收口（实现在 `./guides-rules.ts`，那里不依赖 Astro 运行时，
  * 所以测试能直接测同一份逻辑）：
  *
- * 1. **一个文件一种语言**：`zh/*.mdx` → `/guides/<slug>/`，`en/*.mdx` → `/en/guides/<slug>/`。
+ * 1. **一个文件一种语言**：`en/*.mdx` → `/guides/<slug>/`，`zh/*.mdx` → `/zh/guides/<slug>/`。
  * 2. **slug 两语必须一致**：靠 slug 配对，hreflang 与「切换语言停在等价页」因此天然成立。
  * 3. **title 与 description 全站唯一**（M7 判据 1）：
  *    重复会怎样？搜索引擎把两条当同一条，权重被摊薄；用户看到三条一模一样的搜索结果，

@@ -57,6 +57,9 @@ for (const raw of lines) {
 
 const failures = [];
 
+/** 通配规则（`/en/*` → `/:splat`）无法按单页核对，跳过页面存在性与成链检查。 */
+const isWildcard = (path) => path.includes('*') || path.includes(':');
+
 // 判据 1：格式
 if (malformed.length > 0) {
   failures.push(`${malformed.length} 条规则格式不对（应为「源 目标 301」）：`);
@@ -64,14 +67,14 @@ if (malformed.length > 0) {
 }
 
 // 判据 2：目标页存在
-const missingTarget = rules.filter((r) => !existsSync(pagePath(r.to)));
+const missingTarget = rules.filter((r) => !isWildcard(r.to) && !existsSync(pagePath(r.to)));
 if (missingTarget.length > 0) {
   failures.push(`${missingTarget.length} 条规则的目标页不存在：`);
   for (const r of missingTarget.slice(0, 10)) failures.push(`    ${r.line}`);
 }
 
 // 判据 3：源路径不应有页面（有就是规则遮住了真页面，或者 slug 撞了）
-const sourceHasPage = rules.filter((r) => existsSync(pagePath(r.from)));
+const sourceHasPage = rules.filter((r) => !isWildcard(r.from) && existsSync(pagePath(r.from)));
 if (sourceHasPage.length > 0) {
   failures.push(`${sourceHasPage.length} 条规则的源路径**已经有页面**（规则会遮住它）：`);
   for (const r of sourceHasPage.slice(0, 10)) failures.push(`    ${r.line}`);
@@ -79,15 +82,15 @@ if (sourceHasPage.length > 0) {
 
 // 判据 4：目标不能是另一个别名（不能成环或形成链）
 const sources = new Set(rules.map((r) => r.from));
-const chains = rules.filter((r) => sources.has(r.to));
+const chains = rules.filter((r) => !isWildcard(r.from) && !isWildcard(r.to) && sources.has(r.to));
 if (chains.length > 0) {
   failures.push(`${chains.length} 条规则的目标也是另一条规则的源（会形成链）：`);
   for (const r of chains.slice(0, 10)) failures.push(`    ${r.line}`);
 }
 
 // 判据 5：每条目标路径都要有语言配对
-const zhOnly = rules.filter((r) => r.from.startsWith('/zone/') && !r.to.startsWith('/zone/'));
-const enOnly = rules.filter((r) => r.from.startsWith('/en/zone/') && !r.to.startsWith('/en/zone/'));
+const zhOnly = rules.filter((r) => r.from.startsWith('/zh/zone/') && !r.to.startsWith('/zh/zone/'));
+const enOnly = rules.filter((r) => r.from.startsWith('/zone/') && !r.to.startsWith('/zone/'));
 if (zhOnly.length > 0 || enOnly.length > 0) {
   failures.push(`语言前缀不匹配：${zhOnly.length} 条中文规则 + ${enOnly.length} 条英文规则`);
 }
@@ -117,10 +120,10 @@ if (failures.length > 0) {
 }
 
 // 统计：源路径集合 = 别名 slug 的两语版本
-const zhRules = rules.filter((r) => r.from.startsWith('/zone/')).length;
-const enRules = rules.filter((r) => r.from.startsWith('/en/zone/')).length;
+const enRules = rules.filter((r) => r.from.startsWith('/zone/')).length;
+const zhRules = rules.filter((r) => r.from.startsWith('/zh/zone/')).length;
 
 console.log('✓ 重定向核对全过');
-console.log(`  ${rules.length} 条 301 规则（中文 ${zhRules} / 英文 ${enRules}）`);
+console.log(`  ${rules.length} 条 301 规则（英文 ${enRules} / 中文 ${zhRules}，另有 /en/* 兼容跳转）`);
 console.log(`  目标页全部存在，源路径全部无页面，无链无环`);
 console.log(`  上限 ${LIMIT} 条，余量 ${LIMIT - rules.length}`);

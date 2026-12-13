@@ -1,8 +1,8 @@
 ---
 /**
- * 指南索引（`/en/guides`）。
+ * 指南索引（`/zh/guides/`）。
  *
- * 与中文版 `/guides` 是**同一份内容层的两个地址**：
+ * 与英文默认版 `/guides/` 是**同一份内容层的两个地址**：
  * 索引数据来自 `lib/guides.ts` 的同一个函数，两语不可能不一致。
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
@@ -14,12 +14,10 @@ import { t, altPath } from '../../../i18n/ui';
 /**
  * 语言由**路由**决定，不由 props 决定。
  *
- * `/en/guides/` 这个地址本身就意味着英文——像 `en/cities.astro` 那样硬编码，
- * 不接受外部传入（传进来的 `lang` 与路径不一致时，会生成一个「英文路径 + 中文内容」
- * 的页面，M6-a 才会发现，而那时已经晚了）。
+ * `/zh/guides/` 这个地址本身就意味着中文，不接受外部传入。
  */
-const lang = 'en' as const;
-const base = '/en';
+const lang = 'zh' as const;
+const base = '/zh';
 const entries = await guideEntries(lang);
 
 /**
@@ -47,7 +45,7 @@ const ld = collectionGraph({
   title,
   description,
   crumbs: [
-    { name: t(lang, 'site.title'), path: '/en/' },
+    { name: t(lang, 'site.title'), path: '/zh/' },
     { name: t(lang, 'guide.crumb'), path: `${base}/guides/` },
   ],
 });
@@ -62,9 +60,9 @@ const ld = collectionGraph({
       </a>
       <div class="flex items-center gap-2">
       <a
-        href={altPath('zh', Astro.url.pathname)}
+        href={altPath('en', Astro.url.pathname)}
         class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint"
-        hreflang="zh-CN"
+        hreflang="en"
       >
         {t(lang, 'nav.switch')}
       </a>
@@ -86,9 +84,7 @@ const ld = collectionGraph({
                 <h2 id={`g-${category}`} class="text-sm font-semibold tracking-tight">
                   {category}
                 </h2>
-                <span class="page-meta">
-                  {items.length} {items.length === 1 ? 'guide' : 'guides'}
-                </span>
+                <span class="page-meta">{items.length} 篇</span>
               </div>
               <ul class="mt-3 grid gap-2.5">
                 {items.map((entry) => (

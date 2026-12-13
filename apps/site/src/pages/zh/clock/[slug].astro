@@ -1,7 +1,7 @@
 ---
 /**
- * Static clock landing page (English): `/en/clock/<slug>/`.
- * Mirrors the Chinese route; only the top 50 cities by population.
+ * 静态时钟落地页（中文）：`/zh/clock/<slug>/`。
+ * 与英文根路径一一对应；只给人口前 50 城生成。
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ClockApp from '../../../components/ClockApp.astro';
@@ -11,17 +11,17 @@ import { toolGraph } from '../../../lib/seo';
 import { altPath, tf } from '../../../i18n/ui';
 
 export function getStaticPaths() {
-  return topClockCities('en').map((city) => ({ params: { slug: city.slug }, props: { city } }));
+  return topClockCities('zh').map((city) => ({ params: { slug: city.slug }, props: { city } }));
 }
 
 interface Props { city: ReturnType<typeof topClockCities>[number] }
-const lang = 'en' as const;
+const lang = 'zh' as const;
 const { city } = Astro.props;
 const disambiguator = cityNameCollisions(lang).has(city.city) ? city.country : null;
 const heading = cityPageHeading({ city: city.city, disambiguator }, lang);
 const title = `${tf(lang, 'clock.cityTitle', { city: city.city })} — ${tf(lang, 'site.title', {})}`;
 const description = tf(lang, 'clock.cityDesc', { city: city.city });
-const altHref = altPath('zh', Astro.url.pathname);
+const altHref = altPath('en', Astro.url.pathname);
 const counterpart = city.slug === 'shanghai' ? 'london' : 'shanghai';
 const ld = toolGraph({ lang, url: Astro.url.pathname, title, description });
 ---

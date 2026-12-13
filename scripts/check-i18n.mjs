@@ -8,7 +8,7 @@
  *
  * 三项（对应 docs/ACCEPTANCE.md M6-a/b/c）：
  *   a 英文页正文 CJK 字符数为 0（白名单 ≤10 项）
- *   b 路由等价：`/x` ↔ `/en/x` 成对；`<html lang>` 正确；hreflang 双向 + x-default；
+ *   b 路由等价：`/x` ↔ `/zh/x` 成对；`<html lang>` 正确；hreflang 双向 + x-default；
  *     语言切换链接指向等价页（不是回首页）
  *   c 内容覆盖：两语页面成对比例
  *
@@ -37,7 +37,7 @@ const CJK_ALLOW = new Set(['中文']);
 
 const CJK = /[\u4e00-\u9fff]+/g;
 
-/** 递归找所有 html，返回相对 dist 的 POSIX 路径（`en/city/tokyo/index.html`）。 */
+/** 递归找所有 html，返回相对 dist 的 POSIX 路径（`city/tokyo/index.html` 或 `zh/city/tokyo/index.html`）。 */
 async function walkHtml(dir) {
   const out = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -63,7 +63,7 @@ const FOREIGN_NAME = /<([a-z][a-z0-9]*)\b[^>]*\bdata-foreign-name\b[^>]*>([\s\S]
 const FOREIGN_NAME_MAX = 40;
 const SENTENCE_PUNCT = /[。，；：！？、]/;
 
-/** 页面 URL 路径：`en/city/tokyo/index.html` → `/en/city/tokyo/`。 */
+/** 页面 URL 路径：`city/tokyo/index.html` → `/city/tokyo/`。 */
 const urlOf = (file) => '/' + file.replace(/index\.html$/, '');
 
 /** 剥掉 script/style 与标签，留可见文本。 */
@@ -103,18 +103,22 @@ for (const file of files) {
 
 /* ── a：英文页 CJK 残留 ───────────────────────────── */
 let enPages = 0;
+let zhPages = 0;
 for (const [url, { html }] of pages) {
-  if (!url.startsWith('/en/')) continue;
-  enPages++;
+  const isZh = url === '/zh/' || url.startsWith('/zh/');
+  if (isZh) zhPages++;
+  else enPages++;
   const text = visibleText(html);
+  if (isZh) continue;
   for (const hit of text.match(CJK) ?? []) {
     if (!CJK_ALLOW.has(hit)) failures.a.push({ url, text: hit });
   }
 }
 
 /* ── b：路由等价 / html lang / hreflang / 语言切换 ── */
-const langOfUrl = (url) => (url.startsWith('/en/') ? 'en' : 'zh');
-const bareOf = (url) => url.replace(/^\/en(?=\/)/, '');
+// 英文是默认语言，放在根路径；中文统一在 /zh。
+const langOfUrl = (url) => (url === '/zh/' || url.startsWith('/zh/') ? 'zh' : 'en');
+const bareOf = (url) => (url === '/zh/' ? '/' : url.replace(/^\/zh(?=\/)/, ''));
 const expectLang = { zh: 'zh-CN', en: 'en' };
 // noindex 页（如挑战页）同样要有双语，但允许它的链接不参与导航检查
 let pairs = 0;
@@ -123,12 +127,12 @@ for (const [url, { html }] of pages) {
   const bare = bareOf(url);
   // 同一份内容的两个地址：hreflang 描述的是「哪种语言在哪个地址」，
   // 与当前页是哪一种语言无关 —— 英文页上的 hreflang="en" 也指向它自己。
-  const zhPath = bare;
-  const enPath = bare === '/' ? '/en/' : `/en${bare}`;
+  const enPath = bare;
+  const zhPath = bare === '/' ? '/zh/' : `/zh${bare}`;
   const twin = lang === 'zh' ? enPath : zhPath;
 
   if (pages.has(twin)) {
-    if (lang === 'zh') pairs++; // 只在 zh 侧计数，否则一对算两次
+    if (lang === 'en') pairs++; // 只在默认语言侧计数，否则一对算两次
   } else {
     failures.b.push({ url, why: `缺等价页 ${twin}` });
   }
@@ -153,8 +157,8 @@ for (const [url, { html }] of pages) {
       failures.b.push({ url, why: `hreflang=${hl} 的 href 不是绝对地址` });
       continue;
     }
-    // zh-CN 与 x-default 都必须落在无前缀地址，en 落在 /en 地址
-    const want = hl === 'en' ? enPath : zhPath;
+    // en 与 x-default 都落在无前缀地址，zh-CN 落在 /zh 地址
+    const want = hl === 'zh-CN' ? zhPath : enPath;
     if (path !== want) failures.b.push({ url, why: `hreflang=${hl} 指向 ${path}，应为 ${want}` });
   }
 
@@ -172,9 +176,8 @@ for (const [url, { html }] of pages) {
 }
 
 /* ── c：覆盖率 ─────────────────────────────────────── */
-const zhPages = pages.size - enPages;
-const coverage = zhPages === 0 ? 0 : pairs / zhPages;
-failures.c = coverage === 1 ? [] : [{ why: `成对 ${pairs} / 默认语言页 ${zhPages}` }];
+const coverage = enPages === 0 ? 0 : pairs / enPages;
+failures.c = coverage === 1 ? [] : [{ why: `成对 ${pairs} / 默认语言页 ${enPages}` }];
 
 /* ── d：死键检测 ───────────────────────────────────
  *
@@ -247,8 +250,8 @@ const REQUIRED_PAGES = [
 
 failures.e = [];
 for (const bare of REQUIRED_PAGES) {
-  const zhPath = bare;
-  const enPath = bare === '/' ? '/en/' : `/en${bare}`;
+  const enPath = bare;
+  const zhPath = bare === '/' ? '/zh/' : `/zh${bare}`;
   for (const p of [zhPath, enPath]) {
     if (!pages.has(p)) failures.e.push({ url: p, why: '双语核心页缺失' });
   }
@@ -270,7 +273,7 @@ const report = {
 if (AS_JSON) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(`M6 双语完整 · 页面 ${report.pages}（英文 ${enPages}）· dist=${DIST}\n`);
+  console.log(`M6 双语完整 · 页面 ${report.pages}（默认英文 ${enPages} / 中文 ${zhPages}）· dist=${DIST}\n`);
   const line = (id, title, pass, detail) =>
     console.log(`${pass ? '✅' : '❌'} ${id} ${title}${detail ? `  ${detail}` : ''}`);
   line('M6-a', '英文页无 CJK 残留', ok('a'),
@@ -279,7 +282,7 @@ if (AS_JSON) {
   line('M6-b', '路由等价 / hreflang / 语言切换', ok('b'),
     failures.b.length ? `${failures.b.length} 处` : `${pairs} 对`);
   for (const f of report.b.failures) console.log(`     ${f.url}  ${f.why}`);
-  line('M6-c', '内容覆盖', ok('c'), `${(coverage * 100).toFixed(1)}%（${pairs}/${zhPages}）`);
+  line('M6-c', '内容覆盖', ok('c'), `${(coverage * 100).toFixed(1)}%（${pairs}/${enPages}）`);
   line('M6-d', '字典无死键、两语齐平', ok('d'),
     failures.d.length ? `${failures.d.length} 处` : `${Object.keys(dictZh).length} 键全部在用`);
   for (const f of report.d.failures) console.log(`     ${f.key}  ${f.why}`);

@@ -11,8 +11,8 @@ import { glob } from 'astro/loaders';
  * 改一语也不会意外弄坏另一语。
  *
  * 目录结构：
- *   src/content/guides/zh/*.mdx   →  /guides/<slug>/
- *   src/content/guides/en/*.mdx   →  /en/guides/<slug>/
+ *   src/content/guides/zh/*.mdx   →  /zh/guides/<slug>/
+ *   src/content/guides/en/*.mdx   →  /guides/<slug>/
  *
  * **slug 两语必须一致**：`zh/foo.mdx` ↔ `en/foo.mdx`。
  * hreflang 与「切换语言停在等价页」因此天然成立，不靠代码去猜配对关系。

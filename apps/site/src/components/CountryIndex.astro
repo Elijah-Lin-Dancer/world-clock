@@ -21,7 +21,7 @@ interface Props {
 }
 
 const { lang } = Astro.props;
-const base = lang === 'zh' ? '' : '/en';
+const base = lang === 'en' ? '' : '/zh';
 const rows = countryIndex(lang);
 const title = `${t(lang, 'countrypage.indexTitle')} — ${t(lang, 'site.title')}`;
 const description = tf(lang, 'countrypage.indexDesc', { n: rows.length });
@@ -31,7 +31,7 @@ const ld = collectionGraph({
   title,
   description,
   crumbs: [
-    { name: t(lang, 'site.title'), path: lang === 'zh' ? '/' : '/en/' },
+    { name: t(lang, 'site.title'), path: lang === 'en' ? '/' : '/zh/' },
     { name: t(lang, 'countrypage.crumb'), path: `${base}/countries/` },
   ],
 });
