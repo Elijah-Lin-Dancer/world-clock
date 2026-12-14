@@ -67,4 +67,12 @@ describe('城市护照页', () => {
     expect(component).toContain('saveShareCard');
     expect(component).toContain('data-share-url={shareUrl}');
   });
+
+  it('新成就出现时弹出提示，并可从提示直接分享', () => {
+    const component = read('components/PassportPage.astro');
+    expect(component).toContain('data-role="achievement-toast"');
+    expect(component).toContain("t(lang, 'passport.toastKicker')");
+    expect(component).toContain('announceFreshAchievements');
+    expect(component).toContain('data-role="toast-share"');
+  });
 });
