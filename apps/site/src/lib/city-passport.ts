@@ -9,7 +9,7 @@
  *
  * 不碰 DOM、不带文案：徽章叫什么仍由 i18n 决定。
  */
-import { achievementLabelKey, achievementSnapshot } from './achievement-progress';
+import { achievementLabelKey, achievementSnapshot, badgeProgress } from './achievement-progress';
 import type { AchievementView } from './achievements';
 
 export interface CityPassportNext {
@@ -64,5 +64,5 @@ export function cityPassportStrip(
   };
 }
 
-/** 供进度轨复用：徽章叫法只有一处定义，别在客户端再抄一份。 */
-export { achievementLabelKey };
+/** 供进度轨复用：徽章叫法与进度只有一处定义，别在客户端再抄一份。 */
+export { achievementLabelKey, badgeProgress };
