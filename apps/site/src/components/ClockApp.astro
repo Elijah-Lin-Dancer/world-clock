@@ -1363,12 +1363,12 @@ const workEnd = 18;
             // 加载失败就按已知城市生成，卡片仍可用。
           }
         }
-        const { shareCurrentPassport } = await import('../lib/share-passport');
+        const { passportShareUrl, shareCurrentPassport } = await import('../lib/share-passport');
         await shareCurrentPassport({
           lang,
           total: cityCount,
           continentOf,
-          url: new URL(`${basePath}/play/passport/`, window.location.origin).href,
+          url: passportShareUrl(basePath),
           title: tr('passport.title'),
         });
         hideClockMilestone();

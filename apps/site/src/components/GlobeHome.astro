@@ -646,12 +646,12 @@ const starsB = starShadows(1337, 38);
       dockShareBusy = true;
       dockMilestoneShare.disabled = true;
       try {
-        const { shareCurrentPassport } = await import('../lib/share-passport');
+        const { passportShareUrl, shareCurrentPassport } = await import('../lib/share-passport');
         await shareCurrentPassport({
           lang,
           total: cityCount,
           continentOf,
-          url: new URL(`${base}/play/passport/`, window.location.origin).href,
+          url: passportShareUrl(base),
           title: tr('passport.title'),
         });
         hideDockMilestone();
