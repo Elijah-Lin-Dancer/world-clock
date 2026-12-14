@@ -15,6 +15,7 @@
  * 所以「5」不会在城市页被读成 5 座城市——悬停/读屏都指向「五大洲」。
  */
 import { achievementDefinitions } from '../lib/achievements';
+import { achievementLabelKey } from '../lib/achievement-progress';
 import { messagesFor, t, tf, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -42,12 +43,28 @@ const badgeTitles = [
   tf(lang, 'passport.achAll', { n: total }),
 ];
 
-/** 客户端只带走这几条，不把整本字典塞进每个城市页 */
-const railMessages = {
+/**
+ * 客户端只带走真正要用的几条：页脚变体三句就够；卡片变体要多带
+ * 8 枚徽章的名字/描述与「下一枚」几句——这些都只在点击/悬停时才用得上，
+ * 所以不塞进每个城市页。
+ */
+const railMessages: Record<string, string> = {
   'citypage.passportCity': m['citypage.passportCity'],
   'citypage.passportCities': m['citypage.passportCities'],
   'citypage.passportMilestones': m['citypage.passportMilestones'],
 };
+if (variant === 'card') {
+  Object.assign(railMessages, {
+    'passport.railNext': m['passport.railNext'],
+    'passport.railDone': m['passport.railDone'],
+    'passport.railEarned': m['passport.railEarned'],
+  });
+  for (const badge of badges) {
+    const key = achievementLabelKey(badge, total);
+    railMessages[key] = m[key as keyof typeof m];
+    railMessages[`${key}Desc`] = m[`${key}Desc` as keyof typeof m];
+  }
+}
 ---
 
 <section
@@ -74,20 +91,49 @@ const railMessages = {
     )
   }
 
-  <ul class="passport-rail-badges" data-role="passport-badges" aria-hidden="true">
+  <ul
+    class="passport-rail-badges"
+    data-role="passport-badges"
+    aria-hidden={variant === 'card' ? undefined : 'true'}
+  >
     {
-      badges.map((badge, index) => (
-        <li
-          class="passport-rail-badge"
-          data-kind={badge.kind}
-          data-target={badge.target}
-          title={badgeTitles[index] ?? ''}
-        >
-          {badge.kind === 'continents' ? '5' : badge.target}
-        </li>
-      ))
+      variant === 'card' ? (
+        badges.map((badge, index) => (
+          <li>
+            {/* 卡片变体里徽章是可点的：点一下就在下面那行说明它是什么 */}
+            <button
+              type="button"
+              class="passport-rail-badge"
+              data-kind={badge.kind}
+              data-target={badge.target}
+              aria-label={badgeTitles[index] ?? ''}
+            >
+              {badge.kind === 'continents' ? '5' : badge.target}
+            </button>
+          </li>
+        ))
+      ) : (
+        badges.map((badge, index) => (
+          <li
+            class="passport-rail-badge"
+            data-kind={badge.kind}
+            data-target={badge.target}
+            title={badgeTitles[index] ?? ''}
+          >
+            {badge.kind === 'continents' ? '5' : badge.target}
+          </li>
+        ))
+      )
     }
   </ul>
+
+  {
+    variant === 'card' && (
+      <p class="passport-rail-detail" data-role="passport-detail" id={`passport-rail-${variant}-detail`}>
+        {' '}
+      </p>
+    )
+  }
 
   <a class="passport-rail-link" href={`${base}/play/passport/`}>
     {t(lang, 'citypage.passportOpen')} <span aria-hidden="true">→</span>
@@ -222,6 +268,64 @@ const railMessages = {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-mint) 10%, transparent);
   }
 
+  /*
+   * 徽章说明行：卡片变体才有。默认写「下一枚是什么」，指到哪枚就说哪枚。
+   * 固定占一行（min-height），鼠标划过去时卡片不会跟着抖。
+   */
+  .passport-rail-detail {
+    grid-area: detail;
+    min-height: 1.05rem;
+    margin: 0;
+    /* 这一行是活的（会跟着指到的徽章变），所以给它一点薄荷色，
+       和上面那行「12 of 921 · 3/8」的死数字分开 */
+    color: color-mix(in srgb, var(--color-mint) 46%, var(--color-ink-dim));
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+  .passport-rail-detail:empty {
+    display: none;
+  }
+
+  /* 卡片里徽章是按钮：点一下把说明切到它身上 */
+  .passport-rail--card .passport-rail-badges > li {
+    display: flex;
+  }
+  .passport-rail--card .passport-rail-badge {
+    padding: 0;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    touch-action: manipulation;
+  }
+  .passport-rail--card .passport-rail-badge:hover,
+  .passport-rail--card .passport-rail-badge[data-active='1'] {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--color-mint) 42%, transparent);
+    color: color-mix(in srgb, var(--color-mint) 72%, var(--color-ink-faint));
+  }
+  /* 选中的那枚用「离体的细描边」——和「下一枚」的柔光环不是一回事，一眼能分开 */
+  .passport-rail--card .passport-rail-badge[data-active='1'] {
+    border-color: color-mix(in srgb, var(--color-mint) 55%, transparent);
+    background: color-mix(in srgb, var(--color-mint) 15%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--color-mint) 50%, transparent);
+    outline-offset: 3px;
+  }
+  /* 「下一枚」的淡环：和说明行指的是同一枚，不用读文字也能对上 */
+  .passport-rail--card .passport-rail-badge[data-next='1']:not([data-earned='1']) {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--color-mint) 46%, transparent);
+    color: color-mix(in srgb, var(--color-mint) 60%, var(--color-ink-faint));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mint) 9%, transparent);
+  }
+
+  .passport-rail--card .passport-rail-badge:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-mint) 62%, transparent);
+    outline-offset: 3px;
+  }
+
   .passport-rail-link {
     grid-area: link;
     color: var(--color-ink-dim);
@@ -258,8 +362,9 @@ const railMessages = {
     grid-template-areas:
       'label link'
       'count badges'
+      'detail detail'
       'meter meter';
-    row-gap: 0.55rem;
+    row-gap: 0.5rem;
     padding: 1.1rem 1.25rem 1rem;
     border: 1px solid color-mix(in srgb, var(--color-mint) 20%, var(--color-line));
     border-radius: 1.05rem;
@@ -323,6 +428,7 @@ const railMessages = {
         'label link'
         'count count'
         'badges badges'
+        'detail detail'
         'meter meter';
     }
     .passport-rail-badges {

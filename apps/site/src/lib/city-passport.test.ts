@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cityPassportStrip } from './city-passport';
+import { composeBadgeDetail } from './passport-rail';
 
 const SITE = process.cwd();
 const cityPage = readFileSync(join(SITE, 'src/components/CityPage.astro'), 'utf8');
@@ -64,6 +65,31 @@ describe('城市页护照进度', () => {
     ]);
   });
 
+  it('「下一枚」是第一枚未点亮的徽章，gap = 目标 − 当前', () => {
+    const slugs = ['beijing', 'tokyo', 'london', 'paris', 'oslo', 'madrid', 'rome', 'berlin', 'newyork', 'cairo'];
+    const strip = cityPassportStrip(921, slugs, continentOf);
+    // 1 城、10 城已点亮，下一枚是 50 城
+    expect(strip!.next).toMatchObject({ current: 10, gap: 40 });
+    expect(strip!.next!.badge).toMatchObject({ kind: 'count', target: 50 });
+  });
+
+  it('城市数都点完、「五大洲」还差时，下一枚指向大洲徽章', () => {
+    // 只在一洲（亚洲）盖了 921 座城：城市数全亮，大洲仍是 1/5
+    const slugs = Array.from({ length: 921 }, (_, i) => `city-${i}`);
+    const strip = cityPassportStrip(921, slugs, () => 'AS');
+    expect(strip!.continents).toBe(1);
+    expect(strip!.earned).toBe(7);
+    expect(strip!.next).toMatchObject({ current: 1, gap: 4 });
+    expect(strip!.next!.badge.kind).toBe('continents');
+  });
+
+  it('全收集时没有「下一枚」', () => {
+    const slugs = Array.from({ length: 921 }, (_, i) => `city-${i}`);
+    const codes = ['AS', 'EU', 'NA', 'SA', 'AF'];
+    const strip = cityPassportStrip(921, slugs, (slug) => codes[Number(slug.slice(5)) % codes.length]);
+    expect(strip!.next).toBeNull();
+  });
+
   it('全收集点亮全部 8 枚（含「全部城市」）', () => {
     const slugs = Array.from({ length: 921 }, (_, i) => `city-${i}`);
     const codes = ['AS', 'EU', 'NA', 'SA', 'AF'];
@@ -114,6 +140,36 @@ describe('进度轨组件接线', () => {
     expect(citiesAt).toBeGreaterThan(stripAt);
     // 静态 import 全量城市库会让 610 个城市页各背 10 KB
     expect(mount).not.toMatch(/^\s*import\s[^;]*all-cities/m);
+  });
+
+  it('卡片变体的徽章可点：按钮 + 一条说明行，页脚变体保持静态', () => {
+    // 触屏没有 hover，原生 title 在手机上永远看不到——所以卡片里换成可点的按钮
+    expect(rail).toContain('data-role="passport-detail"');
+    expect(rail).toContain("variant === 'card' ? (");
+    expect(rail).toContain('<button');
+    // 页脚那条是回执，不该多出可点元素与说明行
+    expect(rail).toMatch(/variant === 'card' && \(\s*<p class="passport-rail-detail"/);
+  });
+
+  it('说明行不重复名称：描述已包含名称时省掉描述', () => {
+    expect(composeBadgeDetail('Five continents', 'Across five continents.', '5 / 5')).toBe(
+      'Five continents · 5 / 5',
+    );
+    expect(composeBadgeDetail('五大洲', '横跨五大洲。', '5 / 5')).toBe('五大洲 · 5 / 5');
+    // 描述有新信息就保留
+    expect(composeBadgeDetail('50 cities', 'Half a hundred.', '12 / 50')).toBe(
+      '50 cities · Half a hundred. · 12 / 50',
+    );
+  });
+
+  it('说明行三种操作都接：hover、focus、点按，并可 Esc / 点空白收起', () => {
+    expect(mount).toContain("addEventListener('pointerenter'");
+    expect(mount).toContain("addEventListener('focus'");
+    expect(mount).toContain("addEventListener('click'");
+    expect(mount).toContain("event.key === 'Escape'");
+    // 徽章名与描述沿用护照页那套键，避免两处叫法漂移
+    expect(mount).toContain("`${labelKey(badge, total)}Desc`");
+    expect(mount).toContain('achievementLabelKey');
   });
 
   it('有 DOM 大洲表时不加载全量城市库', () => {
