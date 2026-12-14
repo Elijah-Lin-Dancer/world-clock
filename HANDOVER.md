@@ -14,8 +14,8 @@
 | 仓库 | <https://github.com/Elijah-Lin-Dancer/world-clock> |
 | 技术栈 | Astro 7 静态站 + TypeScript + pnpm workspace + 自绘 WebGL（无 three.js）+ Cloudflare Workers |
 | 规模 | 2754 个静态页（中英各半；可索引 2750）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
-| 健康度 | 测试 **601 条全绿**（tz-core 215 + site 386，57 个文件）；CI 五步全过；构建稳定 |
-| 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器直接输出可粘贴文本 |
+| 健康度 | 测试 **611 条全绿**（tz-core 215 + site 396，58 个文件）；CI 五步全过；构建稳定 |
+| 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器自动挑窗口、逐城列出当地时刻，并输出可粘贴文本 |
 | 文档 | `README.md`（现状）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（17 篇 ADR） |
 
 **最重要的一句话**：这个项目的一切设计都服务于两个硬判据——晨昏线必须真实（M5-3「唯一不能妥协」）、页面不许自己算时区（一律走 `tz-core`）。动代码前先想清楚这两条。
@@ -34,7 +34,7 @@
 
 ```bash
 pnpm install        # 装依赖（workspace 3 个包）
-pnpm test           # 601 条测试，应全绿
+pnpm test           # 611 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
 pnpm build          # 产物在 apps/site/dist，应报 2755 页（含 404）
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
@@ -125,7 +125,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.1 测试怎么用
 
-601 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
+611 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
 
 | 测试文件 | 钉住什么 |
 |---|---|

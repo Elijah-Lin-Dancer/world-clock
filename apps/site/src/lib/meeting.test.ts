@@ -93,6 +93,51 @@ describe('meetingModel：时间轴与重叠', () => {
       zones: ['Asia/Shanghai'], anchorZone: 'Asia/Shanghai', date: '2026-01-15', work, lang: 'zh',
     });
     expect(m.slots).toEqual([]);
+    expect(m.bestIndex).toBe(-1);
+    expect(m.awake).toEqual([]);
+  });
+});
+
+describe('推荐窗口与当地时刻', () => {
+  it('严格窗口里逐城给出当地起止，且都在工作时段', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'], anchorZone: 'Asia/Shanghai',
+      date: '2026-01-15', work, lang: 'en', names: ['Shanghai', 'London'],
+    });
+    expect(m.slots).toHaveLength(1);
+    const people = m.slots[0]!.people;
+    expect(people.map((p) => p.name)).toEqual(['Shanghai', 'London']);
+    // UTC 09:00–10:00：上海 17:00–18:00，伦敦 09:00–10:00
+    expect(people[0]!.startHM).toBe('17:00');
+    expect(people[0]!.endHM).toBe('18:00');
+    expect(people[1]!.startHM).toBe('09:00');
+    expect(people[1]!.endHM).toBe('10:00');
+    for (const p of people) expect(p.inWorkHours).toBe(true);
+  });
+
+  it('单一窗口时推荐它就是唯一一段', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Europe/London'], anchorZone: 'Asia/Shanghai',
+      date: '2026-01-15', work, lang: 'en', names: ['Shanghai', 'London'],
+    });
+    expect(m.slots).toHaveLength(1);
+    expect(m.bestIndex).toBe(0);
+  });
+
+  it('工作时间碰不上时给出清醒时段兜底，并标出谁不在上班', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'America/Sao_Paulo'], anchorZone: 'Asia/Shanghai',
+      date: '2026-01-15', work, lang: 'en', names: ['Shanghai', 'São Paulo'],
+    });
+    expect(m.slots).toEqual([]);
+    expect(m.bestIndex).toBe(-1);
+    expect(m.awake.length).toBeGreaterThan(0);
+    expect(m.awake[0]!.people.some((p) => !p.inWorkHours)).toBe(true);
+    // 兜底列表也按「在上班的人更多 → 更长 → 更早」排序
+    const inWork = (s: (typeof m.awake)[number]): number => s.people.filter((p) => p.inWorkHours).length;
+    for (let i = 1; i < m.awake.length; i++) {
+      expect(inWork(m.awake[i - 1]!)).toBeGreaterThanOrEqual(inWork(m.awake[i]!));
+    }
   });
 });
 
