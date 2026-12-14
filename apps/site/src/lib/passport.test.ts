@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { GameState } from './game-storage';
 import {
+  achievementEarned,
   knownStampCount,
   mergeStates,
   parsePassportExport,
   passportFileName,
+  passportProgress,
   serializePassportExport,
   uniqueUnlocked,
 } from './passport';
@@ -45,5 +47,28 @@ describe('passport data', () => {
     expect(knownStampCount(base, new Set(['shanghai', 'london']))).toBe(1);
     expect(passportFileName('2026-12-13')).toBe('world-clock-passport-2026-12-13.json');
     expect(passportFileName('bad')).toBe('world-clock-passport-today.json');
+  });
+
+  it('counts distinct continents, not city repeats', () => {
+    const continents = new Map([
+      ['shanghai', 'AS'],
+      ['tokyo', 'AS'],
+      ['london', 'EU'],
+      ['lima', 'SA'],
+      ['nowhere', undefined],
+    ]);
+    const progress = passportProgress(
+      ['shanghai', 'tokyo', 'london', 'lima', 'nowhere'],
+      (slug) => continents.get(slug),
+    );
+    expect(progress).toEqual({ cities: 5, continents: 3 });
+  });
+
+  it('milestone thresholds are inclusive and reject non-positive targets', () => {
+    const progress = { cities: 10, continents: 5 };
+    expect(achievementEarned('count', 10, progress)).toBe(true);
+    expect(achievementEarned('count', 11, progress)).toBe(false);
+    expect(achievementEarned('continents', 5, progress)).toBe(true);
+    expect(achievementEarned('continents', 0, progress)).toBe(false);
   });
 });

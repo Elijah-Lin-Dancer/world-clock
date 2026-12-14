@@ -49,4 +49,12 @@ describe('城市护照页', () => {
     expect(home).toContain('markSlugsUnlocked');
     expect(home).toContain('unlockInStorage(slug)');
   });
+
+  it('护照页渲染成就，并从构建期城市表带大洲码', () => {
+    const component = read('components/PassportPage.astro');
+    expect(component).toContain('data-achievement');
+    expect(component).toContain("t(lang, 'passport.achievements')");
+    expect(component).toContain('passportProgress');
+    expect(component).toContain('zoneById(zone)?.continentCode');
+  });
 });
