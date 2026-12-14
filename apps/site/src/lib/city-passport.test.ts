@@ -162,6 +162,13 @@ describe('进度轨组件接线', () => {
     expect(passportPage).toContain('data-role="achievement-note"');
   });
 
+  it('护照页顶部有「下一枚」小结，和收集卡共用同一模板', () => {
+    expect(passportPage).toContain('data-role="passport-next"');
+    expect(passportPage).toContain("data-next={t(lang, 'passport.railNext')}");
+    expect(passportPage).toContain("data-next-done={t(lang, 'passport.railDone')}");
+    expect(passportPage).toContain("badges.find((entry) => !entry.earned)");
+  });
+
   it('说明行不重复名称：描述已包含名称时省掉描述', () => {
     expect(composeBadgeDetail('Five continents', 'Across five continents.', '5 / 5')).toBe(
       'Five continents · 5 / 5',
