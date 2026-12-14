@@ -74,5 +74,10 @@ describe('城市护照页', () => {
     expect(component).toContain("t(lang, 'passport.toastKicker')");
     expect(component).toContain('announceFreshAchievements');
     expect(component).toContain('data-role="toast-share"');
+
+    const play = read('components/ChallengeGame.astro');
+    expect(play).toContain('data-role="achievement-toast"');
+    expect(play).toContain('announceRunAchievements');
+    expect(play).toContain('renderPassportShareCard');
   });
 });
