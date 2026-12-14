@@ -98,6 +98,15 @@ export function msUntilTomorrow(now: number = Date.now()): number {
   return Math.max(0, next.getTime() - now);
 }
 
+/** 只读当前存档；隐私模式或坏值都返回 null，由调用方决定要不要继续。 */
+export function readInStorage(): GameState | null {
+  try {
+    return parseState(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 /** 首页/城市索引这种「顺手记一笔」的场景：读、改、写，失败一律吞掉 */
 export function unlockInStorage(slug: string): GameState | null {
   try {

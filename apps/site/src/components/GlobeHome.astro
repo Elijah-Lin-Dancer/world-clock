@@ -21,7 +21,9 @@
 import SiteNav from './SiteNav.astro';
 import FirstFlight from './FirstFlight.astro';
 import { citySlugOf, listCities } from '@world-clock/tz-core';
+import { allCities } from '@world-clock/tz-core/all-cities';
 import { t, messagesFor, type Lang } from '../i18n/ui';
+import '../styles/milestone-nudge.css';
 
 interface Props {
   lang: Lang;
@@ -31,6 +33,7 @@ interface Props {
 const { lang, altHref } = Astro.props;
 const messages = messagesFor(lang);
 const base = lang === 'en' ? '' : '/zh';
+const cityCount = allCities({ locale: lang }).length;
 
 /**
  * 城市层（第 7 条反馈）：球面上「城市这一层」的点位。
@@ -121,6 +124,7 @@ const starsB = starShadows(1337, 38);
   data-lang={lang}
   data-cities={JSON.stringify(initialSlugs)}
   data-max={6}
+  data-city-count={cityCount}
 >
   <SiteNav lang={lang} altHref={altHref} />
 
@@ -222,6 +226,42 @@ const starsB = starShadows(1337, 38);
 
     <!-- 底部 dock：只放已选城市时间卡（滑条已移到右下角） -->
     <section class="hero-dock" aria-label={t(lang, 'site.title')}>
+      <div
+        class="dock-milestone"
+        data-role="dock-milestone"
+        data-show="0"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <span class="dock-milestone-mark" aria-hidden="true">✦</span>
+        <span class="dock-milestone-copy">
+          <span class="dock-milestone-kicker">{t(lang, 'passport.toastKicker')}</span>
+          <span class="dock-milestone-title" data-role="dock-milestone-title"></span>
+        </span>
+        <a class="dock-milestone-link" href={`${base}/play/passport/`}>
+          {t(lang, 'passport.open')} <span aria-hidden="true">→</span>
+        </a>
+        <button
+          type="button"
+          class="dock-milestone-share"
+          data-role="dock-milestone-share"
+          aria-label={t(lang, 'passport.share')}
+          title={t(lang, 'passport.share')}
+        >
+          <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 15V4m0 0 3.5 3.5M12 4 8.5 7.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M5 13.5v4A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-4" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="dock-milestone-dismiss"
+          data-role="dock-milestone-dismiss"
+          aria-label={t(lang, 'passport.toastDismiss')}
+          title={t(lang, 'passport.toastDismiss')}
+        >×</button>
+      </div>
       <p class="dock-toast" data-role="dock-toast" aria-live="polite"></p>
       <ul class="dock-inner" data-role="dock-list"></ul>
       <p class="dock-empty" data-role="dock-empty">{t(lang, 'home.dockEmpty')}</p>
@@ -306,6 +346,7 @@ const starsB = starShadows(1337, 38);
     nowInstant,
     searchCities,
     sunTimes,
+    zoneById,
     zonedAt,
     type CityMeta,
   } from '@world-clock/tz-core';
@@ -313,7 +354,13 @@ const starsB = starShadows(1337, 38);
   import { webGLSupport } from '../lib/webgl-support';
   import { creditParts } from '../lib/credit';
   import { plainText } from '../lib/plain-text';
-  import { unlockInStorage } from '../lib/game-storage';
+  import { readInStorage, unlockInStorage } from '../lib/game-storage';
+  import {
+    achievementLabelKey,
+    achievementSnapshot,
+    rememberFreshAchievements,
+  } from '../lib/achievement-progress';
+  import { freshAchievements } from '../lib/achievements';
   import {
     HUNT_LIVES,
     HUNT_ROUNDS,
@@ -331,6 +378,7 @@ const starsB = starShadows(1337, 38);
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang ?? 'zh') as 'zh' | 'en';
     const base = lang === 'en' ? '' : '/zh';
+    const cityCount = Number(root.dataset.cityCount ?? 0);
     const messages: Record<string, string> = JSON.parse(
       document.getElementById('home-messages')?.textContent ?? '{}',
     );
@@ -488,6 +536,10 @@ const starsB = starShadows(1337, 38);
     const dockList = root.querySelector<HTMLElement>('[data-role="dock-list"]')!;
     const dockEmpty = root.querySelector<HTMLElement>('[data-role="dock-empty"]')!;
     const dockToast = root.querySelector<HTMLElement>('[data-role="dock-toast"]')!;
+    const dockMilestone = root.querySelector<HTMLElement>('[data-role="dock-milestone"]')!;
+    const dockMilestoneTitle = root.querySelector<HTMLElement>('[data-role="dock-milestone-title"]')!;
+    const dockMilestoneShare = root.querySelector<HTMLButtonElement>('[data-role="dock-milestone-share"]')!;
+    const dockMilestoneDismiss = root.querySelector<HTMLButtonElement>('[data-role="dock-milestone-dismiss"]')!;
     const drawer = root.querySelector<HTMLElement>('[data-role="drawer"]')!;
     const drawerHandle = root.querySelector<HTMLButtonElement>('[data-role="drawer-handle"]')!;
     const zoomControls = root.querySelector<HTMLElement>('[data-role="zoom-controls"]');
@@ -531,12 +583,88 @@ const starsB = starShadows(1337, 38);
     }
 
     let toastTimer: number | undefined;
+    let milestoneTimer: number | undefined;
+    let dockShareBusy = false;
+
+    function hideDockMilestone(): void {
+      window.clearTimeout(milestoneTimer);
+      delete dockMilestone.dataset.show;
+    }
+
+    function showDockMilestone(title: string): void {
+      dockMilestoneTitle.textContent = title;
+      dockMilestone.setAttribute('aria-label', `${tr('passport.toastKicker')}: ${title}`);
+      dockMilestone.dataset.show = '1';
+      window.clearTimeout(milestoneTimer);
+      window.clearTimeout(toastTimer);
+      delete dockToast.dataset.show;
+      milestoneTimer = window.setTimeout(hideDockMilestone, 7000);
+    }
+
     function toast(msg: string): void {
+      hideDockMilestone();
       dockToast.textContent = msg;
       dockToast.dataset.show = '1';
       window.clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => delete dockToast.dataset.show, 2400);
     }
+
+    /** 当前 dock 里的城市只在这里做一次「城市 → 大洲」换算。 */
+    const continentOf = (slug: string): string | undefined => {
+      const meta = metaBySlug(slug);
+      return meta ? zoneById(meta.zone)?.continentCode : undefined;
+    };
+
+    /**
+     * 首页只做「轻提示」：不弹窗、不挡地球，只在 dock 上沿浮一条 7 秒的
+     * 玻璃胶囊。加城是工具动作，提示是回执，不是奖励动画。
+     */
+    function announceHomeAchievements(before: readonly string[]): void {
+      void (async () => {
+        try {
+          // 扩展城只有全量库认得；等它加载完再算，避免把深圳当成北京。
+          await ensureFullCityLib().catch(() => null);
+          const after = readInStorage()?.unlocked ?? [];
+          const beforeSnapshot = achievementSnapshot(cityCount, before, continentOf);
+          const afterSnapshot = achievementSnapshot(cityCount, after, continentOf);
+          const fresh = freshAchievements(beforeSnapshot.badges, afterSnapshot.badges);
+          if (fresh.length === 0) return;
+          rememberFreshAchievements(fresh, afterSnapshot.badges);
+          const title =
+            fresh.length === 1
+              ? tr(achievementLabelKey(fresh[0]!, cityCount), { n: cityCount })
+              : tr('passport.toastMany', { n: fresh.length });
+          showDockMilestone(title);
+        } catch {
+          // 提示失败不影响加城；别让一段装饰性逻辑把主流程带崩。
+        }
+      })();
+    }
+
+    async function shareDockMilestone(): Promise<void> {
+      if (dockShareBusy) return;
+      dockShareBusy = true;
+      dockMilestoneShare.disabled = true;
+      try {
+        const { shareCurrentPassport } = await import('../lib/share-passport');
+        await shareCurrentPassport({
+          lang,
+          total: cityCount,
+          continentOf,
+          url: new URL(`${base}/play/passport/`, window.location.origin).href,
+          title: tr('passport.title'),
+        });
+        hideDockMilestone();
+      } catch {
+        toast(tr('passport.shareError'));
+      } finally {
+        dockShareBusy = false;
+        dockMilestoneShare.disabled = false;
+      }
+    }
+
+    dockMilestoneDismiss.addEventListener('click', hideDockMilestone);
+    dockMilestoneShare.addEventListener('click', () => void shareDockMilestone());
 
     function addCity(slug: string): void {
       if (slugs.includes(slug)) return;
@@ -544,10 +672,12 @@ const starsB = starShadows(1337, 38);
         toast(tr('home.maxCities', { n: MAX_CITIES }));
         return;
       }
+      const before = readInStorage()?.unlocked ?? [];
       slugs = [...slugs, slug];
       markSlugsUnlocked();
       syncAll();
       window.dispatchEvent(new CustomEvent('wc:city-added', { detail: { slug } }));
+      announceHomeAchievements(before);
     }
 
     function removeCity(slug: string): void {

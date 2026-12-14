@@ -11,12 +11,13 @@
  */
 import { cityByZone, citySlugOf, zonedAt } from '@world-clock/tz-core';
 import { hhmm } from '@world-clock/tz-core/time';
-import { cityMetaBySlug } from '@world-clock/tz-core/all-cities';
+import { allCities, cityMetaBySlug } from '@world-clock/tz-core/all-cities';
 import { BUILD_INSTANT } from '../lib/zone-page';
 import ThemeToggle from './ThemeToggle.astro';
 import GlobePanel from './GlobePanel.astro';
 import FaqSection from './FaqSection.astro';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
+import '../styles/milestone-nudge.css';
 
 interface Props {
   lang: Lang;
@@ -33,6 +34,8 @@ interface Props {
 const { lang, altHref } = Astro.props;
 const heading = Astro.props.heading ?? t(lang, 'hero.title');
 const messages = messagesFor(lang);
+const cityCount = allCities({ locale: lang }).length;
+const basePath = lang === 'en' ? '' : '/zh';
 
 /**
  * 默认两城：北京 × 纽约。
@@ -60,6 +63,7 @@ const workEnd = 18;
   data-lang={lang}
   data-zones={JSON.stringify(initialZones)}
   data-slugs={JSON.stringify(slugs)}
+  data-city-count={cityCount}
   data-work-start={workStart}
   data-work-end={workEnd}
 >
@@ -189,6 +193,42 @@ const workEnd = 18;
       <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-amber" data-role="empty-hint"></p>
       <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-ink-faint" data-role="dst-note"></p>
 
+      <div
+        class="clock-milestone"
+        data-role="clock-milestone"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        hidden
+      >
+        <span class="clock-milestone-mark" aria-hidden="true">✦</span>
+        <span class="clock-milestone-copy">
+          <span class="clock-milestone-kicker">{t(lang, 'passport.toastKicker')}</span>
+          <span class="clock-milestone-title" data-role="clock-milestone-title"></span>
+        </span>
+        <a class="clock-milestone-link" href={`${basePath}/play/passport/`}>
+          {t(lang, 'passport.open')} <span aria-hidden="true">→</span>
+        </a>
+        <button
+          type="button"
+          class="clock-milestone-share"
+          data-role="clock-milestone-share"
+          aria-label={t(lang, 'passport.share')}
+          title={t(lang, 'passport.share')}
+        >
+          <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 15V4m0 0 3.5 3.5M12 4 8.5 7.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M5 13.5v4A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-4" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="clock-milestone-dismiss"
+          data-role="clock-milestone-dismiss"
+          aria-label={t(lang, 'passport.toastDismiss')}
+          title={t(lang, 'passport.toastDismiss')}
+        >×</button>
+      </div>
 
       <div class="mt-4 border-t border-line pt-3 sm:mt-5 sm:pt-4">
         <p class="label">{t(lang, 'copy.preview')}</p>
@@ -333,6 +373,7 @@ const workEnd = 18;
     searchCities,
     listCities,
     sunTimes,
+    zoneById,
     zoneBySlug,
     zonedAt,
     type CityMeta,
@@ -343,7 +384,13 @@ const workEnd = 18;
     type WorkSpan,
   } from '@world-clock/tz-core';
 
-  import { unlockInStorage } from '../lib/game-storage';
+  import { readInStorage, unlockInStorage } from '../lib/game-storage';
+  import {
+    achievementLabelKey,
+    achievementSnapshot,
+    rememberFreshAchievements,
+  } from '../lib/achievement-progress';
+  import { freshAchievements } from '../lib/achievements';
   import { webGLSupport } from '../lib/webgl-support';
   import { dstTransitionFacts } from '../lib/dst-note';
 
@@ -354,6 +401,7 @@ const workEnd = 18;
 
   function init(root: HTMLElement): void {
     const lang = (root.dataset.lang ?? 'zh') as Lang;
+    const cityCount = Number(root.dataset.cityCount ?? 0);
     const messages: Record<string, string> = JSON.parse(
       document.getElementById('clock-messages')?.textContent ?? '{}',
     );
@@ -413,6 +461,10 @@ const workEnd = 18;
     const emptyHint = root.querySelector<HTMLElement>('[data-role="empty-hint"]')!;
     const dstNote = root.querySelector<HTMLElement>('[data-role="dst-note"]')!;
     const tzdbNote = root.querySelector<HTMLElement>('[data-role="tzdb"]')!;
+    const milestoneEl = root.querySelector<HTMLElement>('[data-role="clock-milestone"]')!;
+    const milestoneTitleEl = root.querySelector<HTMLElement>('[data-role="clock-milestone-title"]')!;
+    const milestoneShareBtn = root.querySelector<HTMLButtonElement>('[data-role="clock-milestone-share"]')!;
+    const milestoneDismissBtn = root.querySelector<HTMLButtonElement>('[data-role="clock-milestone-dismiss"]')!;
 
     tzdbNote.textContent = `${tr('footer.built')} · tzdb ${CITY_TZDB_VERSION}`;
 
@@ -914,7 +966,7 @@ const workEnd = 18;
       slotSlugs[pickSlot] = city.slug;
       closePicker();
       render();
-      syncGlobe();
+      syncGlobe(true);
     }
 
     function moveActive(delta: number): void {
@@ -988,7 +1040,7 @@ const workEnd = 18;
           slotSlugs[lastTouchedSlot] = citySlugOf(zone) ?? null; // 地球上只有 featured 城
           closePicker();
           render();
-          syncGlobe();
+          syncGlobe(true);
         }
         return;
       }
@@ -1011,7 +1063,7 @@ const workEnd = 18;
         [slotSlugs[0], slotSlugs[1]] = [slotSlugs[1]!, slotSlugs[0]!];
         closePicker();
         render();
-        syncGlobe();
+        syncGlobe(true);
         return;
       }
 
@@ -1259,11 +1311,88 @@ const workEnd = 18;
      * 后者只是访问量，前者才是用上了这个产品。
      * 写在 syncGlobe 里是因为它正好在「初始化 + 每次换城」之后被调用一次。
      */
-    function markUnlocked(): void {
+    let milestoneTimer: number | undefined;
+    let milestoneShareBusy = false;
+
+    const continentOf = (slug: string): string | undefined => {
+      const zone = fullLib?.zoneBySlug(slug) ?? zoneBySlug(slug);
+      return zone ? zoneById(zone)?.continentCode : undefined;
+    };
+
+    function hideClockMilestone(): void {
+      window.clearTimeout(milestoneTimer);
+      milestoneEl.hidden = true;
+    }
+
+    function showClockMilestone(title: string): void {
+      milestoneTitleEl.textContent = title;
+      milestoneEl.setAttribute('aria-label', `${tr('passport.toastKicker')}: ${title}`);
+      milestoneEl.hidden = false;
+      window.clearTimeout(milestoneTimer);
+      milestoneTimer = window.setTimeout(hideClockMilestone, 7000);
+    }
+
+    function announceClockAchievements(before: readonly string[]): void {
+      try {
+        const after = readInStorage()?.unlocked ?? [];
+        const beforeSnapshot = achievementSnapshot(cityCount, before, continentOf);
+        const afterSnapshot = achievementSnapshot(cityCount, after, continentOf);
+        const fresh = freshAchievements(beforeSnapshot.badges, afterSnapshot.badges);
+        if (fresh.length === 0) return;
+        rememberFreshAchievements(fresh, afterSnapshot.badges);
+        const title =
+          fresh.length === 1
+            ? tr(achievementLabelKey(fresh[0]!, cityCount), { n: cityCount })
+            : tr('passport.toastMany', { n: fresh.length });
+        showClockMilestone(title);
+      } catch {
+        // 提示不是工具的一部分；算不出来就不弹，别挡住换城。
+      }
+    }
+
+    async function shareClockMilestone(): Promise<void> {
+      if (milestoneShareBusy) return;
+      milestoneShareBusy = true;
+      milestoneShareBtn.disabled = true;
+      try {
+        // 扩展城的大洲码只在全量表里；分享卡上的「几个大洲」不能少算。
+        if (!fullLib) {
+          try {
+            fullLib = await import('@world-clock/tz-core/all-cities');
+          } catch {
+            // 加载失败就按已知城市生成，卡片仍可用。
+          }
+        }
+        const { shareCurrentPassport } = await import('../lib/share-passport');
+        await shareCurrentPassport({
+          lang,
+          total: cityCount,
+          continentOf,
+          url: new URL(`${basePath}/play/passport/`, window.location.origin).href,
+          title: tr('passport.title'),
+        });
+        hideClockMilestone();
+      } catch {
+        milestoneTitleEl.textContent = tr('passport.shareError');
+        window.clearTimeout(milestoneTimer);
+        milestoneTimer = window.setTimeout(hideClockMilestone, 2800);
+      } finally {
+        milestoneShareBusy = false;
+        milestoneShareBtn.disabled = false;
+      }
+    }
+
+    milestoneDismissBtn.addEventListener('click', hideClockMilestone);
+    milestoneShareBtn.addEventListener('click', () => void shareClockMilestone());
+
+    function markUnlocked(announce = false): void {
+      // 只有用户真的换城时才比较前后徽章；首屏把默认两城盖进护照是静默的。
+      const before = announce ? (readInStorage()?.unlocked ?? []) : [];
       // ADR 0017：解锁记录按城市 slug（扩展城与代表城是不同的城）
       for (const slug of slotSlugs) {
         if (slug) unlockInStorage(slug);
       }
+      if (announce) announceClockAchievements(before);
     }
 
     /**
@@ -1284,8 +1413,8 @@ const workEnd = 18;
       if (url.search !== window.location.search) window.history.replaceState(null, '', url);
     }
 
-    function syncGlobe(): void {
-      markUnlocked();
+    function syncGlobe(announce = false): void {
+      markUnlocked(announce);
       syncUrl();
       const list = globeList();
       if (!globe) return;
