@@ -21,6 +21,7 @@ import {
 } from '@world-clock/tz-core';
 // 全量城市入口（ADR 0017）：城市页是构建期消费，静态 import 没有首屏代价
 import { allCities, cityMetaBySlug } from '@world-clock/tz-core/all-cities';
+import { zoneById } from '@world-clock/tz-core/time';
 import { t, tf } from '../i18n/ui';
 
 type Lang = 'zh' | 'en';
@@ -232,7 +233,12 @@ function buildModel(meta: CityMeta, lang: Lang): CityPageModel | null {
 
 export interface CityIndexGroup {
   readonly offsetMinutes: number;
-  readonly cities: readonly { readonly slug: string; readonly city: string }[];
+  /**
+   * `continent` 写在每颗 chip 上，是为了让索引页的护照进度**不必再拉全量城市库**：
+   * 921 条 chip 各带一个两字母大洲码，客户端读 DOM 就能算出「五大洲」那一枚，
+   * 少一次 10 KB 的懒加载，进度条也不会先空着再跳出来。
+   */
+  readonly cities: readonly { readonly slug: string; readonly city: string; readonly continent: string }[];
 }
 
 /**
@@ -244,7 +250,7 @@ export interface CityIndexGroup {
  */
 export function cityIndex(lang: Lang): readonly CityIndexGroup[] {
   const offsets = offsetsAtBuild();
-  const groups = new Map<number, { slug: string; city: string; population: number }[]>();
+  const groups = new Map<number, { slug: string; city: string; population: number; continent: string }[]>();
 
   // 索引页既然叫「全部城市」，就必须覆盖 921 城；扩展城也要用自己的 slug，
   // 不能再用 citySlugOf(zone) 映射回代表城。
@@ -254,7 +260,7 @@ export function cityIndex(lang: Lang): readonly CityIndexGroup[] {
     const offset = offsets.get(meta.zone);
     if (offset === undefined) continue;
     const list = groups.get(offset);
-    const entry = { slug, city: meta.city, population: meta.population };
+    const entry = { slug, city: meta.city, population: meta.population, continent: zoneById(meta.zone)?.continentCode ?? '' };
     if (list) list.push(entry);
     else groups.set(offset, [entry]);
   }
@@ -265,6 +271,6 @@ export function cityIndex(lang: Lang): readonly CityIndexGroup[] {
       offsetMinutes,
       cities: cities
         .sort((a, b) => b.population - a.population || (a.city < b.city ? -1 : 1))
-        .map(({ slug, city }) => ({ slug, city })),
+        .map(({ slug, city, continent }) => ({ slug, city, continent })),
     }));
 }

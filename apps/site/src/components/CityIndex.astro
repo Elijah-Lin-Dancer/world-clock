@@ -12,6 +12,7 @@ import { cityIndex } from '../lib/city-page';
 import { collectionGraph } from '../lib/seo';
 import { offsetLabel } from '../lib/time-format';
 import { t, tf, type Lang, altPath } from '../i18n/ui';
+import PassportRail from './PassportRail.astro';
 
 interface Props {
   lang: Lang;
@@ -59,8 +60,10 @@ const ld = collectionGraph({
         {t(lang, 'citypage.indexTitle')}
       </h1>
       <p class="page-sub mt-2">{tf(lang, 'citypage.indexDesc', { n: totalCount })}</p>
-      {/* 已解锁数量：由 localStorage 读，没玩过的用户这里始终是空的（不显示 0 / 309 打击人） */}
-      <p class="mt-1.5 hidden text-xs text-mint" data-role="unlocked"></p>
+
+      {/* 收集度卡片：有印章才出现（零印章不显示 0 / 921 打击人）。
+          数字与徽章都由 [data-slug] chip 上的 data-continent 现算，不额外拉城市库。 */}
+      <PassportRail lang={lang} total={totalCount} variant="card" />
 
       {/*
         这里**不用** `content-visibility: auto`。它能把 TBT 从 121ms 降到 5ms，
@@ -78,6 +81,7 @@ const ld = collectionGraph({
                   <a
                     href={`${base}/city/${c.slug}/`}
                     data-slug={c.slug}
+                    data-continent={c.continent}
                     class="inline-block rounded-lg border border-line px-2 py-1 text-[0.8125rem] text-ink-dim no-underline transition-colors hover:border-mint/40 hover:text-mint"
                   >
                     {c.city}
@@ -102,14 +106,6 @@ const ld = collectionGraph({
     const unlocked = new Set(state.unlocked);
     for (const link of document.querySelectorAll<HTMLElement>('[data-slug]')) {
       if (unlocked.has(link.dataset.slug ?? '')) link.dataset.unlocked = '1';
-    }
-    const counter = document.querySelector<HTMLElement>('[data-role="unlocked"]');
-    const total = document.querySelectorAll('[data-slug]').length;
-    if (counter) {
-      counter.textContent = (document.documentElement.lang === 'en'
-        ? `${state.unlocked.length} of ${total} cities unlocked`
-        : `已解锁 ${state.unlocked.length} / ${total} 座城市`);
-      counter.classList.remove('hidden');
     }
   }
 </script>

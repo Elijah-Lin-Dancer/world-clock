@@ -59,6 +59,7 @@
   "citypage.passportKicker": "护照",
   "citypage.passportMilestones": "{earned}/{total} 枚徽章",
   "citypage.passportOpen": "打开护照",
+  "citypage.passportOf": "/ {total} 座城市已盖章",
   "citypage.photoFallback": "示意图 · {country}",
   "citypage.now": "当地时间",
   "citypage.open": "查看{city}",

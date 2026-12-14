@@ -1,0 +1,346 @@
+---
+/**
+ * 护照进度轨 —— 「我收集到哪了」的一条只读回执。
+ *
+ * 两个落点，同一份实现：
+ * - `foot`（城市页页脚）：一条分隔线 + 8 枚小圆章，读完时间才扫到，不打断查时间；
+ * - `card`（全部城市页顶部）：带进度条的卡片，进页第一眼就知道自己的收集度。
+ *
+ * 两条硬规则：
+ * 1. **零印章整条隐藏**（`hidden` 由 HTML 带来，客户端确认有印章才撤掉）——
+ *    空进度条对第一次来的人只是噪音，还会把城市页的时钟往下挤；
+ * 2. **不弹、不跳、不抢焦点**。这是一个回执，不是奖励动画。
+ *
+ * 徽章定义与护照页共用 `achievementDefinitions`，标题复用 `passport.*` 的文案，
+ * 所以「5」不会在城市页被读成 5 座城市——悬停/读屏都指向「五大洲」。
+ */
+import { achievementDefinitions } from '../lib/achievements';
+import { messagesFor, t, tf, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  /** 全站城市总数（含扩展城），决定「全部城市」那枚与进度比例 */
+  total: number;
+  variant?: 'foot' | 'card';
+}
+
+const { lang, total, variant = 'foot' } = Astro.props;
+const base = lang === 'en' ? '' : '/zh';
+const m = messagesFor(lang);
+const badges = achievementDefinitions(total);
+const labelId = `passport-rail-${variant}-label`;
+
+/* 与护照页同一批标题；索引顺序必须和 `achievementDefinitions` 一致 */
+const badgeTitles = [
+  t(lang, 'passport.achFirst'),
+  t(lang, 'passport.ach10'),
+  t(lang, 'passport.ach50'),
+  t(lang, 'passport.ach100'),
+  t(lang, 'passport.ach250'),
+  t(lang, 'passport.ach500'),
+  t(lang, 'passport.achContinents'),
+  tf(lang, 'passport.achAll', { n: total }),
+];
+
+/** 客户端只带走这几条，不把整本字典塞进每个城市页 */
+const railMessages = {
+  'citypage.passportCity': m['citypage.passportCity'],
+  'citypage.passportCities': m['citypage.passportCities'],
+  'citypage.passportMilestones': m['citypage.passportMilestones'],
+};
+---
+
+<section
+  class:list={['passport-rail', `passport-rail--${variant}`]}
+  data-role="passport-rail"
+  data-passport-total={total}
+  aria-labelledby={labelId}
+  hidden
+>
+  <p class="passport-rail-label" id={labelId}>
+    <span class="passport-rail-dot" aria-hidden="true"></span>
+    {t(lang, 'citypage.passportKicker')}
+  </p>
+
+  {
+    variant === 'card' ? (
+      <p class="passport-rail-count">
+        <span class="passport-rail-number" data-role="passport-stamped">—</span>
+        <span class="passport-rail-of">{tf(lang, 'citypage.passportOf', { total })}</span>
+        <span class="passport-rail-milestones" data-role="passport-milestones"></span>
+      </p>
+    ) : (
+      <p class="passport-rail-count" data-role="passport-count">—</p>
+    )
+  }
+
+  <ul class="passport-rail-badges" data-role="passport-badges" aria-hidden="true">
+    {
+      badges.map((badge, index) => (
+        <li
+          class="passport-rail-badge"
+          data-kind={badge.kind}
+          data-target={badge.target}
+          title={badgeTitles[index] ?? ''}
+        >
+          {badge.kind === 'continents' ? '5' : badge.target}
+        </li>
+      ))
+    }
+  </ul>
+
+  <a class="passport-rail-link" href={`${base}/play/passport/`}>
+    {t(lang, 'citypage.passportOpen')} <span aria-hidden="true">→</span>
+  </a>
+
+  {
+    variant === 'card' && (
+      <div class="passport-rail-meter" aria-hidden="true">
+        <span data-role="passport-fill"></span>
+      </div>
+    )
+  }
+</section>
+
+<script type="application/json" id="passport-rail-messages" set:html={JSON.stringify(railMessages)} />
+
+<script>
+  import { mountPassportRail } from '../lib/passport-rail';
+
+  const rail = document.querySelector<HTMLElement>('[data-role="passport-rail"]');
+  const dict = document.getElementById('passport-rail-messages');
+  if (rail && dict) {
+    // 索引页每颗 chip 自带 data-continent：读 DOM 就够了，不必再拉全量城市库
+    const continents = new Map<string, string>();
+    for (const chip of document.querySelectorAll<HTMLElement>('[data-slug][data-continent]')) {
+      const slug = chip.dataset.slug;
+      const code = chip.dataset.continent;
+      if (slug && code) continents.set(slug, code);
+    }
+    void mountPassportRail({
+      root: rail,
+      total: Number(rail.dataset.passportTotal ?? '0'),
+      messages: JSON.parse(dict.textContent ?? '{}') as Record<string, string>,
+      continentOf: continents.size > 0 ? (slug) => continents.get(slug) : undefined,
+    });
+  }
+</script>
+
+<style>
+  /*
+   * 一条「印章轨」，不做浮层。城市页里它没有底色、只有一条分隔线——
+   * 主角是上面那口时钟，这一条只在页面读完时才值得出现。
+   * 索引页给了它 card 变体：那里它就是页面的主线，值得一张卡片。
+   */
+  .passport-rail {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'label badges link'
+      'count badges link';
+    align-items: center;
+    column-gap: 1.4rem;
+    row-gap: 0.35rem;
+  }
+  /* display:grid 会盖掉 [hidden]，必须显式让位——否则零印章也会看到空轨 */
+  .passport-rail[hidden] {
+    display: none;
+  }
+
+  .passport-rail-label {
+    grid-area: label;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: var(--color-mint);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.14em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .passport-rail-dot {
+    width: 0.3rem;
+    height: 0.3rem;
+    flex: none;
+    border-radius: 9999px;
+    background: var(--color-mint);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-mint) 70%, transparent);
+  }
+
+  .passport-rail-count {
+    grid-area: count;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.35rem;
+    margin: 0;
+    color: var(--color-ink-dim);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    line-height: 1.35;
+  }
+
+  .passport-rail-badges {
+    grid-area: badges;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .passport-rail-badge {
+    display: grid;
+    width: 1.72rem;
+    height: 1.72rem;
+    flex: none;
+    place-items: center;
+    border: 1px dashed color-mix(in srgb, var(--color-ink-faint) 34%, transparent);
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 2%, transparent);
+    color: var(--color-ink-faint);
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    transition:
+      color 180ms ease,
+      border-color 180ms ease,
+      background-color 180ms ease,
+      opacity 180ms ease;
+  }
+  /* 点亮态沿用护照页的语言：实线 + 薄荷底，只是缩到轨道尺寸 */
+  .passport-rail-badge[data-earned='1'] {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--color-mint) 58%, transparent);
+    background: color-mix(in srgb, var(--color-mint) 10%, transparent);
+    color: var(--color-mint);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-mint) 10%, transparent);
+  }
+
+  .passport-rail-link {
+    grid-area: link;
+    color: var(--color-ink-dim);
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    white-space: nowrap;
+    border-bottom: 1px solid transparent;
+    transition:
+      color 160ms ease,
+      border-color 160ms ease;
+  }
+  .passport-rail-link:hover,
+  .passport-rail-link:focus-visible {
+    color: var(--color-mint);
+    border-bottom-color: color-mix(in srgb, var(--color-mint) 55%, transparent);
+  }
+  .passport-rail-link:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-mint) 60%, transparent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  /* ── foot：城市页页脚 ──────────────────────────────────── */
+  .passport-rail--foot {
+    margin-top: 2.75rem;
+    padding-top: 1.05rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  /* ── card：全部城市页顶部的收集卡 ─────────────────────── */
+  .passport-rail--card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'label link'
+      'count badges'
+      'meter meter';
+    row-gap: 0.55rem;
+    padding: 1.1rem 1.25rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-mint) 20%, var(--color-line));
+    border-radius: 1.05rem;
+    background:
+      radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--color-mint) 7%, transparent), transparent 62%),
+      color-mix(in srgb, var(--color-panel) 92%, transparent);
+  }
+  .passport-rail--card .passport-rail-count {
+    color: var(--color-ink-dim);
+    font-size: 0.8rem;
+  }
+  .passport-rail--card .passport-rail-number {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 1.85rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .passport-rail--card .passport-rail-milestones::before {
+    content: '·';
+    margin: 0 0.45rem;
+    color: var(--color-ink-faint);
+  }
+  .passport-rail--card .passport-rail-milestones {
+    color: var(--color-ink-faint);
+  }
+
+  .passport-rail-meter {
+    grid-area: meter;
+    height: 0.3rem;
+    margin-top: 0.15rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-line) 88%, transparent);
+  }
+  .passport-rail-meter > span {
+    display: block;
+    width: 0;
+    min-width: 0.4rem;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--color-mint), color-mix(in srgb, var(--color-mint) 55%, #7fa8ff));
+    transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* 手机上「标签 + 入口」一行、数字一行、圆章独占一行：320px 也不会挤出横向滚动 */
+  @media (max-width: 30rem) {
+    .passport-rail {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'label link'
+        'count count'
+        'badges badges';
+      column-gap: 0.75rem;
+      row-gap: 0.6rem;
+    }
+    .passport-rail--card {
+      grid-template-areas:
+        'label link'
+        'count count'
+        'badges badges'
+        'meter meter';
+    }
+    .passport-rail-badges {
+      justify-content: flex-start;
+    }
+    /* 窄屏上「3/8 milestones」会换行，行首挂一个「·」很难看：直接改成独占一行、不带分隔符 */
+    .passport-rail--card .passport-rail-milestones {
+      flex-basis: 100%;
+    }
+    .passport-rail--card .passport-rail-milestones::before {
+      content: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .passport-rail-meter > span,
+    .passport-rail-badge {
+      transition: none;
+    }
+  }
+</style>

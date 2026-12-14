@@ -13,10 +13,10 @@
  *    309 个页面若是死胡同，对人和爬虫都是负担。
  */
 import { daylightPhase, sunAltitude } from '@world-clock/tz-core/time';
-import { allCities } from '@world-clock/tz-core/all-cities';
 import ThemeToggle from './ThemeToggle.astro';
+import PassportRail from './PassportRail.astro';
 import { cityPageHeading, type CityPageModel } from '../lib/city-page';
-import { achievementDefinitions } from '../lib/achievements';
+import { allCities } from '@world-clock/tz-core/all-cities';
 import { dateLong, deltaLabel, offsetLabel, splitHours, timeHM, timeHMS, wallDateTimeShort, wallHM } from '../lib/time-format';
 import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 import { CITY_PHOTOS, COUNTRY_COVERS } from '../lib/city-photos';
@@ -39,22 +39,9 @@ const base = lang === 'en' ? '' : '/zh';
 const colon = lang === 'zh' ? '：' : ': ';
 const cityHref = (slug: string) => `${base}/city/${slug}`;
 
-/* 页脚护照进度：8 枚徽章的骨架在构建期画好（未点亮），
- * 客户端只按本机存档补上点亮状态。没印章时整条隐藏——
- * 城市页是「查时间」的工具页，空进度条不配占一行。 */
+/* 页脚护照进度：骨架在构建期画好，客户端按本机存档补点亮状态。
+ * 城市页是「查时间」的工具页，空进度条不配占一行——组件自己守着 hidden。 */
 const cityTotal = allCities({ locale: lang }).length;
-const passportBadges = achievementDefinitions(cityTotal);
-/* 徽章只有数字，悬停补一句它到底算什么：否则「5」会被读成 5 座城市。 */
-const passportBadgeTitles = [
-  t(lang, 'passport.achFirst'),
-  t(lang, 'passport.ach10'),
-  t(lang, 'passport.ach50'),
-  t(lang, 'passport.ach100'),
-  t(lang, 'passport.ach250'),
-  t(lang, 'passport.ach500'),
-  t(lang, 'passport.achContinents'),
-  tf(lang, 'passport.achAll', { n: cityTotal }),
-];
 
 /* 城市地标横幅：信息卡上有的图，这里也要有（用户明确要求「详情页也必须有」）。
  * 734 座城有专属照片；没有的城市不渲染占位——详情页首屏本来就有时钟卡，
@@ -130,9 +117,6 @@ const clientKeys = [
   'citypage.chipStd',
   'citypage.polarDay',
   'citypage.polarNight',
-  'citypage.passportCities',
-  'citypage.passportCity',
-  'citypage.passportMilestones',
 ] as const;
 const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
 ---
@@ -338,45 +322,15 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     </a>
     <p class="mt-3 text-center text-xs text-ink-faint">{t(lang, 'citypage.noscript')}</p>
 
-    {/* 页脚护照进度：只做「回执」，不做提示。
-        没印章时保持 hidden——城市页的第一职责是查时间，空进度条是噪音。 */}
-    <section
-      class="city-passport"
-      data-role="city-passport"
-      data-passport-total={cityTotal}
-      aria-labelledby="city-passport-label"
-      hidden
-    >
-      <div class="city-passport-copy">
-        <p class="city-passport-label" id="city-passport-label">
-          <span class="city-passport-dot" aria-hidden="true"></span>
-          {t(lang, 'citypage.passportKicker')}
-        </p>
-        <p class="city-passport-count" data-role="passport-count">—</p>
-      </div>
-      <ul class="city-passport-badges" data-role="passport-badges" aria-hidden="true">
-        {passportBadges.map((badge, index) => (
-          <li
-            class="city-passport-badge"
-            data-kind={badge.kind}
-            data-target={badge.target}
-            title={passportBadgeTitles[index] ?? ''}
-          >
-            {badge.kind === 'continents' ? '5' : badge.target}
-          </li>
-        ))}
-      </ul>
-      <a class="city-passport-link" href={`${base}/play/passport/`}>
-        {t(lang, 'citypage.passportOpen')} <span aria-hidden="true">→</span>
-      </a>
-    </section>
+    {/* 页脚护照进度：只做「回执」，不做提示。零印章时组件保持隐藏。 */}
+    <PassportRail lang={lang} total={cityTotal} />
   </main>
 </div>
 
 <script type="application/json" id="city-messages" set:html={JSON.stringify(clientMessages)} />
 
 <script>
-  import { daylightPhase, nowInstant, sunAltitude, sunTimes, zonedAt, zoneById } from '@world-clock/tz-core/time';
+  import { daylightPhase, nowInstant, sunAltitude, sunTimes, zonedAt } from '@world-clock/tz-core/time';
   import { dateLong, offsetLabel, splitHours, timeHM, timeHMS } from '../lib/time-format';
 
   type Lang = 'zh' | 'en';
@@ -506,59 +460,6 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     tick();
     timer = window.setInterval(tick, 1000);
 
-    /*
-     * 页脚护照进度：纯回执，不弹提示、不改时间区。
-     *
-     * 三道门都关着的时候什么都不加载：
-     *   1. 页面里的骨架（没有就说明模板没接上）；
-     *   2. 本机存档里真有印章（没印章的人不该为这条多下 15 KB 城市库）；
-     *   3. 全量库能加载成功（失败就继续隐藏，绝不显示半截数字）。
-     */
-    const passportPanel = root.querySelector<HTMLElement>('[data-role="city-passport"]');
-    const passportCount = root.querySelector<HTMLElement>('[data-role="passport-count"]');
-    const passportMarks = Array.from(
-      root.querySelectorAll<HTMLElement>('[data-role="passport-badges"] .city-passport-badge'),
-    );
-    // 总数写在进度条自身的 data 上，不写在 #city-page：这条只服务页脚，别污染页面根节点
-    const passportTotal = Number(passportPanel?.dataset.passportTotal ?? '0');
-
-    const showPassportStrip = async (): Promise<void> => {
-      if (!passportPanel || !passportCount || passportTotal <= 0) return;
-      try {
-        const { readInStorage } = await import('../lib/game-storage');
-        const slugs = readInStorage()?.unlocked ?? [];
-        if (slugs.length === 0) return;
-        const [{ cityPassportStrip }, { cityMetaBySlug }] = await Promise.all([
-          import('../lib/city-passport'),
-          import('@world-clock/tz-core/all-cities'),
-        ]);
-        const strip = cityPassportStrip(passportTotal, slugs, (slug) => {
-          const meta = cityMetaBySlug(slug);
-          return meta ? zoneById(meta.zone)?.continentCode : undefined;
-        });
-        if (!strip) return;
-        for (const mark of passportMarks) {
-          const kind = mark.dataset.kind;
-          const target = Number(mark.dataset.target ?? '0');
-          if (strip.badges.some((badge) => badge.kind === kind && badge.target === target && badge.earned)) {
-            mark.dataset.earned = '1';
-          }
-        }
-        const cities =
-          strip.cities === 1
-            ? msg('citypage.passportCity', { n: 1 })
-            : msg('citypage.passportCities', { n: strip.cities });
-        passportCount.textContent = `${cities} · ${msg('citypage.passportMilestones', {
-          earned: strip.earned,
-          total: strip.badgeCount,
-        })}`;
-        passportPanel.hidden = false;
-      } catch {
-        // 隐私模式、旧存档、城市库加载失败：保持隐藏。缺一条进度比报错数字好。
-      }
-    };
-    void showPassportStrip();
-
     // 和首页一样：切到后台就停表，开一夜的标签页不该空转
     document.addEventListener('visibilitychange', () => {
       window.clearInterval(timer);
@@ -569,124 +470,3 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     });
   }
 </script>
-
-<style>
-  /*
-   * 页脚护照进度：一条「印章轨」，不做卡片、不做浮层。
-   * 城市页的主角是上面那口时钟，这一条只在页面读完时才值得出现；
-   * 所以它没有底色、没有阴影，只有一条分隔线和 8 枚小圆章。
-   */
-  .city-passport {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1.4rem;
-    margin-top: 2.75rem;
-    padding-top: 1.05rem;
-    border-top: 1px solid var(--color-line);
-  }
-  /* display:flex 会盖掉 [hidden]，必须显式让位——否则没印章的人也会看到空轨 */
-  .city-passport[hidden] {
-    display: none;
-  }
-
-  .city-passport-copy {
-    min-width: 0;
-  }
-  .city-passport-label {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    margin: 0;
-    color: var(--color-mint);
-    font-family: var(--font-mono);
-    font-size: 0.62rem;
-    letter-spacing: 0.14em;
-    line-height: 1.2;
-    text-transform: uppercase;
-  }
-  .city-passport-dot {
-    width: 0.3rem;
-    height: 0.3rem;
-    flex: none;
-    border-radius: 9999px;
-    background: var(--color-mint);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--color-mint) 70%, transparent);
-  }
-  .city-passport-count {
-    margin: 0.32rem 0 0;
-    color: var(--color-ink-dim);
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.01em;
-    line-height: 1.35;
-  }
-
-  .city-passport-badges {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .city-passport-badge {
-    display: grid;
-    width: 1.72rem;
-    height: 1.72rem;
-    flex: none;
-    place-items: center;
-    border: 1px dashed color-mix(in srgb, var(--color-ink-faint) 34%, transparent);
-    border-radius: 9999px;
-    background: color-mix(in srgb, var(--color-ink) 2%, transparent);
-    color: var(--color-ink-faint);
-    font-family: var(--font-mono);
-    font-size: 0.55rem;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.01em;
-    transition:
-      color 180ms ease,
-      border-color 180ms ease,
-      background-color 180ms ease;
-  }
-  /* 点亮态用与护照页同一套语言：实线 + 薄荷底，只是缩到页脚尺寸 */
-  .city-passport-badge[data-earned='1'] {
-    border-style: solid;
-    border-color: color-mix(in srgb, var(--color-mint) 58%, transparent);
-    background: color-mix(in srgb, var(--color-mint) 10%, transparent);
-    color: var(--color-mint);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-mint) 10%, transparent);
-  }
-
-  .city-passport-link {
-    color: var(--color-ink-dim);
-    font-size: 0.72rem;
-    letter-spacing: 0.02em;
-    text-decoration: none;
-    white-space: nowrap;
-    border-bottom: 1px solid transparent;
-    transition:
-      color 160ms ease,
-      border-color 160ms ease;
-  }
-  .city-passport-link:hover,
-  .city-passport-link:focus-visible {
-    color: var(--color-mint);
-    border-bottom-color: color-mix(in srgb, var(--color-mint) 55%, transparent);
-  }
-
-  /* 手机上「文案 + 入口」一行、徽章独占一行：320px 也不会挤出横向滚动 */
-  @media (max-width: 30rem) {
-    .city-passport {
-      gap: 0.7rem 0.75rem;
-    }
-    .city-passport-badges {
-      order: 3;
-      flex-basis: 100%;
-    }
-    .city-passport-link {
-      margin-left: auto;
-    }
-  }
-</style>

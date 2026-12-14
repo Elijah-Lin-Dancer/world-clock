@@ -59,6 +59,7 @@
   "citypage.passportKicker": "Passport",
   "citypage.passportMilestones": "{earned}/{total} milestones",
   "citypage.passportOpen": "Open passport",
+  "citypage.passportOf": "of {total} cities stamped",
   "citypage.photoFallback": "Illustrative image · {country}",
   "citypage.now": "Local time",
   "citypage.open": "View {city}",
