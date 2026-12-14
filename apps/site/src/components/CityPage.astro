@@ -117,6 +117,9 @@ const clientKeys = [
   'citypage.chipStd',
   'citypage.polarDay',
   'citypage.polarNight',
+  'citypage.glanceDaylight',
+  'citypage.glanceSunset',
+  'citypage.glanceSunrise',
 ] as const;
 const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
 ---
@@ -223,6 +226,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
             : ` (${model.abbreviation})`
           : ''}
       </p>
+      <p class="city-glance" data-live="glance">—</p>
     </section>
 
     <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -327,10 +331,37 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
   </main>
 </div>
 
+<style>
+  /*
+   * 英雄卡底部那行「一眼」：时差 · 昼长 · 距下一次日出/日落。
+   * 它和上面三块数字不是一回事——前者是「现在怎样」的一句话，
+   * 所以用一条细线隔开，字号介于正文与注释之间，不再加卡片。
+   */
+  .city-glance {
+    margin-top: 0.95rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-line);
+    color: var(--color-ink-dim);
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.55;
+    letter-spacing: 0.005em;
+    text-wrap: pretty;
+  }
+  /* 只给「距日落 / 日出」上色：这是这行里唯一会随时间变化、也最接近行动的信息 */
+  /* 这段是运行时创建的，拿不到 Astro 的 scope 属性，必须 :global 才生效 */
+  .city-glance :global(.city-glance-live) {
+    color: color-mix(in srgb, var(--color-mint) 58%, var(--color-ink-dim));
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+
 <script type="application/json" id="city-messages" set:html={JSON.stringify(clientMessages)} />
 
 <script>
   import { daylightPhase, nowInstant, sunAltitude, sunTimes, zonedAt } from '@world-clock/tz-core/time';
+  import type { SunTimes } from '@world-clock/tz-core/time';
+  import { nextSunEvent } from '../lib/city-glance';
   import { dateLong, offsetLabel, splitHours, timeHM, timeHMS } from '../lib/time-format';
 
   type Lang = 'zh' | 'en';
@@ -362,6 +393,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     const sunriseEl = q('sunrise');
     const sunsetEl = q('sunset');
     const daylightEl = q('daylight');
+    const glanceEl = q('glance');
 
     /** 访客所在时区；读不到就说明浏览器不支持时区 API，时差那一块显示「读不到」 */
     const visitorZone = (() => {
@@ -380,8 +412,8 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       );
     };
 
-    /** 昼长的写法要和构建期一致：整点省略分钟 */
-    const dayLength = (minutes: number): string => {
+    /** 时长的写法要和构建期一致：整点省略分钟 */
+    const duration = (minutes: number): string => {
       const { h, m } = splitHours(minutes);
       if (m === 0) return msg('citypage.hours', { h });
       if (h === 0) return msg('citypage.minutes', { m });
@@ -390,6 +422,10 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
 
     let lastLocalDay = '';
     let timer = 0;
+    /** 当天的日出日落解；跨过当地零点才重算（每秒解一次方程没必要） */
+    let sun: SunTimes | null = null;
+    /** 日落后要拿「明天」的日出倒计时，所以多留一份 */
+    let nextDaySun: SunTimes | null = null;
 
     const tick = (): void => {
       const now = nowInstant();
@@ -416,12 +452,13 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
             : msg('citypage.dstOff');
       }
 
+      // 访客本地偏移；读不到时差就整段跳过，不当成 0
+      const delta = visitorZone ? local.utcOffsetMinutes - -new Date(now).getTimezoneOffset() : null;
+
       if (diffEl && yourZoneEl) {
-        if (!visitorZone) {
+        if (!visitorZone || delta === null) {
           diffEl.textContent = msg('citypage.diffUnknown');
         } else {
-          const visitorOffset = -new Date(now).getTimezoneOffset();
-          const delta = local.utcOffsetMinutes - visitorOffset;
           if (delta === 0) {
             diffEl.textContent = msg('citypage.diffSame');
           } else {
@@ -451,9 +488,53 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       if (dayKey !== lastLocalDay) {
         lastLocalDay = dayKey;
         const s = sunTimes(lat, lng, now);
+        sun = s;
+        nextDaySun = sunTimes(lat, lng, now + 86_400_000);
         if (sunriseEl && s.sunrise !== null) sunriseEl.textContent = timeHM(lang, zone, s.sunrise);
         if (sunsetEl && s.sunset !== null) sunsetEl.textContent = timeHM(lang, zone, s.sunset);
-        if (daylightEl) daylightEl.textContent = dayLength(s.dayLengthMinutes);
+        if (daylightEl) daylightEl.textContent = duration(s.dayLengthMinutes);
+      }
+
+      // 英雄区那一行「一眼」：时差 · 昼长 · 距下一次日出/日落。三段都从上面已有数据来
+      if (glanceEl && sun) {
+        // 分段建 span 而不是拼一整串：最后那段（距日出/日落）要单独上色，
+        // 段与段之间仍插真实文本「 · 」，读屏和复制粘贴都拿到完整句子
+        const parts: { text: string; live?: boolean }[] = [];
+        if (delta !== null) {
+          if (delta === 0) {
+            parts.push({ text: msg('citypage.diffSame') });
+          } else {
+            const { h, m } = splitHours(delta);
+            const amount =
+              m === 0 ? msg('citypage.hours', { h }) : msg('citypage.hoursMinutes', { h, m });
+            parts.push({ text: msg(delta > 0 ? 'citypage.diffAhead' : 'citypage.diffBehind', { h: amount }) });
+          }
+        }
+        if (sun.kind !== 'normal') {
+          parts.push({ text: msg(sun.kind === 'polar-day' ? 'citypage.polarDay' : 'citypage.polarNight') });
+        } else {
+          parts.push({ text: msg('citypage.glanceDaylight', { d: duration(sun.dayLengthMinutes) }) });
+          const event = nextSunEvent(sun, nextDaySun, now);
+          if (event) {
+            const minutes = Math.max(1, Math.round((event.at - now) / 60_000));
+            parts.push({
+              text: msg(event.kind === 'sunset' ? 'citypage.glanceSunset' : 'citypage.glanceSunrise', {
+                d: duration(minutes),
+              }),
+              live: true,
+            });
+          }
+        }
+
+        const nodes: (Node | string)[] = [];
+        for (const [index, part] of parts.entries()) {
+          if (index > 0) nodes.push(' · ');
+          const span = document.createElement('span');
+          span.textContent = part.text;
+          if (part.live) span.className = 'city-glance-live';
+          nodes.push(span);
+        }
+        glanceEl.replaceChildren(...nodes);
       }
     };
 
