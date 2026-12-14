@@ -1,7 +1,7 @@
 /**
- * 每日挑战战绩卡：浏览器 Canvas 生成，不上传、不依赖后端。
+ * 每日挑战战绩卡 / 城市护照分享卡：浏览器 Canvas 生成，不上传、不依赖后端。
  *
- * 这张卡是 `/play` 的出口，不是排行榜入口。它只复述用户刚刚完成的这套题，
+ * 这两张卡都是页面出口，不是排行榜入口：只复述用户已经完成的进度，
  * 不塞“再来一局”的压力，也不把分数包装成需要维护的资产。
  */
 
@@ -28,19 +28,54 @@ export interface ShareCardModel extends ShareCardInput {
   readonly filename: string;
 }
 
+export type PassportBadgeKind = 'count' | 'continents';
+
+export interface PassportShareBadge {
+  readonly kind: PassportBadgeKind;
+  readonly target: number;
+}
+
+export interface PassportShareInput {
+  readonly lang: ShareCardLang;
+  /** 本地日历日，YYYY-MM-DD；与护照导出使用同一口径 */
+  readonly date: string;
+  readonly stamped: number;
+  readonly total: number;
+  readonly continents: number;
+  readonly badges: readonly PassportShareBadge[];
+  /** 用于卡片底部署名；只取 host + pathname，不把查询串印上去 */
+  readonly url: string;
+}
+
+export interface PassportShareModel extends Omit<PassportShareInput, 'badges'> {
+  readonly title: string;
+  readonly kicker: string;
+  readonly subtitle: string;
+  readonly stampedLabel: string;
+  readonly continentsLabel: string;
+  readonly milestonesLabel: string;
+  readonly earnedLabel: string;
+  readonly footer: string;
+  readonly filename: string;
+  readonly badges: readonly (PassportShareBadge & { readonly earned: boolean })[];
+  readonly earnedCount: number;
+}
+
 const DEFAULT_TOTAL = 5;
 const MAX_TOTAL = 10;
+const DEFAULT_PASSPORT_TOTAL = 921;
+const MAX_CONTINENTS = 7;
 
 function whole(value: number, fallback = 0): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback;
 }
 
-function hostOf(url: string): string {
+function hostOf(url: string, fallback = 'world-clock.linyvlin718.workers.dev/play'): string {
   try {
     const parsed = new URL(url);
     return `${parsed.host}${parsed.pathname.replace(/\/$/, '')}`;
   } catch {
-    return 'world-clock.linyvlin718.workers.dev/play';
+    return fallback;
   }
 }
 
@@ -69,6 +104,48 @@ export function buildShareCardModel(input: ShareCardInput): ShareCardModel {
     bestLabel: zh ? `最佳连对 ${bestStreak} 题` : `Best streak: ${bestStreak}`,
     footer: hostOf(input.url),
     filename: shareCardFileName(input.date),
+  };
+}
+
+export function passportShareFileName(date: string): string {
+  const safe = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : 'today';
+  return `world-clock-passport-card-${safe}.png`;
+}
+
+/** 把护照进度收敛成卡片字段；徽章点亮状态由当前城市数/大洲数重算。 */
+export function buildPassportShareModel(input: PassportShareInput): PassportShareModel {
+  const total = Math.max(1, whole(input.total, DEFAULT_PASSPORT_TOTAL));
+  const stamped = Math.min(total, whole(input.stamped));
+  const continents = Math.min(MAX_CONTINENTS, whole(input.continents));
+  const badges = input.badges
+    .filter((badge) => badge.kind === 'count' || badge.kind === 'continents')
+    .filter((badge) => Number.isFinite(badge.target) && badge.target > 0)
+    .slice(0, 8)
+    .map((badge) => {
+      const target = Math.floor(badge.target);
+      const current = badge.kind === 'continents' ? continents : stamped;
+      return { kind: badge.kind, target, earned: current >= target };
+    });
+  const earnedCount = badges.filter((badge) => badge.earned).length;
+  const zh = input.lang === 'zh';
+  return {
+    lang: input.lang,
+    date: input.date,
+    stamped,
+    total,
+    continents,
+    url: input.url,
+    title: zh ? '城市护照' : 'City passport',
+    kicker: zh ? '旅行记录' : 'TRAVEL RECORD',
+    subtitle: zh ? '每座城市，都会留下一枚印章。' : 'Every city leaves a stamp.',
+    stampedLabel: zh ? '座城市已盖章' : 'cities stamped',
+    continentsLabel: zh ? `${continents} 个大洲` : `${continents} continent${continents === 1 ? '' : 's'}`,
+    milestonesLabel: zh ? '里程碑' : 'MILESTONES',
+    earnedLabel: zh ? `已获得 ${earnedCount} / ${badges.length}` : `${earnedCount} / ${badges.length} earned`,
+    footer: hostOf(input.url, 'world-clock.linyvlin718.workers.dev/play/passport'),
+    filename: passportShareFileName(input.date),
+    badges,
+    earnedCount,
   };
 }
 
@@ -267,20 +344,130 @@ export function drawShareCard(ctx: CanvasRenderingContext2D, model: ShareCardMod
   ctx.fillText(model.footer, x, 602);
 }
 
-export function renderShareCard(input: ShareCardInput): Promise<Blob> {
-  const model = buildShareCardModel(input);
+/** 绘制 1200×630 的城市护照卡；和每日战绩卡共用同一套夜空/地球母题。 */
+export function drawPassportShareCard(ctx: CanvasRenderingContext2D, model: PassportShareModel): void {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground(ctx);
+  drawGlobe(ctx);
+
+  const x = 72;
+  ctx.textBaseline = 'alphabetic';
+
+  ctx.fillStyle = MINT;
+  ctx.beginPath();
+  ctx.arc(x + 7, 78, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = INK;
+  ctx.font = '600 19px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText('WORLD CLOCK', x + 24, 85);
+
+  ctx.fillStyle = FAINT;
+  ctx.font = '500 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(model.date, W - 72, 85);
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = MINT;
+  ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(model.kicker, x, 158);
+
+  const titleSize = model.lang === 'zh' ? 92 : 82;
+  ctx.fillStyle = INK;
+  ctx.font = `650 ${titleSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.fillText(model.title, x, 238);
+
+  ctx.fillStyle = FAINT;
+  ctx.font = '400 24px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(model.subtitle, x, 278);
+
+  const stampText = String(model.stamped);
+  ctx.fillStyle = INK;
+  ctx.font = '700 120px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(stampText, x, 388);
+  const stampWidth = ctx.measureText(stampText).width;
+
+  ctx.fillStyle = FAINT;
+  ctx.font = '500 38px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(` / ${model.total}`, x + stampWidth + 2, 388);
+
+  ctx.fillStyle = 'rgba(244, 248, 247, 0.72)';
+  ctx.font = '400 21px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(model.stampedLabel, x + 4, 425);
+
+  ctx.fillStyle = MINT;
+  ctx.beginPath();
+  ctx.arc(x + 6, 450, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = FAINT;
+  ctx.font = '500 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(model.continentsLabel, x + 18, 455);
+
+  const barY = 474;
+  const barW = 560;
+  const earnedRatio = model.total > 0 ? Math.min(1, model.stamped / model.total) : 0;
+  ctx.fillStyle = 'rgba(244, 248, 247, 0.12)';
+  ctx.fillRect(x, barY, barW, 7);
+  if (earnedRatio > 0) {
+    ctx.fillStyle = MINT;
+    ctx.fillRect(x, barY, Math.max(7, barW * earnedRatio), 7);
+  }
+
+  ctx.fillStyle = MINT;
+  ctx.font = '600 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(model.milestonesLabel, x, 510);
+  ctx.fillStyle = FAINT;
+  ctx.textAlign = 'right';
+  ctx.fillText(model.earnedLabel, x + barW, 510);
+  ctx.textAlign = 'left';
+
+  const badgeY = 550;
+  const badgeStep = 72;
+  for (const [index, badge] of model.badges.entries()) {
+    const cx = x + 14 + index * badgeStep;
+    ctx.beginPath();
+    ctx.arc(cx, badgeY, 15, 0, Math.PI * 2);
+    ctx.fillStyle = badge.earned ? 'rgba(46, 230, 197, 0.16)' : 'rgba(244, 248, 247, 0.035)';
+    ctx.fill();
+    ctx.strokeStyle = badge.earned ? 'rgba(46, 230, 197, 0.92)' : 'rgba(244, 248, 247, 0.2)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = badge.earned ? MINT : FAINT;
+    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(badge.target), cx, badgeY + 3.5);
+  }
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = 'rgba(244, 248, 247, 0.34)';
+  ctx.font = '400 17px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(model.footer, x, 602);
+}
+
+function renderCanvas(draw: (ctx: CanvasRenderingContext2D) => void): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) return Promise.reject(new Error('Canvas 2D is unavailable'));
-  drawShareCard(ctx, model);
+  draw(ctx);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
       else reject(new Error('Could not encode PNG'));
     }, 'image/png');
   });
+}
+
+export function renderShareCard(input: ShareCardInput): Promise<Blob> {
+  const model = buildShareCardModel(input);
+  return renderCanvas((ctx) => drawShareCard(ctx, model));
+}
+
+export function renderPassportShareCard(input: PassportShareInput): Promise<Blob> {
+  const model = buildPassportShareModel(input);
+  return renderCanvas((ctx) => drawPassportShareCard(ctx, model));
 }
 
 export type ShareOutcome = 'shared' | 'downloaded';
