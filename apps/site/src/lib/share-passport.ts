@@ -24,6 +24,13 @@ export interface ShareCurrentPassportOptions {
   readonly title: string;
 }
 
+/** 本地预览时也用 canonical 的域名，别把 127.0.0.1 印进分享卡。 */
+export function passportShareUrl(base: string): string {
+  const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href;
+  const origin = canonical ? new URL(canonical).origin : window.location.origin;
+  return new URL(`${base}/play/passport/`, origin).href;
+}
+
 export async function shareCurrentPassport(options: ShareCurrentPassportOptions): Promise<void> {
   const state = readInStorage();
   const slugs = state?.unlocked ?? [];
