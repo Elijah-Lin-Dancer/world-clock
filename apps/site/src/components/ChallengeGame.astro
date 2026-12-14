@@ -16,6 +16,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { allCitySlugs } from '@world-clock/tz-core';
 import { plainGraph } from '../lib/seo';
+import '../styles/achievement-toast.css';
 import { t, tf, messagesFor, type Lang, altPath } from '../i18n/ui';
 
 interface Props {
@@ -48,6 +49,20 @@ const clientKeys = [
   'play.shareDownloaded',
   'play.shareError',
   'play.shareNote',
+  'play.toastKicker',
+  'play.toastOne',
+  'play.toastMany',
+  'play.toastNote',
+  'play.toastShare',
+  'play.toastDismiss',
+  'passport.achFirst',
+  'passport.ach10',
+  'passport.ach50',
+  'passport.ach100',
+  'passport.ach250',
+  'passport.ach500',
+  'passport.achContinents',
+  'passport.achAll',
   'play.noscript',
   'play.empty',
 ] as const;
@@ -150,15 +165,58 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 
       <p class="mt-4 text-xs text-ink-faint" data-role="noscript-note">{t(lang, 'play.noscript')}</p>
     </main>
+
+    <div
+      class="achievement-toast"
+      data-role="achievement-toast"
+      data-show="0"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <span class="achievement-toast-mark" aria-hidden="true">✦</span>
+      <div class="achievement-toast-copy">
+        <p class="achievement-toast-kicker">{t(lang, 'play.toastKicker')}</p>
+        <p class="achievement-toast-title" data-role="toast-title"></p>
+        <p class="achievement-toast-note">{t(lang, 'play.toastNote')}</p>
+      </div>
+      <div class="achievement-toast-actions">
+        <button type="button" class="achievement-toast-share" data-role="toast-share">
+          {t(lang, 'play.toastShare')}
+        </button>
+        <button
+          type="button"
+          class="achievement-toast-dismiss"
+          data-role="toast-dismiss"
+          aria-label={t(lang, 'play.toastDismiss')}
+        >
+          ×
+        </button>
+      </div>
+    </div>
   </div>
 </BaseLayout>
 
 <script type="application/json" id="play-messages" set:html={JSON.stringify(clientMessages)} />
 
 <script>
-  import { zonedAt } from '@world-clock/tz-core';
+  import { zoneById, zonedAt } from '@world-clock/tz-core';
   import { dailyChallenges, explain, msUntilTomorrow, parseState, recordDaily, serializeState, unlockCity, STORAGE_KEY, todayKey } from '../lib/game';
-  import { buildShareCardModel, renderShareCard, saveShareCard } from '../lib/share-card';
+  import {
+    achievementDefinitions,
+    achievementKey,
+    freshAchievements,
+    readAchievementSeen,
+    writeAchievementSeen,
+  } from '../lib/achievements';
+  import { achievementEarned, passportProgress } from '../lib/passport';
+  import {
+    buildShareCardModel,
+    passportShareFileName,
+    renderPassportShareCard,
+    renderShareCard,
+    saveShareCard,
+  } from '../lib/share-card';
 
   type Lang = 'zh' | 'en';
 
@@ -190,6 +248,11 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     const againBtn = role<HTMLButtonElement>('again');
     const shareBtn = role<HTMLButtonElement>('share');
     const shareNote = role<HTMLElement>('share-note');
+    const toastEl = role('achievement-toast');
+    const toastTitleEl = role('toast-title');
+    const toastShareBtn = role<HTMLButtonElement>('toast-share');
+    const toastDismissBtn = role<HTMLButtonElement>('toast-dismiss');
+    const toastShareLabel = toastShareBtn?.textContent?.trim() ?? '';
     const cityCount = Number(root.dataset.cityCount ?? '309');
 
     const dayKey = todayKey();
@@ -212,6 +275,10 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     } catch {
       // 隐私模式：题目还是能答，只是不落盘
     }
+
+    /** 本轮开始时的城市快照；提示只报「这一轮新亮起」的徽章。 */
+    let achievementBaseline: readonly string[] = [...state.unlocked];
+    let achievementRun = 0;
 
     const persist = (): void => {
       try {
@@ -246,6 +313,139 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
       if (unlockedEl) unlockedEl.textContent = text;
       if (unlockedLink) unlockedLink.textContent = `→ ${text}`;
     };
+
+    let toastTimer: number | undefined;
+
+    const hideAchievementToast = (): void => {
+      window.clearTimeout(toastTimer);
+      if (toastEl) delete toastEl.dataset.show;
+    };
+
+    const showAchievementToast = (
+      fresh: readonly { kind: 'count' | 'continents'; target: number }[],
+    ): void => {
+      if (!toastEl || !toastTitleEl || fresh.length === 0) return;
+      const first = fresh[0];
+      const key =
+        first?.kind === 'continents'
+          ? 'passport.achContinents'
+          : first?.target === 1
+            ? 'passport.achFirst'
+            : first?.target === cityCount
+              ? 'passport.achAll'
+              : `passport.ach${first?.target ?? ''}`;
+      const single = messages[key] ? msg(key, { n: cityCount }) : null;
+      toastTitleEl.textContent =
+        fresh.length === 1 && single
+          ? single
+          : fresh.length === 1
+            ? msg('play.toastOne')
+            : msg('play.toastMany', { n: fresh.length });
+      toastEl.dataset.show = '1';
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(hideAchievementToast, 8000);
+    };
+
+    /**
+     * 只有结果页需要大洲数据时才懒加载 921 城表；不把全量城市塞进挑战页首屏。
+     * 缓存 Promise，避免结果页和提示分享各拉一次。
+     */
+    let continentIndexPromise: Promise<Map<string, string>> | null = null;
+    const continentIndex = (): Promise<Map<string, string>> => {
+      if (!continentIndexPromise) {
+        continentIndexPromise = import('@world-clock/tz-core/all-cities')
+          .then(({ allCities }) => {
+            const index = new Map<string, string>();
+            for (const city of allCities({ locale: lang })) {
+              const continent = zoneById(city.zone)?.continentCode;
+              if (continent) index.set(city.slug, continent);
+            }
+            return index;
+          })
+          .catch(() => {
+            continentIndexPromise = null;
+            return new Map<string, string>();
+          });
+      }
+      return continentIndexPromise;
+    };
+
+    const achievementSnapshot = async (slugs: readonly string[]) => {
+      const index = await continentIndex();
+      const known = slugs.filter((slug) => index.has(slug));
+      const progress = passportProgress(known, (slug) => index.get(slug));
+      const badges = achievementDefinitions(cityCount).map((definition) => ({
+        ...definition,
+        earned: achievementEarned(definition.kind, definition.target, progress),
+      }));
+      return { progress, badges };
+    };
+
+    const announceRunAchievements = async (run: number): Promise<void> => {
+      try {
+        const baseline = achievementBaseline;
+        const current = [...state.unlocked];
+        const before = await achievementSnapshot(baseline);
+        const after = await achievementSnapshot(current);
+        if (run !== achievementRun) return;
+        achievementBaseline = current;
+        const fresh = freshAchievements(before.badges, after.badges);
+        if (fresh.length === 0) return;
+        const stored = readAchievementSeen();
+        const seen = new Set(stored ?? []);
+        if (stored === null) {
+          // 第一次记录：把当前已获得的全部标记为看过，避免之后进护照页再补弹旧徽章。
+          for (const badge of after.badges) {
+            if (badge.earned) seen.add(achievementKey(badge));
+          }
+        } else {
+          for (const badge of fresh) seen.add(achievementKey(badge));
+        }
+        writeAchievementSeen([...seen]);
+        showAchievementToast(fresh);
+      } catch {
+        // 懒加载失败或存储不可用：结果页照常可用，提示不是必需功能。
+      }
+    };
+
+    const sharePassportCard = async (button: HTMLButtonElement, label: string): Promise<void> => {
+      if (button.disabled) return;
+      button.disabled = true;
+      button.textContent = msg('play.shareBusy');
+      try {
+        const snapshot = await achievementSnapshot([...state.unlocked]);
+        const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href;
+        const blob = await renderPassportShareCard({
+          lang,
+          date: dayKey,
+          stamped: snapshot.progress.cities,
+          total: cityCount,
+          continents: snapshot.progress.continents,
+          badges: snapshot.badges,
+          url: canonical || window.location.href,
+        });
+        const outcome = await saveShareCard(blob, passportShareFileName(dayKey), document.title);
+        if (shareNote) {
+          shareNote.textContent =
+            outcome === 'shared' ? msg('play.shareShared') : msg('play.shareDownloaded');
+          shareNote.className = 'mt-2 min-h-4 text-xs text-mint';
+        }
+        hideAchievementToast();
+      } catch {
+        if (shareNote) {
+          shareNote.textContent = msg('play.shareError');
+          shareNote.className = 'mt-2 min-h-4 text-xs text-amber';
+        }
+      } finally {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    };
+
+    toastShareBtn?.addEventListener('click', () => {
+      if (toastShareBtn) void sharePassportCard(toastShareBtn, toastShareLabel);
+    });
+    toastDismissBtn?.addEventListener('click', hideAchievementToast);
 
     const renderDots = (): void => {
       if (!dotsEl) return;
@@ -334,6 +534,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 
     const showResult = (): void => {
       if (!resultEl || !cardEl) return;
+      hideAchievementToast();
       cardEl.classList.add('hidden');
       resultEl.classList.remove('hidden');
       if (shareNote) {
@@ -361,6 +562,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
         tomorrow.textContent = msg('play.tomorrow', { time: h > 0 ? `${h}h ${mm}m` : `${mm}m` });
       }
       renderUnlocked();
+      const run = ++achievementRun;
+      void announceRunAchievements(run);
     };
 
     optionsEl?.addEventListener('click', (event) => {
@@ -415,6 +618,9 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     });
 
     againBtn?.addEventListener('click', () => {
+      achievementRun += 1;
+      achievementBaseline = [...state.unlocked];
+      hideAchievementToast();
       index = 0;
       correctCount = 0;
       streak = 0;
