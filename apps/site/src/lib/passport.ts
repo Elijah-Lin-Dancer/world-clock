@@ -13,6 +13,8 @@ export interface PassportCity {
   readonly slug: string;
   readonly city: string;
   readonly country: string;
+  /** 城市所在时区的大洲码（`AS`/`EU`/...）；构建期由 zoneById 注入 */
+  readonly continent?: string;
 }
 
 export interface PassportExport {
@@ -80,4 +82,33 @@ export function parsePassportExport(raw: string): GameState | null {
 /** 只统计当前版本城市表里存在的 slug；旧存档里可能残留已改名城市。 */
 export function knownStampCount(state: GameState, knownSlugs: ReadonlySet<string>): number {
   return uniqueUnlocked(state).filter((slug) => knownSlugs.has(slug)).length;
+}
+
+/** 护照页两组成就进度：城市数 + 去重后的大洲数。 */
+export interface PassportProgress {
+  readonly cities: number;
+  readonly continents: number;
+}
+
+export function passportProgress(
+  slugs: readonly string[],
+  continentOf: (slug: string) => string | undefined,
+): PassportProgress {
+  const continents = new Set<string>();
+  for (const slug of slugs) {
+    const code = continentOf(slug);
+    if (code) continents.add(code);
+  }
+  return { cities: slugs.length, continents: continents.size };
+}
+
+/** 徽章是否达成；`target <= 0` 一律视为未达成，避免脏数据误点亮。 */
+export function achievementEarned(
+  kind: 'count' | 'continents',
+  target: number,
+  progress: PassportProgress,
+): boolean {
+  if (!Number.isFinite(target) || target <= 0) return false;
+  const current = kind === 'continents' ? progress.continents : progress.cities;
+  return current >= target;
 }

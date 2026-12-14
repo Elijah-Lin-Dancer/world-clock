@@ -8,9 +8,10 @@
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from './ThemeToggle.astro';
+import { zoneById } from '@world-clock/tz-core';
 import { allCities } from '@world-clock/tz-core/all-cities';
 import { plainGraph } from '../lib/seo';
-import { t, type Lang, altPath } from '../i18n/ui';
+import { t, tf, type Lang, altPath } from '../i18n/ui';
 
 interface Props {
   lang: Lang;
@@ -18,9 +19,24 @@ interface Props {
 
 const { lang } = Astro.props;
 const base = lang === 'en' ? '' : '/zh';
-const cities = allCities({ locale: lang }).map(({ slug, city, country }) => ({ slug, city, country }));
+const cities = allCities({ locale: lang }).map(({ slug, city, country, zone }) => ({
+  slug,
+  city,
+  country,
+  continent: zoneById(zone)?.continentCode ?? '',
+}));
 const total = cities.length;
 const cityJson = JSON.stringify(cities).replace(/</g, '\\u003c');
+const milestones = [
+  { kind: 'count', target: 1, label: t(lang, 'passport.achFirst'), desc: t(lang, 'passport.achFirstDesc') },
+  { kind: 'count', target: 10, label: t(lang, 'passport.ach10'), desc: t(lang, 'passport.ach10Desc') },
+  { kind: 'count', target: 50, label: t(lang, 'passport.ach50'), desc: t(lang, 'passport.ach50Desc') },
+  { kind: 'count', target: 100, label: t(lang, 'passport.ach100'), desc: t(lang, 'passport.ach100Desc') },
+  { kind: 'count', target: 250, label: t(lang, 'passport.ach250'), desc: t(lang, 'passport.ach250Desc') },
+  { kind: 'count', target: 500, label: t(lang, 'passport.ach500'), desc: t(lang, 'passport.ach500Desc') },
+  { kind: 'continents', target: 5, label: t(lang, 'passport.achContinents'), desc: t(lang, 'passport.achContinentsDesc') },
+  { kind: 'count', target: total, label: tf(lang, 'passport.achAll', { n: total }), desc: t(lang, 'passport.achAllDesc') },
+] as const;
 const title = `${t(lang, 'passport.title')} — ${t(lang, 'site.title')}`;
 const description = t(lang, 'passport.sub');
 const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
@@ -37,6 +53,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     data-exported={t(lang, 'passport.exported')}
     data-import-error={t(lang, 'passport.importError')}
     data-storage-error={t(lang, 'passport.storageError')}
+    data-earned={t(lang, 'passport.earned')}
+    data-locked={t(lang, 'passport.locked')}
   >
     <header class="flex items-center justify-between gap-3">
       <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
@@ -133,6 +151,33 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
         </aside>
       </section>
 
+      <section class="mt-10 sm:mt-14" aria-labelledby="milestones-label">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+          <h2 class="label text-mint" id="milestones-label">{t(lang, 'passport.achievements')}</h2>
+          <span class="text-xs text-ink-faint">{t(lang, 'passport.achievementsNote')}</span>
+        </div>
+
+        <div class="achievement-grid mt-4">
+          {milestones.map((milestone) => (
+            <article
+              class="passport-achievement"
+              data-achievement
+              data-kind={milestone.kind}
+              data-target={milestone.target}
+            >
+              <span class="achievement-mark" aria-hidden="true">
+                {milestone.kind === 'continents' ? '5' : milestone.target}
+              </span>
+              <div class="min-w-0">
+                <h3 class="achievement-label">{milestone.label}</h3>
+                <p class="achievement-desc">{milestone.desc}</p>
+                <p class="achievement-state" data-role="achievement-state">{t(lang, 'passport.locked')}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <section class="mt-10 sm:mt-14">
         <div class="flex items-baseline justify-between gap-3 border-b border-line pb-3">
           <h2 class="label text-mint">{t(lang, 'passport.stamps')}</h2>
@@ -166,9 +211,11 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 <script>
   import { parseState, serializeState, STORAGE_KEY, todayKey } from '../lib/game-storage';
   import {
+    achievementEarned,
     mergeStates,
     parsePassportExport,
     passportFileName,
+    passportProgress,
     serializePassportExport,
     uniqueUnlocked,
   } from '../lib/passport';
@@ -177,6 +224,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     slug: string;
     city: string;
     country: string;
+    continent?: string;
   }
 
   const root = document.getElementById('passport');
@@ -198,6 +246,9 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     const importBtn = root.querySelector<HTMLButtonElement>('[data-role="import-trigger"]');
     const importInput = root.querySelector<HTMLInputElement>('[data-role="import"]');
     const noscriptEl = root.querySelector<HTMLElement>('[data-role="noscript"]');
+    const achievementEls = [...root.querySelectorAll<HTMLElement>('[data-achievement]')];
+    const earnedLabel = root.dataset.earned ?? '';
+    const lockedLabel = root.dataset.locked ?? '';
 
     let state = parseState(null);
     let storageOk = true;
@@ -233,8 +284,27 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 
     const tilts = ['-1.2deg', '1.4deg', '-0.6deg', '1.8deg', '-1.6deg', '0.8deg', '-0.2deg'];
 
+    /** 成就全部由已经盖章的城市派生，导入/合并后跟着 render 一起重算。 */
+    const renderAchievements = (slugs: readonly string[]): void => {
+      const progress = passportProgress(slugs, (slug) => cityBySlug.get(slug)?.continent);
+      for (const el of achievementEls) {
+        const kind = el.dataset.kind === 'continents' ? 'continents' : 'count';
+        const target = Number(el.dataset.target ?? '0');
+        const earned = achievementEarned(kind, target, progress);
+        const current = kind === 'continents' ? progress.continents : progress.cities;
+        el.classList.toggle('is-earned', earned);
+        const state = el.querySelector<HTMLElement>('[data-role="achievement-state"]');
+        if (state) {
+          state.textContent = earned
+            ? earnedLabel
+            : `${Math.min(current, target)} / ${target} · ${lockedLabel}`;
+        }
+      }
+    };
+
     const render = (): void => {
       const slugs = visibleSlugs();
+      renderAchievements(slugs);
       if (countEl) countEl.textContent = String(slugs.length);
       if (sectionCountEl) sectionCountEl.textContent = slugs.length > 0 ? `${slugs.length} / ${total}` : '';
       if (barEl) barEl.style.width = total > 0 ? `${Math.min(100, (slugs.length / total) * 100)}%` : '0%';
@@ -360,6 +430,84 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     border-radius: inherit;
     background: linear-gradient(90deg, var(--color-mint), color-mix(in srgb, var(--color-mint) 55%, #7fa8ff));
     transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .achievement-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.7rem;
+  }
+  .passport-achievement {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.8rem 0.85rem;
+    border: 1px dashed color-mix(in srgb, var(--color-line) 88%, transparent);
+    border-radius: 0.85rem;
+    background: color-mix(in srgb, var(--color-ink) 2%, transparent);
+    opacity: 0.72;
+    transition:
+      opacity 180ms ease,
+      border-color 180ms ease,
+      background-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .passport-achievement.is-earned {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--color-mint) 40%, var(--color-line));
+    background: color-mix(in srgb, var(--color-mint) 6%, transparent);
+    opacity: 1;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-mint) 10%, transparent);
+  }
+  .achievement-mark {
+    display: grid;
+    width: 2.35rem;
+    height: 2.35rem;
+    flex: none;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--color-line) 90%, transparent);
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+    color: var(--color-ink-faint);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.62rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    transition:
+      color 180ms ease,
+      border-color 180ms ease,
+      background-color 180ms ease,
+      transform 180ms ease;
+  }
+  .passport-achievement.is-earned .achievement-mark {
+    border-color: color-mix(in srgb, var(--color-mint) 56%, transparent);
+    background: color-mix(in srgb, var(--color-mint) 12%, transparent);
+    color: var(--color-mint);
+    transform: rotate(-6deg);
+  }
+  .achievement-label {
+    margin: 0;
+    color: var(--color-ink);
+    font-size: 0.84rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .achievement-desc {
+    margin: 0.12rem 0 0;
+    color: var(--color-ink-faint);
+    font-size: 0.66rem;
+    line-height: 1.35;
+  }
+  .achievement-state {
+    margin: 0.32rem 0 0;
+    color: var(--color-ink-faint);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.54rem;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .passport-achievement.is-earned .achievement-state {
+    color: var(--color-mint);
   }
 
   .passport-cover {
@@ -528,12 +676,23 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
 
   @media (prefers-reduced-motion: reduce) {
     .passport-meter > span,
-    .passport-stamp {
+    .passport-stamp,
+    .passport-achievement,
+    .achievement-mark {
       transition: none;
+    }
+    .passport-achievement.is-earned .achievement-mark {
+      transform: none;
     }
     .passport-stamp,
     .passport-stamp:hover {
       transform: none;
+    }
+  }
+
+  @media (max-width: 56rem) {
+    .achievement-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
