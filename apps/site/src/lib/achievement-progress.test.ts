@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { achievementKey } from './achievements';
-import { achievementLabelKey, achievementSnapshot } from './achievement-progress';
+import { achievementLabelKey, achievementSnapshot, badgeProgress } from './achievement-progress';
 
 describe('achievement snapshot for tool pages', () => {
   it('counts cities and continents from the same slugs as the passport', () => {
@@ -48,5 +48,39 @@ describe('achievement labels', () => {
       'passport.achContinents',
     );
     expect(achievementLabelKey({ kind: 'count', target: 921 }, 921)).toBe('passport.achAll');
+  });
+});
+
+describe('badgeProgress', () => {
+  it('counts cities for count badges and continents for the continents badge', () => {
+    const progress = { cities: 12, continents: 3 };
+    expect(badgeProgress({ kind: 'count', target: 50 }, progress)).toEqual({
+      current: 12,
+      target: 50,
+      gap: 38,
+      ratio: 0.24,
+    });
+    expect(badgeProgress({ kind: 'continents', target: 5 }, progress)).toEqual({
+      current: 3,
+      target: 5,
+      gap: 2,
+      ratio: 0.6,
+    });
+  });
+
+  it('caps the ratio at 1 and the gap at 0 once earned', () => {
+    const view = badgeProgress({ kind: 'count', target: 10 }, { cities: 40, continents: 4 });
+    expect(view.gap).toBe(0);
+    expect(view.ratio).toBe(1);
+    expect(view.current).toBe(40);
+  });
+
+  it('treats a missing target as zero progress instead of dividing by zero', () => {
+    expect(badgeProgress({ kind: 'count', target: 0 }, { cities: 9, continents: 2 })).toEqual({
+      current: 0,
+      target: 0,
+      gap: 0,
+      ratio: 0,
+    });
   });
 });

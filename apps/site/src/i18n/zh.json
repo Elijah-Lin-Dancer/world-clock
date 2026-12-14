@@ -428,6 +428,7 @@
   "passport.achievementsNote": "从印章自动计算，不需要额外保存。",
   "passport.earned": "已获得",
   "passport.locked": "未解锁",
+  "passport.badgeGap": "还差 {gap}",
   "passport.achFirst": "第一枚印章",
   "passport.achFirstDesc": "旅程开始。",
   "passport.ach10": "10 座城市",

@@ -14,7 +14,7 @@
 | 仓库 | <https://github.com/Elijah-Lin-Dancer/world-clock> |
 | 技术栈 | Astro 7 静态站 + TypeScript + pnpm workspace + 自绘 WebGL（无 three.js）+ Cloudflare Workers |
 | 规模 | 2754 个静态页（中英各半；可索引 2750）· 921 城 · 317 时区 · 17 国 · 59 篇指南 |
-| 健康度 | 测试 **587 条全绿**（tz-core 215 + site 372，56 个文件）；CI 五步全过；构建稳定 |
+| 健康度 | 测试 **591 条全绿**（tz-core 215 + site 376，56 个文件）；CI 五步全过；构建稳定 |
 | 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器直接输出可粘贴文本 |
 | 文档 | `README.md`（现状）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（17 篇 ADR） |
 
@@ -34,7 +34,7 @@
 
 ```bash
 pnpm install        # 装依赖（workspace 3 个包）
-pnpm test           # 587 条测试，应全绿
+pnpm test           # 591 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
 pnpm build          # 产物在 apps/site/dist，应报 2755 页（含 404）
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
@@ -125,7 +125,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 
 ### 4.1 测试怎么用
 
-587 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
+591 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
 
 | 测试文件 | 钉住什么 |
 |---|---|
@@ -133,7 +133,7 @@ docs/                立项、计划、验收标准、17 篇 ADR、真机复核�
 | `card-theme.test.ts` | `.card` 必须有底色与分主题投影、嵌套卡规则 |
 | `globe-labels.test.ts` | 标签几何（含 9px 错位回归）、不出界硬约束、预算分档 |
 | `earth-labels.test.ts` | `/earth/` 标签避让纯函数的 8 条行为 |
-| `city-passport.test.ts` | 零印章整条隐藏、徽章与护照页同源、「下一枚」推算、说明行去重与三种操作接线 |
+| `city-passport.test.ts` | 零印章整条隐藏、徽章与护照页同源、「下一枚」推算、说明行去重与三种操作接线、护照页徽章的「还差多少」与细进度条 |
 | 其余 | tz-core 时区运算、i18n 完整性、各页面逻辑 |
 
 **改 shader 或 CSS 前先跑相关测试**；若你的改动是刻意的视觉决策，走 ADR 并同步更新断言，不要直接删测试。

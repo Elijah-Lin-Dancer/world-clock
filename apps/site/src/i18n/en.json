@@ -428,6 +428,7 @@
   "passport.achievementsNote": "Earned from stamps — nothing extra to save.",
   "passport.earned": "Earned",
   "passport.locked": "Locked",
+  "passport.badgeGap": "{gap} to go",
   "passport.achFirst": "First stamp",
   "passport.achFirstDesc": "The journey begins.",
   "passport.ach10": "10 cities",

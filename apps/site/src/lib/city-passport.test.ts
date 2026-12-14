@@ -103,6 +103,7 @@ describe('进度轨组件接线', () => {
   const rail = readFileSync(join(SITE, 'src/components/PassportRail.astro'), 'utf8');
   const cityIndex = readFileSync(join(SITE, 'src/components/CityIndex.astro'), 'utf8');
   const mount = readFileSync(join(SITE, 'src/lib/passport-rail.ts'), 'utf8');
+  const passportPage = readFileSync(join(SITE, 'src/components/PassportPage.astro'), 'utf8');
 
   it('组件自带 8 枚徽章骨架、计数位与护照入口', () => {
     expect(rail).toContain('data-role="passport-rail"');
@@ -149,6 +150,16 @@ describe('进度轨组件接线', () => {
     expect(rail).toContain('<button');
     // 页脚那条是回执，不该多出可点元素与说明行
     expect(rail).toMatch(/variant === 'card' && \(\s*<p class="passport-rail-detail"/);
+  });
+
+  it('护照页的徽章用同一个 badgeProgress：显示「还差多少」并画细进度条', () => {
+    expect(passportPage).toContain("from '../lib/achievement-progress'");
+    expect(passportPage).toContain('badgeProgress(badge, progress)');
+    expect(passportPage).toContain('data-role="achievement-meter"');
+    expect(passportPage).toContain('data-badge-gap={t(lang, \'passport.badgeGap\')}');
+    // 数字与「还差」分两段，窄屏只在段间断行
+    expect(passportPage).toContain('data-role="achievement-count"');
+    expect(passportPage).toContain('data-role="achievement-note"');
   });
 
   it('说明行不重复名称：描述已包含名称时省掉描述', () => {

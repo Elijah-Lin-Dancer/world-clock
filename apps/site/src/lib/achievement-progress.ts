@@ -33,6 +33,34 @@ export function achievementSnapshot(
   return { progress, badges };
 }
 
+export interface BadgeProgressView {
+  /** 当前进度（城市数或大洲数） */
+  readonly current: number;
+  /** 这枚徽章的目标 */
+  readonly target: number;
+  /** 还差多少，已达成时为 0 */
+  readonly gap: number;
+  /** 0–1，只用于画进度条 */
+  readonly ratio: number;
+}
+
+/**
+ * 一枚徽章的进度。收集卡的说明行、护照页的徽章格、将来的任何入口
+ * 都从这里取数，免得某处又自己写一遍「大洲算 continents」。
+ */
+export function badgeProgress(badge: AchievementKey, progress: PassportProgress): BadgeProgressView {
+  if (!Number.isFinite(badge.target) || badge.target <= 0) {
+    return { current: 0, target: 0, gap: 0, ratio: 0 };
+  }
+  const current = badge.kind === 'continents' ? progress.continents : progress.cities;
+  return {
+    current,
+    target: badge.target,
+    gap: Math.max(0, badge.target - current),
+    ratio: Math.min(1, Math.max(0, current / badge.target)),
+  };
+}
+
 /** 返回 i18n 键；调用方负责补 `{n}` 和本地化。 */
 export function achievementLabelKey(badge: AchievementKey, total: number): string {
   if (badge.kind === 'continents') return 'passport.achContinents';

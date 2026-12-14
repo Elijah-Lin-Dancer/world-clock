@@ -10,6 +10,7 @@
  *
  * 这个文件必须保持「薄」：它会被打进入口 chunk，静态依赖只有类型。
  */
+import type { BadgeProgressView } from './achievement-progress';
 import type { CityPassportStrip } from './city-passport';
 import type { AchievementView } from './achievements';
 
@@ -37,6 +38,7 @@ function fill(template: string, vars: Readonly<Record<string, string | number>>)
 }
 
 type LabelKey = (badge: AchievementView, total: number) => string;
+type ProgressOf = (badge: AchievementView, progress: { cities: number; continents: number }) => BadgeProgressView;
 
 function paint(
   root: HTMLElement,
@@ -44,6 +46,7 @@ function paint(
   messages: Readonly<Record<string, string>>,
   total: number,
   labelKey: LabelKey,
+  progressOf: ProgressOf,
 ): void {
   for (const mark of root.querySelectorAll<HTMLElement>('[data-role="passport-badges"] .passport-rail-badge')) {
     const kind = mark.dataset.kind;
@@ -79,7 +82,7 @@ function paint(
   }
 
   const detail = root.querySelector<HTMLElement>('[data-role="passport-detail"]');
-  if (detail) wireBadgeDetail(root, detail, strip, messages, total, labelKey);
+  if (detail) wireBadgeDetail(root, detail, strip, messages, total, labelKey, progressOf);
 
   root.hidden = false;
 }
@@ -116,9 +119,9 @@ export function composeBadgeDetail(label: string, desc: string, state: string): 
 }
 
 /** 徽章进度：城市数或大洲数，写成「12 / 50」。 */
-function badgeProgress(badge: AchievementView, strip: CityPassportStrip): string {
-  const current = badge.kind === 'continents' ? strip.continents : strip.cities;
-  return `${current} / ${badge.target}`;
+function progressText(badge: AchievementView, strip: CityPassportStrip, progressOf: ProgressOf): string {
+  const { current, target } = progressOf(badge, strip);
+  return `${current} / ${target}`;
 }
 
 /**
@@ -135,6 +138,7 @@ function wireBadgeDetail(
   messages: Readonly<Record<string, string>>,
   total: number,
   labelKey: LabelKey,
+  progressOf: ProgressOf,
 ): void {
   const buttons = root.querySelectorAll<HTMLElement>('[data-role="passport-badges"] .passport-rail-badge');
   const detailKey = detail.id;
@@ -150,8 +154,8 @@ function wireBadgeDetail(
   const show = (badge: AchievementView, button: HTMLElement): void => {
     const desc = messages[`${labelKey(badge, total)}Desc`] ?? '';
     const state = badge.earned
-      ? `${badgeProgress(badge, strip)} · ${messages['passport.railEarned'] ?? ''}`.trim()
-      : badgeProgress(badge, strip);
+      ? `${progressText(badge, strip, progressOf)} · ${messages['passport.railEarned'] ?? ''}`.trim()
+      : progressText(badge, strip, progressOf);
     detail.textContent = composeBadgeDetail(badgeLabel(badge, messages, total, labelKey), desc, state);
     for (const other of buttons) other.removeAttribute('data-active');
     button.dataset.active = '1';
@@ -235,7 +239,7 @@ export async function mountPassportRail(options: PassportRailOptions): Promise<v
     // 零印章：整条不出现。空进度对第一次来的人只是噪音。
     if (slugs.length === 0) return;
 
-    const { achievementLabelKey, cityPassportStrip } = await import('./city-passport');
+    const { achievementLabelKey, badgeProgress, cityPassportStrip } = await import('./city-passport');
 
     let continentOf = options.continentOf;
     if (!continentOf) {
@@ -251,7 +255,7 @@ export async function mountPassportRail(options: PassportRailOptions): Promise<v
 
     const strip = cityPassportStrip(total, slugs, continentOf);
     if (!strip) return;
-    paint(root, strip, messages, total, achievementLabelKey);
+    paint(root, strip, messages, total, achievementLabelKey, badgeProgress);
   } catch {
     // 隐私模式、旧存档、懒加载失败：保持隐藏。缺一条进度，好过报一个错数字。
   }
