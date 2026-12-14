@@ -45,9 +45,23 @@ describe('城市护照页', () => {
 
   it('首页 dock 加入城市也算「比过」，会写进同一本护照', () => {
     const home = read('components/GlobeHome.astro');
-    expect(home).toContain("import { unlockInStorage } from '../lib/game-storage'");
+    expect(home).toContain("import { readInStorage, unlockInStorage } from '../lib/game-storage'");
     expect(home).toContain('markSlugsUnlocked');
     expect(home).toContain('unlockInStorage(slug)');
+  });
+
+  it('首页与城市时钟都在真实加城后给里程碑轻提示，并能直接分享', () => {
+    const home = read('components/GlobeHome.astro');
+    expect(home).toContain('data-role="dock-milestone"');
+    expect(home).toContain('announceHomeAchievements');
+    expect(home).toContain('shareDockMilestone');
+    expect(home).toContain("import('../lib/share-passport')");
+
+    const clock = read('components/ClockApp.astro');
+    expect(clock).toContain('data-role="clock-milestone"');
+    expect(clock).toContain('syncGlobe(true)');
+    expect(clock).toContain('announceClockAchievements');
+    expect(clock).toContain("import('../lib/share-passport')");
   });
 
   it('护照页渲染成就，并从构建期城市表带大洲码', () => {
