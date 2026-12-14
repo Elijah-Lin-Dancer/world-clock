@@ -86,6 +86,14 @@ describe('visitorView', () => {
     expect(v.withinWork).toBe(true);
     expect(v.verdict).toBe('ok');
   });
+
+  it('跨到上班前的 05:00–10:00：有交集但没整段落在工作时段 → partial', () => {
+    const slot = { start: Date.UTC(2026, 0, 15, 5, 0), end: Date.UTC(2026, 0, 15, 10, 0) };
+    const v = visitorView(slot, 'Europe/London', work918);
+    expect(v.withinWork).toBe(true);
+    expect(v.fullyWithin).toBe(false);
+    expect(v.verdict).toBe('partial');
+  });
 });
 
 describe('shareQuery / parsePick', () => {

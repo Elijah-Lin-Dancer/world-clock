@@ -25,8 +25,10 @@ export interface VisitorView {
   readonly endDate: string;
   /** 时段与访客工作时段是否有交集 */
   readonly withinWork: boolean;
-  /** 方向判定：ok=有交集；early=比上班早；late=比下班晚 */
-  readonly verdict: 'ok' | 'early' | 'late';
+  /** 整段都在访客工作时段内（比「有交集」更严） */
+  readonly fullyWithin: boolean;
+  /** ok=整段在上班时间；partial=有一部分落在工作时间外；early=比上班早；late=比下班晚 */
+  readonly verdict: 'ok' | 'partial' | 'early' | 'late';
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -70,16 +72,21 @@ export function visitorView(
   const endDate = ymdOf(endT);
 
   let withinWork = false;
+  let fullyWithin = false;
+  const startMinute = startT.hour * 60 + startT.minute;
+  const endMinute = endT.hour * 60 + endT.minute;
   for (const day of new Set([startDate, endDate])) {
     const piece = workPiece(visitorZone, day, visitorWork);
     if (Math.min(slot.end, piece.end) > Math.max(slot.start, piece.start)) withinWork = true;
   }
-
-  let verdict: VisitorView['verdict'] = 'ok';
-  if (!withinWork) {
-    const startMinute = startT.hour * 60 + startT.minute;
-    verdict = startMinute < visitorWork.startMinute ? 'early' : 'late';
+  if (startDate === endDate && endMinute > startMinute) {
+    fullyWithin = startMinute >= visitorWork.startMinute && endMinute <= visitorWork.endMinute;
   }
+
+  let verdict: VisitorView['verdict'];
+  if (fullyWithin) verdict = 'ok';
+  else if (withinWork) verdict = 'partial';
+  else verdict = startMinute < visitorWork.startMinute ? 'early' : 'late';
 
   return {
     zone: visitorZone,
@@ -88,6 +95,7 @@ export function visitorView(
     startDate,
     endDate,
     withinWork,
+    fullyWithin,
     verdict,
   };
 }

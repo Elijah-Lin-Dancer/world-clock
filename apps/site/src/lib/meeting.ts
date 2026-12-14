@@ -73,6 +73,58 @@ const ymd = (zone: string, instant: number): string => {
   return `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
 };
 
+type Wall = { year: number; month: number; day: number; hour: number; minute: number };
+
+const hm = (t: Wall): string => `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
+const sameDate = (a: Wall, b: Wall): boolean => a.year === b.year && a.month === b.month && a.day === b.day;
+
+/** 一条窗口在每位参与者当地的起止；`work` 只用来判断「是否在上班」。 */
+function peopleOf(
+  zones: readonly string[],
+  names: readonly string[],
+  slot: { readonly start: number; readonly end: number },
+  work: WorkHours,
+): SlotPerson[] {
+  return zones.map((zone, i) => {
+    const s: Wall = zonedAt(asZoneId(zone), asInstant(slot.start)).local;
+    const e: Wall = zonedAt(asZoneId(zone), asInstant(slot.end)).local;
+    const startMinute = s.hour * 60 + s.minute;
+    const endMinute = e.hour * 60 + e.minute;
+    return {
+      zone,
+      name: names[i] ?? zone,
+      startHM: hm(s),
+      endHM: hm(e),
+      nextDay: !sameDate(s, e),
+      // 整段都落在工作时段内才算「不迁就」；只擦到一角仍标琥珀色
+      inWorkHours:
+        sameDate(s, e) && startMinute >= work.startMinute && endMinute <= work.endMinute,
+    };
+  });
+}
+
+/** 排序：在上班的人更多 → 更长 → 更早。 */
+function compareSlots(a: MeetingSlot, b: MeetingSlot): number {
+  const inWork = (s: MeetingSlot): number => s.people.filter((p) => p.inWorkHours).length;
+  const byWork = inWork(b) - inWork(a);
+  if (byWork !== 0) return byWork;
+  const byMinutes = b.minutes - a.minutes;
+  if (byMinutes !== 0) return byMinutes;
+  return a.start - b.start;
+}
+
+/**
+ * 默认推荐哪一段：先看「在上班的人」有几个，再看时长，最后取更早的一段。
+ * 严格模式里所有人都工作时间，于是退化成「最长的一段」——口径简单、可解释。
+ */
+function bestSlotIndex(slots: readonly MeetingSlot[]): number {
+  let best = -1;
+  slots.forEach((slot, i) => {
+    if (best < 0 || compareSlots(slot, slots[best]!) < 0) best = i;
+  });
+  return best;
+}
+
 export interface AxisBand {
   /** 在 0–100 轴上的起止百分比 */
   readonly startPct: number;
@@ -87,6 +139,19 @@ export interface MeetingRow {
   readonly bands: readonly AxisBand[];
 }
 
+/** 某个窗口在一位参与者当地的样子。 */
+export interface SlotPerson {
+  readonly zone: string;
+  readonly name: string;
+  /** 当地起止（24 小时制，HH:MM） */
+  readonly startHM: string;
+  readonly endHM: string;
+  /** 结束落在当地次日（跨午夜） */
+  readonly nextDay: boolean;
+  /** 整段都落在该地工作时段内（清醒兜底时用来标「要迁就」） */
+  readonly inWorkHours: boolean;
+}
+
 export interface MeetingSlot {
   readonly minutes: number;
   /** 可直接粘贴的整段文本 */
@@ -96,6 +161,8 @@ export interface MeetingSlot {
   /** 起止绝对时刻（毫秒）——访客本地视图（meeting-share）要用它投影 */
   readonly start: number;
   readonly end: number;
+  /** 逐城的当地起止，供「一眼看清谁几点开会」的紧凑卡片用 */
+  readonly people: readonly SlotPerson[];
 }
 
 export interface MeetingModel {
@@ -103,6 +170,16 @@ export interface MeetingModel {
   readonly axisEnd: number;
   readonly rows: readonly MeetingRow[];
   readonly slots: readonly MeetingSlot[];
+  /**
+   * 默认推荐哪一个窗口（`slots` 下标；无窗口为 -1）。
+   * 排序口径：先比落在工作时段的人数，再比时长，最后取更早的一段。
+   */
+  readonly bestIndex: number;
+  /**
+   * 严格工作时间没有交集时的兜底：所有人 07:00–23:00 都醒着的窗口。
+   * 有严格窗口时为空。
+   */
+  readonly awake: readonly MeetingSlot[];
   /** 无重叠且只有两座城市时，可直接粘贴的「为什么错开」文本；多城为空 */
   readonly gap: string;
   readonly ics: string;
@@ -168,7 +245,7 @@ export function meetingModel(args: {
   const rawSlots: readonly OverlapSlot[] = zones.length >= 2
     ? findOverlap({ zones, date, anchorZone: args.anchorZone, work })
     : [];
-  const slots: MeetingSlot[] = rawSlots.map((slot) => ({
+  const toSlot = (slot: OverlapSlot): MeetingSlot => ({
     minutes: slot.minutes,
     text: formatSlot(slot, {
       locale: lang,
@@ -179,13 +256,25 @@ export function meetingModel(args: {
     endPct: pct(slot.end),
     start: slot.start,
     end: slot.end,
-  }));
+    people: peopleOf(zones, names, slot, work),
+  });
+  const slots: MeetingSlot[] = rawSlots.map(toSlot);
+
+  // 工作时间完全碰不上时，退一步找「都醒着」的窗口——三城以上同样适用。
+  // 这里的 people.inWorkHours 按用户设的工作段判断，界面据此标出谁要迁就。
+  const awake: MeetingSlot[] = slots.length === 0 && zones.length >= 2
+    ? findOverlap({ zones, date, anchorZone: args.anchorZone, work: AWAKE })
+        .map(toSlot)
+        .sort(compareSlots)
+    : [];
 
   return {
     axisStart,
     axisEnd,
     rows,
     slots,
+    bestIndex: bestSlotIndex(slots),
+    awake,
     gap: rawSlots.length === 0 && zones.length === 2
       ? formatGap({
           spans: zones.map((zone) => spanOf(zone, date, work)),
