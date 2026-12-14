@@ -64,6 +64,8 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     data-earned={t(lang, 'passport.earned')}
     data-locked={t(lang, 'passport.locked')}
     data-badge-gap={t(lang, 'passport.badgeGap')}
+    data-next={t(lang, 'passport.railNext')}
+    data-next-done={t(lang, 'passport.railDone')}
     data-share={t(lang, 'passport.share')}
     data-share-busy={t(lang, 'passport.shareBusy')}
     data-share-shared={t(lang, 'passport.shareShared')}
@@ -116,6 +118,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
             <div class="passport-meter mt-4" aria-hidden="true">
               <span data-role="bar"></span>
             </div>
+            <p class="passport-next" data-role="passport-next"></p>
             <p class="mt-3 text-xs leading-relaxed text-ink-faint">{t(lang, 'passport.progressNote')}</p>
             <p class="mt-2 min-h-5 text-xs" data-role="status" aria-live="polite"></p>
           </div>
@@ -335,6 +338,9 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     const lockedLabel = root.dataset.locked ?? '';
     /** 「还差 N」模板；JS 没跑起来时退回 locked 字样 */
     const gapTemplate = root.dataset.badgeGap ?? '';
+    const nextEl = root.querySelector<HTMLElement>('[data-role="passport-next"]');
+    const nextTemplate = root.dataset.next ?? '';
+    const nextDone = root.dataset.nextDone ?? '';
     const shareLabel = root.dataset.share ?? '';
     const shareBusy = root.dataset.shareBusy ?? '';
     const toastShareLabel = toastShareBtn?.textContent?.trim() ?? '';
@@ -415,6 +421,19 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
         }
         const meter = el.querySelector<HTMLElement>('[data-role="achievement-meter"] > span');
         if (meter) meter.style.width = `${(badge.earned ? 1 : ratio) * 100}%`;
+      }
+
+      // 顶部那条：下一枚徽章叫什么、还差多少，和收集卡同一套 badgeProgress
+      if (nextEl) {
+        const next = badges.find((entry) => !entry.earned);
+        if (!next) {
+          nextEl.textContent = nextDone;
+        } else {
+          const { gap } = badgeProgress(next, progress);
+          nextEl.textContent = nextTemplate
+            .replace('{label}', next.label)
+            .replace('{gap}', String(gap));
+        }
       }
     };
 
@@ -720,6 +739,31 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
   .passport-achievement.is-earned .achievement-state {
     color: var(--color-mint);
   }
+  /* 顶部「下一枚」：给这本地图册一个下一步，而不是只报一个分数 */
+  .passport-next {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin: 0.7rem 0 0;
+    color: color-mix(in srgb, var(--color-mint) 52%, var(--color-ink-dim));
+    font-size: 0.74rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+  }
+  .passport-next::before {
+    content: '';
+    width: 0.28rem;
+    height: 0.28rem;
+    flex: none;
+    align-self: center;
+    border-radius: 9999px;
+    background: var(--color-mint);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-mint) 65%, transparent);
+  }
+  .passport-next:empty {
+    display: none;
+  }
+
   /* 每枚徽章自己的细进度条：未点亮也告诉你走到哪了 */
   .achievement-meter {
     display: block;
