@@ -8,6 +8,7 @@
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from './ThemeToggle.astro';
+import { SITE_URL } from '../config';
 import { zoneById } from '@world-clock/tz-core';
 import { allCities } from '@world-clock/tz-core/all-cities';
 import { plainGraph } from '../lib/seo';
@@ -19,6 +20,7 @@ interface Props {
 
 const { lang } = Astro.props;
 const base = lang === 'en' ? '' : '/zh';
+const shareUrl = new URL(`${base}/play/passport/`, SITE_URL).href;
 const cities = allCities({ locale: lang }).map(({ slug, city, country, zone }) => ({
   slug,
   city,
@@ -55,6 +57,13 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     data-storage-error={t(lang, 'passport.storageError')}
     data-earned={t(lang, 'passport.earned')}
     data-locked={t(lang, 'passport.locked')}
+    data-share={t(lang, 'passport.share')}
+    data-share-busy={t(lang, 'passport.shareBusy')}
+    data-share-shared={t(lang, 'passport.shareShared')}
+    data-share-downloaded={t(lang, 'passport.shareDownloaded')}
+    data-share-error={t(lang, 'passport.shareError')}
+    data-title={t(lang, 'passport.title')}
+    data-share-url={shareUrl}
   >
     <header class="flex items-center justify-between gap-3">
       <a href={`${base}/`} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
@@ -137,7 +146,15 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
               data-role="import"
               aria-label={t(lang, 'passport.import')}
             />
+            <button
+              type="button"
+              class="rounded-xl border border-mint/40 bg-mint/10 px-4 py-2 text-sm text-mint transition-colors hover:border-mint/70 hover:bg-mint/15 disabled:cursor-wait disabled:opacity-50"
+              data-role="share"
+            >
+              {t(lang, 'passport.share')}
+            </button>
           </div>
+          <p class="mt-2 text-xs text-ink-faint">{t(lang, 'passport.shareNote')}</p>
         </div>
 
         <aside class="passport-cover" aria-hidden="true">
@@ -219,6 +236,7 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     serializePassportExport,
     uniqueUnlocked,
   } from '../lib/passport';
+  import { passportShareFileName, renderPassportShareCard, saveShareCard } from '../lib/share-card';
 
   interface City {
     slug: string;
@@ -245,10 +263,13 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     const exportBtn = root.querySelector<HTMLButtonElement>('[data-role="export"]');
     const importBtn = root.querySelector<HTMLButtonElement>('[data-role="import-trigger"]');
     const importInput = root.querySelector<HTMLInputElement>('[data-role="import"]');
+    const shareBtn = root.querySelector<HTMLButtonElement>('[data-role="share"]');
     const noscriptEl = root.querySelector<HTMLElement>('[data-role="noscript"]');
     const achievementEls = [...root.querySelectorAll<HTMLElement>('[data-achievement]')];
     const earnedLabel = root.dataset.earned ?? '';
     const lockedLabel = root.dataset.locked ?? '';
+    const shareLabel = root.dataset.share ?? '';
+    const shareBusy = root.dataset.shareBusy ?? '';
 
     let state = parseState(null);
     let storageOk = true;
@@ -285,19 +306,28 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     const tilts = ['-1.2deg', '1.4deg', '-0.6deg', '1.8deg', '-1.6deg', '0.8deg', '-0.2deg'];
 
     /** 成就全部由已经盖章的城市派生，导入/合并后跟着 render 一起重算。 */
-    const renderAchievements = (slugs: readonly string[]): void => {
+    const achievementBadges = (slugs: readonly string[]) => {
       const progress = passportProgress(slugs, (slug) => cityBySlug.get(slug)?.continent);
-      for (const el of achievementEls) {
-        const kind = el.dataset.kind === 'continents' ? 'continents' : 'count';
+      const badges = achievementEls.map((el) => {
+        const kind: 'count' | 'continents' = el.dataset.kind === 'continents' ? 'continents' : 'count';
         const target = Number(el.dataset.target ?? '0');
-        const earned = achievementEarned(kind, target, progress);
-        const current = kind === 'continents' ? progress.continents : progress.cities;
-        el.classList.toggle('is-earned', earned);
+        return { kind, target, earned: achievementEarned(kind, target, progress) };
+      });
+      return { progress, badges };
+    };
+
+    const renderAchievements = (slugs: readonly string[]): void => {
+      const { progress, badges } = achievementBadges(slugs);
+      for (const [index, el] of achievementEls.entries()) {
+        const badge = badges[index];
+        if (!badge) continue;
+        const current = badge.kind === 'continents' ? progress.continents : progress.cities;
+        el.classList.toggle('is-earned', badge.earned);
         const state = el.querySelector<HTMLElement>('[data-role="achievement-state"]');
         if (state) {
-          state.textContent = earned
+          state.textContent = badge.earned
             ? earnedLabel
-            : `${Math.min(current, target)} / ${target} · ${lockedLabel}`;
+            : `${Math.min(current, badge.target)} / ${badge.target} · ${lockedLabel}`;
         }
       }
     };
@@ -373,6 +403,37 @@ const ld = plainGraph({ lang, url: Astro.url.pathname, title, description });
     });
 
     importBtn?.addEventListener('click', () => importInput?.click());
+
+    shareBtn?.addEventListener('click', async () => {
+      shareBtn.disabled = true;
+      shareBtn.textContent = shareBusy;
+      try {
+        const { progress, badges } = achievementBadges(visibleSlugs());
+        const blob = await renderPassportShareCard({
+          lang: base === '/zh' ? 'zh' : 'en',
+          date: todayKey(),
+          stamped: progress.cities,
+          total,
+          continents: progress.continents,
+          badges,
+          url: root.dataset.shareUrl ?? window.location.href,
+        });
+        const outcome = await saveShareCard(
+          blob,
+          passportShareFileName(todayKey()),
+          root.dataset.title ?? shareLabel,
+        );
+        setStatus(
+          (outcome === 'shared' ? root.dataset.shareShared : root.dataset.shareDownloaded) ?? '',
+          'ok',
+        );
+      } catch {
+        setStatus(root.dataset.shareError ?? '', 'error');
+      } finally {
+        shareBtn.disabled = false;
+        shareBtn.textContent = shareLabel;
+      }
+    });
 
     importInput?.addEventListener('change', async () => {
       const file = importInput.files?.[0];

@@ -57,4 +57,14 @@ describe('城市护照页', () => {
     expect(component).toContain('passportProgress');
     expect(component).toContain('zoneById(zone)?.continentCode');
   });
+
+  it('护照页可以从当前进度生成分享卡', () => {
+    const component = read('components/PassportPage.astro');
+    expect(component).toContain('data-role="share"');
+    expect(component).toContain("t(lang, 'passport.share')");
+    expect(component).toContain('renderPassportShareCard');
+    expect(component).toContain('passportShareFileName');
+    expect(component).toContain('saveShareCard');
+    expect(component).toContain('data-share-url={shareUrl}');
+  });
 });
