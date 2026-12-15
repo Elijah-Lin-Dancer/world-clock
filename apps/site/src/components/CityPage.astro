@@ -22,6 +22,7 @@ import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 import { CITY_PHOTOS, COUNTRY_COVERS } from '../lib/city-photos';
 import { creditParts } from '../lib/credit';
 import { hasClockLanding } from '../lib/clock-landing';
+import { CITY_GUIDE_BY_SLUG } from '../lib/city-guides';
 
 interface Props {
   lang: Lang;
@@ -38,6 +39,8 @@ const base = lang === 'en' ? '' : '/zh';
 /** 中文用全角冒号，英文用半角加空格——两种语言的正字法不一样，不能共用一套标点 */
 const colon = lang === 'zh' ? '：' : ': ';
 const cityHref = (slug: string) => `${base}/city/${slug}`;
+/** 30 城才有独立指南；其余城市不能给出 404 入口。 */
+const hasCityGuide = CITY_GUIDE_BY_SLUG.has(model.slug);
 
 /* 页脚护照进度：骨架在构建期画好，客户端按本机存档补点亮状态。
  * 城市页是「查时间」的工具页，空进度条不配占一行——组件自己守着 hidden。 */
@@ -175,9 +178,11 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         <button type="button" data-save-city={model.slug} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">
           {t(lang, 'myCities.save')}
         </button>
-        <a href={`${base}/city-guide/${model.slug}/`} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim no-underline transition-colors hover:border-mint/50 hover:text-mint">
-          {lang === 'zh' ? '城市指南' : 'City guide'}
-        </a>
+        {hasCityGuide && (
+          <a href={`${base}/city-guide/${model.slug}/`} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim no-underline transition-colors hover:border-mint/50 hover:text-mint">
+            {lang === 'zh' ? '城市指南' : 'City guide'}
+          </a>
+        )}
       </div>
     </section>
 

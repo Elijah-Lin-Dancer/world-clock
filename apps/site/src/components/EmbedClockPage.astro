@@ -1,0 +1,125 @@
+---
+/**
+ * 静态双城时钟 embed 的可复用外壳：`/embed/clock/` 与 `/zh/embed/clock/`。
+ *
+ * 刻意不用 BaseLayout：这里不加载站点导航、字体、3D 地球或全量 JS，
+ * 只给外部站点一个 2–4 城的轻量 iframe。城市清单在构建期内联，运行时零请求。
+ */
+import { listCities } from '@world-clock/tz-core';
+import { SITE_URL } from '../config';
+
+interface Props {
+  lang: 'en' | 'zh';
+}
+
+const { lang } = Astro.props;
+const zh = lang === 'zh';
+const path = zh ? '/zh/embed/clock/' : '/embed/clock/';
+const featured = listCities({ locale: lang })
+  .filter((c) => c.featured)
+  .map((c) => [c.slug, c.city, c.zone] as const);
+const payload = JSON.stringify(featured);
+
+const copy = zh
+  ? {
+      title: 'World Clock — 可嵌入的双城时钟',
+      description: '轻量双城（2–4 城）时钟，显示当地时间、日期与时区。无 3D 地球、无站点导航、无后端。',
+      h1: 'World Clock 可嵌入的双城时钟',
+      open: '打开完整站点 →',
+      dateLocale: 'zh-CN',
+    }
+  : {
+      title: 'World Clock — embeddable dual-city clock',
+      description: 'A lightweight embeddable clock for two to four cities, with local time, date and timezone. No 3D globe, no site navigation, no backend.',
+      h1: 'World Clock embeddable dual-city clock',
+      open: 'Open full site →',
+      dateLocale: 'en-GB',
+    };
+---
+<!doctype html>
+<html lang={zh ? 'zh-CN' : 'en'} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{copy.title}</title>
+    <meta name="description" content={copy.description} />
+    <link rel="canonical" href={`${SITE_URL}${path}`} />
+    <link rel="alternate" hreflang="en" href={`${SITE_URL}/embed/clock/`} />
+    <link rel="alternate" hreflang="zh-CN" href={`${SITE_URL}/zh/embed/clock/`} />
+    <link rel="alternate" hreflang="x-default" href={`${SITE_URL}/embed/clock/`} />
+    <meta property="og:title" content={copy.title} />
+    <meta property="og:description" content={copy.description} />
+    <meta property="og:url" content={`${SITE_URL}${path}`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={`${SITE_URL}/${zh ? 'og-zh.png' : 'og-en.png'}`} />
+    <meta property="og:locale" content={zh ? 'zh_CN' : 'en'} />
+    <meta property="og:site_name" content="World Clock" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: copy.title,
+      description: copy.description,
+      url: `${SITE_URL}${path}`,
+      inLanguage: zh ? 'zh-CN' : 'en',
+      isPartOf: { '@type': 'WebSite', name: 'World Clock', url: SITE_URL },
+    })} />
+    <style>
+      :root { color-scheme: dark; --bg:#06090f; --panel:#0d141f; --line:#253243; --ink:#eef4f8; --dim:#93a4b8; --mint:#5ee0b5; }
+      html[data-theme='light'] { color-scheme: light; --bg:#f2f5f9; --panel:#fff; --line:#d8e0ea; --ink:#0b1420; --dim:#526173; --mint:#0a8f6a; }
+      * { box-sizing: border-box; }
+      body { margin:0; background:var(--bg); color:var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .wrap { padding: 10px; }
+      .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+      .clock { display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:8px; }
+      .city { border:1px solid var(--line); background:var(--panel); border-radius:10px; padding:10px 12px; min-width:0; }
+      .name { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .time { margin-top:3px; font-size:26px; font-variant-numeric: tabular-nums; letter-spacing:-.02em; }
+      .meta { margin-top:2px; font-size:11px; color:var(--dim); }
+      .foot { display:flex; justify-content:space-between; gap:8px; margin-top:8px; font-size:10px; color:var(--dim); }
+      .foot a { color:var(--mint); text-decoration:none; }
+      @media (max-width: 360px) { .time { font-size:22px; } .wrap { padding:6px; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1 class="sr-only">{copy.h1}</h1>
+      <div class="clock" id="embed-clock" aria-live="polite"></div>
+      <div class="foot"><span>World Clock</span><a href={SITE_URL} target="_blank" rel="noopener">{copy.open}</a></div>
+    </div>
+    <script type="application/json" id="embed-cities" set:html={payload} />
+    <script define:vars={{ dateLocale: copy.dateLocale }}>
+      const all = JSON.parse(
+        document.getElementById('embed-cities')?.textContent ?? '[]',
+      );
+      const bySlug = new Map(all.map(([slug, city, zone]) => [slug, { city, zone }]));
+      const p = new URLSearchParams(location.search);
+      const theme = p.get('theme') === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = theme;
+      const requested = (p.get('cities') || 'tokyo,london')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const picked = [...new Set(requested)]
+        .map((s) => bySlug.get(s))
+        .filter((c) => c !== undefined)
+        .slice(0, 4);
+      const cities =
+        picked.length >= 2
+          ? picked
+          : [bySlug.get('tokyo'), bySlug.get('london')].filter((c) => c !== undefined);
+      const root = document.getElementById('embed-clock');
+      const fmt = (zone) =>
+        new Intl.DateTimeFormat(dateLocale, { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+      const day = (zone) =>
+        new Intl.DateTimeFormat(dateLocale, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date());
+      function render() {
+        root.innerHTML = cities.map((c) => `<div class="city"><div class="name">${c.city}</div><div class="time tabular-nums">${fmt(c.zone)}</div><div class="meta">${day(c.zone)} · ${c.zone.replace(/_/g, ' ')}</div></div>`).join('');
+      }
+      render();
+      setInterval(render, 15_000);
+    </script>
+  </body>
+</html>

@@ -43,8 +43,8 @@ const title = zh
   ? `${name}时区指南：商务时间、夏令时与枢纽窗口`
   : `${name} time zone guide: business hours, DST and hub windows`;
 const description = zh
-  ? `${name}全年时区规则：1 月 ${offsetLabel(latest.january)}、7 月 ${offsetLabel(latest.july)}；下一次换表、固定假期、与伦敦/纽约/新加坡等枢纽的重叠窗口，以及 3–5 个容易踩的坑。`
-  : `${name} runs on ${offsetLabel(latest.january)} in January and ${offsetLabel(latest.july)} in July. Next DST switch, fixed public holidays, shared windows with London, New York and other hubs, and the traps to check before booking.`;
+  ? `${name}时区指南：1 月 ${offsetLabel(latest.january)}、7 月 ${offsetLabel(latest.july)}；下一次换表、固定假期、枢纽窗口与常见坑。`
+  : `${name} runs on ${offsetLabel(latest.january)} in January and ${offsetLabel(latest.july)} in July. Next DST, fixed holidays, hub windows and the traps to check.`;
 const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
 
 const copy = zh

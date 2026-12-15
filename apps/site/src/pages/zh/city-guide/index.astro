@@ -7,7 +7,7 @@ import { altPath } from '../../../i18n/ui';
 
 const lang = 'zh' as const;
 const title = '城市指南：商务时间、夏令时与枢纽窗口';
-const description = '30 座城市的时区指南：1 月与 7 月偏移、下一次换表、固定日期假期、与主要枢纽的共同工作窗口，以及排会前要核对的坑。全部按 IANA tzdb 计算。';
+const description = '30 座城市的时区指南：1 月与 7 月偏移、下一次换表、固定假期、枢纽窗口与排会前要核对的坑，全部按 IANA tzdb 计算。';
 const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
 ---
 <BaseLayout lang={lang} title={title} description={description} ld={ld}>

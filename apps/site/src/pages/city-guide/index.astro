@@ -7,7 +7,7 @@ import { altPath } from '../../i18n/ui';
 
 const lang = 'en' as const;
 const title = 'City guides: business hours, DST and hub windows';
-const description = '30 city guides built on IANA timezone data: January and July offsets, next clock change, fixed public holidays, shared windows with major hubs, and the traps to check before booking.';
+const description = '30 city guides built on IANA timezone data: offsets, next clock change, fixed holidays, hub windows and the traps to check.';
 const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
 ---
 <BaseLayout lang={lang} title={title} description={description} ld={ld}>
