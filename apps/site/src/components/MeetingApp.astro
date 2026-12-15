@@ -70,6 +70,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
   data-lang={lang}
   data-default-values={JSON.stringify(defaultValues)}
   data-default-date={ymd}
+  data-remember-initial={initialValues ? 'true' : 'false'}
 >
   <header class="flex items-center justify-between">
     <a href={lang === 'en' ? '/' : '/zh/'} class="flex items-center gap-2.5 text-sm font-semibold tracking-wide">
@@ -107,6 +108,14 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         <span class="label">{t(lang, 'meeting.citiesLabel')}</span>
         <div id="mt-cities" class="mt-1.5 space-y-2"></div>
         <button id="mt-add" type="button" class="mt-2 text-sm text-mint underline decoration-line underline-offset-4">{t(lang, 'meeting.addCity')}</button>
+        <div id="mt-recent" class="mt-4 border-t border-line pt-3" hidden>
+          <div class="flex items-center justify-between gap-3">
+            <span class="label">{t(lang, 'meeting.recentTitle')}</span>
+            <button id="mt-recent-clear" type="button" class="text-xs text-ink-faint underline decoration-line underline-offset-4 hover:text-mint">{t(lang, 'meeting.recentClear')}</button>
+          </div>
+          <div id="mt-recent-list" class="mt-2 flex flex-wrap gap-2"></div>
+          <p class="mt-2 text-xs leading-relaxed text-ink-faint">{t(lang, 'meeting.recentNote')}</p>
+        </div>
       </div>
     </section>
 
@@ -171,6 +180,13 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
   import { heroHtml, otherWindowsHtml } from '../lib/meeting-hero';
   import { detectVisitorZone, parsePick, shareQuery, visitorView } from '../lib/meeting-share';
   import { enhanceCitySelects } from '../lib/city-picker';
+  import {
+    clearRecent,
+    readRecent,
+    recentLabel,
+    rememberInStorage,
+    type RecentCities,
+  } from '../lib/meeting-recent';
   import { asInstant, zonedAt } from '@world-clock/tz-core';
 
   function init(root: HTMLElement): void {
@@ -187,6 +203,9 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     const endEl = root.querySelector<HTMLSelectElement>('#mt-end')!;
     const citiesEl = root.querySelector<HTMLElement>('#mt-cities')!;
     const addBtn = root.querySelector<HTMLButtonElement>('#mt-add')!;
+    const recentEl = root.querySelector<HTMLElement>('#mt-recent')!;
+    const recentListEl = root.querySelector<HTMLElement>('#mt-recent-list')!;
+    const recentClearBtn = root.querySelector<HTMLButtonElement>('#mt-recent-clear')!;
     const axisEl = root.querySelector<HTMLElement>('#mt-axis')!;
     const heroEl = root.querySelector<HTMLElement>('#mt-hero')!;
     const slotsEl = root.querySelector<HTMLElement>('#mt-slots')!;
@@ -235,12 +254,44 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     let fullLib: typeof import('@world-clock/tz-core/all-cities') | null = null;
     /** 各行的原始选项 value（zone 或 ~slug） */
     let zoneValues: string[] = [];
+    let recentEntries: RecentCities[] = readRecent();
+    let shownRecent: RecentCities[] = [];
+    let recentTimer: ReturnType<typeof setTimeout> | undefined;
     let icsText = '';
     let copyText = '';
     /** 当前推荐卡里的可粘贴文本（邀请链接跟着它一起复制） */
     let heroText = '';
     /** 推荐时段下标（null=未推荐）。来自 URL 的 pick 参数。 */
     let pick: number | null = null;
+
+    function knownValue(value: string): boolean {
+      if (!value.startsWith('~')) return nameMap.has(value);
+      return fullLib != null && fullLib.cityMetaBySlug(value.slice(1)) != null;
+    }
+
+    function renderRecent(): void {
+      // 旧版本或手改存档里的未知城市不生成按钮，避免恢复出无效时区。
+      shownRecent = recentEntries.filter((entry) => entry.values.every(knownValue));
+      recentEl.hidden = shownRecent.length === 0;
+      recentListEl.innerHTML = shownRecent.map((entry, i) => {
+        const names = entry.values.map((value) => resolveValue(value).name);
+        return `<button type="button" class="chip chip-btn max-w-full text-left leading-snug" data-recent="${i}" title="${esc(tr('meeting.recentRestore'))}">${esc(recentLabel(names))}</button>`;
+      }).join('');
+    }
+
+    function rememberNow(): void {
+      if (recentTimer !== undefined) clearTimeout(recentTimer);
+      recentTimer = undefined;
+      if (zoneValues.length < 2 || !zoneValues.every(knownValue)) return;
+      recentEntries = rememberInStorage(zoneValues);
+      renderRecent();
+    }
+
+    /** 连续点城市时只记最后一组，不制造一排半成品。 */
+    function scheduleRemember(): void {
+      if (recentTimer !== undefined) clearTimeout(recentTimer);
+      recentTimer = setTimeout(rememberNow, 600);
+    }
 
     /** 选项 value → { zone, name } */
     function resolveValue(v: string): { zone: string; name: string } {
@@ -356,6 +407,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       icsBtn.disabled = icsText === '';
       renderVisitor(hero);
       syncUrl();
+      renderRecent();
     }
 
     /**
@@ -384,7 +436,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       if (zoneValues.length >= MAX) return;
       zoneValues.push(zoneValues.includes('~osaka') || zonesIncludesRaw('Asia/Tokyo') ? 'Europe/London' : 'Asia/Tokyo');
       pick = null;
-      renderCities(); render();
+      renderCities(); render(); scheduleRemember();
     });
     /** 原始 value 里是否已含某 zone（含扩展城展开后的 zone） */
     function zonesIncludesRaw(zone: string): boolean {
@@ -396,7 +448,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       const wrap = sel.closest('.mt-city') as HTMLElement;
       zoneValues[Number(wrap.dataset.idx)] = sel.value;
       pick = null;
-      render();
+      render(); scheduleRemember();
     });
     citiesEl.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('.conv-remove') as HTMLButtonElement | null;
@@ -404,7 +456,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       const wrap = btn.closest('.mt-city') as HTMLElement;
       zoneValues.splice(Number(wrap.dataset.idx), 1);
       pick = null;
-      renderCities(); render();
+      renderCities(); render(); scheduleRemember();
     });
     dateEl.addEventListener('input', () => {
       // 日期输入在键入过程中会短暂为空/不完整，先不要 render 覆盖它。
@@ -419,6 +471,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     endEl.addEventListener('change', () => { pick = null; render(); });
     copyBtn.addEventListener('click', async () => {
       if (!copyText) return;
+      rememberNow();
       try {
         await navigator.clipboard.writeText(copyText);
         const old = copyBtn.textContent; copyBtn.textContent = tr('meeting.copied');
@@ -427,11 +480,27 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     });
     icsBtn.addEventListener('click', () => {
       if (!icsText) return;
+      rememberNow();
       const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = 'meeting.ics'; a.click();
       URL.revokeObjectURL(url);
+    });
+    recentListEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('[data-recent]') as HTMLButtonElement | null;
+      if (!btn) return;
+      const entry = shownRecent[Number(btn.dataset.recent)];
+      if (!entry) return;
+      zoneValues = [...entry.values];
+      pick = null;
+      renderCities(); render(); rememberNow();
+    });
+    recentClearBtn.addEventListener('click', () => {
+      if (recentTimer !== undefined) clearTimeout(recentTimer);
+      recentTimer = undefined;
+      recentEntries = clearRecent();
+      renderRecent();
     });
     // 推荐时段：标记 pick + 复制「这一段 + 链接」的邀请文本；再点一次取消推荐。
     // 「其他窗口」点一下就换成推荐，不用先点推荐再复制。
@@ -513,6 +582,9 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         fullLib = await import('@world-clock/tz-core/all-cities');
       } catch { /* core 309 城照常可用 */ }
       restoreAndRender();
+      // 只有明确的城市对落地页进来自动记一笔；默认三城不能自己制造历史。
+      // 首页/分享链接带来的组合会在用户改城市、复制或导出时记住。
+      if (root.dataset.rememberInitial === 'true') rememberNow();
     })();
   }
   const el = document.getElementById('meeting-app');
