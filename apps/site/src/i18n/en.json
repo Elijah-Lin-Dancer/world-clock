@@ -486,5 +486,9 @@
   "pair.desc": "Compare work hours in {a} and {b}, see the overlapping meeting window in both local times, and copy it or export an .ics calendar.",
   "pair.more": "Other city pairs",
   "pair.allCities": "All cities planner",
-  "meeting.fairnessNext": "Next time, favor: {names}."
+  "meeting.fairnessNext": "Next time, favor: {names}.",
+  "meeting.upcomingTitle": "Top 3 windows in the next 7 days",
+  "meeting.upcomingNote": "Ranked by total burden, then length; click a day to switch.",
+  "meeting.upcomingNoBurden": "Everyone inside work hours",
+  "meeting.upcomingBurden": "{minutes} min outside hours"
 }

@@ -170,6 +170,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         })} />}
       </div>
       <div id="mt-fairness" class="mt-3"></div>
+      <div id="mt-upcoming" class="mt-3"></div>
       <div id="mt-visitor" class="mt-3"></div>
       <div id="mt-slots" class="mt-3 space-y-2">
         {initialSlots.length > 1 && <Fragment set:html={otherWindowsHtml(initialSlots, heroIndex, { tr, interactive: false })} />}
@@ -225,6 +226,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     const axisEl = root.querySelector<HTMLElement>('#mt-axis')!;
     const heroEl = root.querySelector<HTMLElement>('#mt-hero')!;
     const fairnessEl = root.querySelector<HTMLElement>('#mt-fairness')!;
+    const upcomingEl = root.querySelector<HTMLElement>('#mt-upcoming')!;
     const noticesEl = root.querySelector<HTMLElement>('#mt-notices')!;
     const slotsEl = root.querySelector<HTMLElement>('#mt-slots')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#mt-copy')!;
@@ -430,11 +432,45 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       noticesEl.innerHTML = [...dst, ...holidays].join('');
     }
 
+    function renderUpcoming(model: ReturnType<typeof meetingModel>): void {
+      if (model.upcoming.length === 0) {
+        upcomingEl.innerHTML = '';
+        return;
+      }
+      const fmt = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-GB', {
+        month: 'short',
+        day: 'numeric',
+        weekday: 'short',
+      });
+      const rows = model.upcoming.map(({ date, slot }) => {
+        const anchor = slot.people[0]!;
+        const day = fmt.format(new Date(`${date}T12:00:00Z`));
+        return `<button type="button" class="mt-upcoming-day" data-date="${esc(date)}">
+          <span class="mt-upcoming-date">${esc(day)}</span>
+          <span class="mt-upcoming-time tabular-nums">${esc(anchor.startHM)}–${esc(anchor.endHM)}</span>
+          <span class="mt-upcoming-burden">${esc(
+            slot.people.reduce((sum, p) => sum + p.burdenMinutes, 0) === 0
+              ? tr('meeting.upcomingNoBurden')
+              : tr('meeting.upcomingBurden').replace(
+                  '{minutes}',
+                  String(slot.people.reduce((sum, p) => sum + p.burdenMinutes, 0)),
+                ),
+          )}</span>
+        </button>`;
+      }).join('');
+      upcomingEl.innerHTML = `<div class="card p-3">
+        <p class="label">${esc(tr('meeting.upcomingTitle'))}</p>
+        <div class="mt-upcoming-list mt-2">${rows}</div>
+        <p class="mt-2 text-[0.7rem] leading-relaxed text-ink-faint">${esc(tr('meeting.upcomingNote'))}</p>
+      </div>`;
+    }
+
     function render(): void {
       if (zoneValues.length < 2) {
         slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.needTwo'))}</p>`;
         heroEl.innerHTML = '';
         fairnessEl.innerHTML = '';
+        upcomingEl.innerHTML = '';
         noticesEl.innerHTML = '';
         axisEl.innerHTML = '';
         visitorEl.innerHTML = '';
@@ -464,6 +500,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.invalid'))}</p>`;
         heroEl.innerHTML = '';
         fairnessEl.innerHTML = '';
+        upcomingEl.innerHTML = '';
         noticesEl.innerHTML = '';
         axisEl.innerHTML = '';
         copyText = '';
@@ -502,6 +539,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
           })
         : '';
       renderFairness(model);
+      renderUpcoming(model);
       renderNotices(model);
       const empty = list.length === 0
         ? `<p class="whitespace-pre-line text-sm leading-relaxed text-ink-dim">${esc(model.gap || tr('meeting.noOverlapHint'))}</p>`
@@ -616,6 +654,13 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     // 「其他窗口」点一下就换成推荐，不用先点推荐再复制。
     root.addEventListener('click', async (e) => {
       const target = e.target as HTMLElement;
+      const dayBtn = target.closest('.mt-upcoming-day') as HTMLElement | null;
+      if (dayBtn?.dataset.date) {
+        dateEl.value = dayBtn.dataset.date;
+        pick = null;
+        render();
+        return;
+      }
       const other = target.closest('.mt-other') as HTMLElement | null;
       if (other) {
         pick = Number(other.dataset.i);
@@ -765,10 +810,22 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
   .mt-other-time { font-variant-numeric: tabular-nums; }
   .mt-other-dur { font-size: 0.75rem; color: var(--color-ink-faint); }
   .mt-other-go { margin-left: auto; color: var(--color-ink-faint); }
+  .mt-upcoming-list { display: grid; gap: 0.35rem; }
+  .mt-upcoming-day {
+    display: grid; grid-template-columns: 5.5rem 7rem 1fr; align-items: baseline; gap: 0.65rem;
+    width: 100%; padding: 0.5rem 0.65rem; border: 1px solid var(--color-line); border-radius: 0.55rem;
+    background: transparent; color: var(--color-ink); font-size: 0.78rem; text-align: left;
+  }
+  .mt-upcoming-day:hover { border-color: color-mix(in srgb, var(--color-mint) 55%, var(--color-line)); }
+  .mt-upcoming-date { color: var(--color-ink-dim); }
+  .mt-upcoming-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .mt-upcoming-burden { color: var(--color-ink-faint); font-size: 0.72rem; }
   @media (max-width: 30rem) {
     .mt-hero-head { flex-direction: column; align-items: flex-start; }
     .mt-hero-time { font-size: 1.6rem; }
     .mt-chip { padding: 0.25rem 0.45rem; }
+    .mt-upcoming-day { grid-template-columns: 1fr auto; }
+    .mt-upcoming-burden { grid-column: 1 / -1; }
   }
   @supports not (color-mix(in srgb, red, blue)) {
     .axis-track { background: #1b2433; }

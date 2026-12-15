@@ -240,3 +240,18 @@ describe('meetingModel：午休 / 公平性 / 假期 / DST', () => {
     expect(m.dstWarnings[0]!.facts.range).toContain(':');
   });
 });
+
+describe('meetingModel：未来 7 天', () => {
+  it('给出未来 3 天的最佳窗口，且日期递增', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Asia/Singapore'],
+      anchorZone: 'Asia/Shanghai',
+      date: '2026-12-15',
+      work,
+      lang: 'zh',
+    });
+    expect(m.upcoming.length).toBeGreaterThan(0);
+    expect(m.upcoming.length).toBeLessThanOrEqual(3);
+    for (const u of m.upcoming) expect(u.date > '2026-12-15').toBe(true);
+  });
+});

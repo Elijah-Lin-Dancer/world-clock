@@ -486,5 +486,9 @@
   "pair.desc": "对比{a}与{b}的工作时间，找出重叠的会议窗口，逐城显示当地时间，可复制或导出 .ics 日历。",
   "pair.more": "其他城市对",
   "pair.allCities": "全部城市规划器",
-  "meeting.fairnessNext": "下次排期优先照顾：{names}。"
+  "meeting.fairnessNext": "下次排期优先照顾：{names}。",
+  "meeting.upcomingTitle": "未来 7 天最值得优先的三段",
+  "meeting.upcomingNote": "按谁需要迁就、窗口多长排序；点一天直接切过去。",
+  "meeting.upcomingNoBurden": "所有人都在工作时段",
+  "meeting.upcomingBurden": "共需迁就 {minutes} 分钟"
 }

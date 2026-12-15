@@ -97,6 +97,12 @@ const ymd = (zone: string, instant: number): string => {
 
 type Wall = { year: number; month: number; day: number; hour: number; minute: number };
 
+const addDays = (date: string, days: number): string => {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+};
+
 const hm = (t: Wall): string => `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
 const sameDate = (a: Wall, b: Wall): boolean => a.year === b.year && a.month === b.month && a.day === b.day;
 
@@ -260,6 +266,12 @@ export interface HolidayNotice {
   readonly label: string;
 }
 
+/** 未来几天里值得优先考虑的一天。 */
+export interface UpcomingDay {
+  readonly date: string;
+  readonly slot: MeetingSlot;
+}
+
 export interface MeetingModel {
   readonly axisStart: number;
   readonly axisEnd: number;
@@ -284,6 +296,8 @@ export interface MeetingModel {
   readonly dstWarnings: readonly DstWarning[];
   /** 所选日期当地是固定日期公众假期的城市 */
   readonly holidays: readonly HolidayNotice[];
+  /** 从所选日期起未来 7 天的最佳窗口（按迁就分钟、时长排序，最多 3 条） */
+  readonly upcoming: readonly UpcomingDay[];
 }
 
 /**
@@ -392,6 +406,18 @@ export function meetingModel(args: {
   const bestIndex = bestSlotIndex(slots);
   const bestSlot = slots[bestIndex] ?? awake[0];
 
+  const upcoming: UpcomingDay[] = [];
+  if (zones.length >= 2) {
+    for (let offset = 1; offset <= 7; offset += 1) {
+      const day = addDays(date, offset);
+      const raw = findOverlap({ zones, date: day, anchorZone: args.anchorZone, work });
+      if (raw.length === 0) continue;
+      const daySlots = raw.map(toSlot).sort(compareSlots);
+      upcoming.push({ date: day, slot: daySlots[0]! });
+    }
+  }
+  upcoming.sort((a, b) => compareSlots(a.slot, b.slot) || a.date.localeCompare(b.date));
+
   return {
     axisStart,
     axisEnd,
@@ -410,6 +436,7 @@ export function meetingModel(args: {
     fairness: fairnessOf(bestSlot),
     dstWarnings,
     holidays,
+    upcoming: upcoming.slice(0, 3),
   };
 }
 
