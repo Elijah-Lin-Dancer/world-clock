@@ -451,8 +451,20 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       const zs = p.get('zones');
       const validValue = (v: string): boolean =>
         nameMap.has(v) || (v.startsWith('~') && (fullLib?.cityMetaBySlug(v.slice(1)) !== undefined));
+      /**
+       * 推荐城市的 `~slug` 折回 zone。
+       *
+       * 下拉选项对 featured 城只发 zone（没有 `~london` 这一项），
+       * 直接带 `~london` 进来会匹配不到任何 option，浏览器退到第一项「阿比让」。
+       * 非 featured 的 `~slug` 必须保留——上海与北京同 zone，折成 zone 就变成北京了。
+       */
+      const canonicalValue = (v: string): string => {
+        if (!v.startsWith('~')) return v;
+        const meta = fullLib?.cityMetaBySlug(v.slice(1), { locale: lang });
+        return meta?.featured ? (meta.zone as string) : v;
+      };
       if (zs) {
-        const parsed = zs.split(',').filter(validValue).slice(0, MAX);
+        const parsed = zs.split(',').filter(validValue).slice(0, MAX).map(canonicalValue);
         zoneValues = parsed.length >= 2 ? parsed : JSON.parse(root.dataset.defaultZones!);
       } else {
         zoneValues = JSON.parse(root.dataset.defaultZones!);
