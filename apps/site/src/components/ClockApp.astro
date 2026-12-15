@@ -110,11 +110,13 @@ const workEnd = 18;
           data-slot={index}
         >
           <button class="city-trigger" type="button" data-pick={index}>
-            <span class="flex items-baseline gap-2">
-              <span class="truncate text-base font-medium sm:text-lg" data-role="city-name">
+            {/* 城市名与国家对两行排：并排时「London · United Kingdom」会把城市名挤成 Lon…，
+                两张卡的大时间也会因此错行。两行都占位，两边高度就一致。 */}
+            <span class="min-w-0">
+              <span class="block truncate text-base font-medium sm:text-lg" data-role="city-name">
                 {city?.city ?? initialZones[index]}
               </span>
-              <span class="text-xs text-ink-faint" data-role="country">
+              <span class="mt-0.5 block truncate text-xs text-ink-faint" data-role="country">
                 {city?.country ?? ''}
               </span>
             </span>
@@ -192,6 +194,16 @@ const workEnd = 18;
 
       <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-amber" data-role="empty-hint"></p>
       <p class="mt-2 hidden text-[0.8125rem] leading-relaxed text-ink-faint" data-role="dst-note"></p>
+
+      {/* 这一时段对应的会议页入口：带上城市与窗口日期，点进去就是这一天的推荐 */}
+      <a
+        href={`${basePath}/meeting/`}
+        data-role="slot-plan"
+        hidden
+        class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-mint no-underline transition-colors hover:underline"
+      >
+        {t(lang, 'overlap.planCta')}<span aria-hidden="true">→</span>
+      </a>
 
       <div
         class="clock-milestone"
@@ -517,6 +529,8 @@ const workEnd = 18;
     /* ── 状态 ───────────────────────────────────────────── */
 
     let slot: OverlapSlot | null = null;
+    /** 当前展示的重叠窗口落在哪一天（锚点城日期），会议入口用它带 `date` */
+    let slotDate: string | null = null;
     let pasteText = '';
 
     /* ── 全量城市（ADR 0017，懒加载） ────────────────────── */
@@ -766,6 +780,7 @@ const workEnd = 18;
 
       if (!found) {
         slot = null;
+        slotDate = null;
         dayBadge.textContent = tr('overlap.today');
         slotRange.textContent = tr('overlap.none');
         slotDetail.innerHTML = '';
@@ -809,6 +824,7 @@ const workEnd = 18;
       }
 
       slot = found.slot;
+      slotDate = found.date;
       pasteText = formatSlot(found.slot, {
         locale: lang,
         style: 'paste',
@@ -1502,18 +1518,36 @@ const workEnd = 18;
      * 每秒 render 都会调用，靠 lastMeetingQuery 去重，不会反复改 href。
      */
     const meetingLink = document.querySelector<HTMLAnchorElement>('[data-role="meeting-link"]');
+    const slotPlanLink = document.querySelector<HTMLAnchorElement>('[data-role="slot-plan"]');
     let lastMeetingQuery = '';
+    let lastSlotQuery = '';
     function syncMeetingHref(): void {
-      if (!meetingLink) return;
       const values = zones.map((zone, index) => {
         const slug = slotSlugs[index] ?? citySlugOf(zone);
         return slug ? `~${slug}` : zone;
       });
-      const query = new URLSearchParams({ zones: values.join(',') }).toString();
-      if (query === lastMeetingQuery) return;
-      lastMeetingQuery = query;
-      const url = new URL(meetingLink.href, location.href);
-      meetingLink.href = `${url.pathname}?${query}`;
+      if (meetingLink) {
+        const query = new URLSearchParams({ zones: values.join(',') }).toString();
+        if (query !== lastMeetingQuery) {
+          lastMeetingQuery = query;
+          const url = new URL(meetingLink.href, location.href);
+          meetingLink.href = `${url.pathname}?${query}`;
+        }
+      }
+      // 结果卡里的入口只在有窗口时出现；带日期，落到「这一天」的推荐
+      if (!slotPlanLink) return;
+      slotPlanLink.hidden = !slot;
+      if (!slot) {
+        lastSlotQuery = '';
+        return;
+      }
+      const params = new URLSearchParams({ zones: values.join(',') });
+      if (slotDate) params.set('date', slotDate);
+      const query = params.toString();
+      if (query === lastSlotQuery) return;
+      lastSlotQuery = query;
+      const url = new URL(slotPlanLink.href, location.href);
+      slotPlanLink.href = `${url.pathname}?${query}`;
     }
 
     function render(): void {

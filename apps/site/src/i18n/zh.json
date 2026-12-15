@@ -459,5 +459,6 @@
   "passport.achContinents": "五大洲",
   "passport.achContinentsDesc": "横跨五大洲。",
   "passport.achAll": "全部 {n} 座城市",
-  "passport.achAllDesc": "整本地图册。"
+  "passport.achAllDesc": "整本地图册。",
+  "overlap.planCta": "用这个时段约会议"
 }

@@ -459,5 +459,6 @@
   "passport.achContinents": "Five continents",
   "passport.achContinentsDesc": "Across five continents.",
   "passport.achAll": "All {n} cities",
-  "passport.achAllDesc": "The whole atlas."
+  "passport.achAllDesc": "The whole atlas.",
+  "overlap.planCta": "Plan a meeting for this window"
 }
