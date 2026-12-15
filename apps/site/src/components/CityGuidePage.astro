@@ -1,0 +1,309 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { appGraph } from '../lib/seo';
+import { altPath } from '../i18n/ui';
+import type { Lang } from '../i18n/ui';
+import { CITY_PHOTOS } from '../lib/city-photos';
+import { creditParts } from '../lib/credit';
+import { pairHref, MEETING_PAIRS } from '../lib/meeting-pairs';
+import {
+  type CityGuide,
+  dstLabel,
+  fixedHolidays,
+  guideName,
+  guidePitfalls,
+  hubWindows,
+  nextDst,
+  offsetLabel,
+  offsetPeriods,
+  transitionDate,
+} from '../lib/city-guides';
+
+interface Props {
+  guide: CityGuide;
+  lang: Lang;
+}
+const { guide, lang } = Astro.props;
+const zh = lang === 'zh';
+const name = guideName(guide, lang);
+const periods = offsetPeriods(guide.zone);
+const latest = periods.at(-1)!;
+const dst = nextDst(guide.zone);
+const holidays = fixedHolidays(guide.zone, lang);
+const january = hubWindows(guide, '2027-01-15', lang);
+const july = hubWindows(guide, '2027-07-15', lang);
+const pitfalls = guidePitfalls(guide, lang);
+const photo = CITY_PHOTOS[guide.slug];
+const credit = photo ? creditParts(lang, photo.author, photo.license) : null;
+const base = zh ? '/zh' : '';
+const cityHref = `${base}/city/${guide.slug}/`;
+const meetingHref = `${base}/meeting/?zones=~${guide.slug},~london&date=2027-01-15`;
+const pairs = MEETING_PAIRS.filter((pair) => pair.a === guide.slug || pair.b === guide.slug).slice(0, 4);
+const title = zh
+  ? `${name}时区指南：商务时间、夏令时与枢纽窗口`
+  : `${name} time zone guide: business hours, DST and hub windows`;
+const description = zh
+  ? `${name}全年时区规则：1 月 ${offsetLabel(latest.january)}、7 月 ${offsetLabel(latest.july)}；下一次换表、固定假期、与伦敦/纽约/新加坡等枢纽的重叠窗口，以及 3–5 个容易踩的坑。`
+  : `${name} runs on ${offsetLabel(latest.january)} in January and ${offsetLabel(latest.july)} in July. Next DST switch, fixed public holidays, shared windows with London, New York and other hubs, and the traps to check before booking.`;
+const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
+
+const copy = zh
+  ? {
+      eyebrow: '城市指南',
+      lede: '商务时间、午休、假期、枢纽窗口与换表规则，一页看完。',
+      winter: '1 月偏移',
+      summer: '7 月偏移',
+      nextDst: '下一次换表',
+      noDst: '未来 400 天无换表',
+      modelTitle: '商务时间与午休',
+      modelBody:
+        '本页用 9:00–18:00、午休 12:00–13:00 作为可调默认值；这不是当地法定作息。点进规划器改成你团队的真实时间，窗口会立刻重算。',
+      modelLink: '打开会议规划器',
+      hubTitle: '从主要枢纽过去的窗口',
+      hubBody: '下表按 2027-01-15 与 2027-07-15 计算，默认 9:00–18:00、午休 12:00–13:00。每一格都同时给出本地与对方时钟。',
+      january: '1 月 15 日',
+      july: '7 月 15 日',
+      noWindow: '无共同工作窗口',
+      minutes: '分钟',
+      dstTitle: '下一次换表',
+      dstBody: '只计算未来 400 天。更远的日期不预测，避免把猜测写成事实。',
+      historyTitle: '时区沿革',
+      historyBody: '从 tzdb 的 1970–2026 偏移记录压缩而来，不手写历史。',
+      period: '时段',
+      standard: '1 月 / 7 月',
+      dstYes: '含夏令时',
+      dstNo: '无夏令时',
+      holidayTitle: '固定日期假期',
+      holidayBody: '只列日期固定的全国性公众假期；农历新年、复活节、开斋节等浮动假期未收录，也不处理调休。',
+      holidayEmpty: '本站固定日期假期表未收录这个国家；请以当地官方日历为准。',
+      pitfallsTitle: '容易踩的坑',
+      photoCredit: '照片',
+      source: '来源',
+      related: '相关城市对',
+      cityPage: '打开城市页',
+      meeting: '与伦敦排会',
+      updated: '时区规则',
+    }
+  : {
+      eyebrow: 'City guide',
+      lede: 'Business hours, lunch, holidays, hub windows and clock changes on one page.',
+      winter: 'January offset',
+      summer: 'July offset',
+      nextDst: 'Next clock change',
+      noDst: 'No change in 400 days',
+      modelTitle: 'Business hours and lunch',
+      modelBody:
+        'This page uses 9:00–18:00 with a 12:00–13:00 lunch as editable defaults; it is not a claim about local law or custom. Open the planner, change them to your team’s real hours, and every window recalculates.',
+      modelLink: 'Open the meeting planner',
+      hubTitle: 'Windows from major hubs',
+      hubBody: 'Computed for 15 Jan 2027 and 15 Jul 2027 with 9:00–18:00 and a 12:00–13:00 lunch. Each cell shows both local clocks.',
+      january: '15 January',
+      july: '15 July',
+      noWindow: 'No shared work window',
+      minutes: 'min',
+      dstTitle: 'Next clock change',
+      dstBody: 'Only the next 400 days are computed. Dates further out are not predicted.',
+      historyTitle: 'Timezone history',
+      historyBody: 'Compressed from tzdb offset records for 1970–2026; no hand-written history.',
+      period: 'Period',
+      standard: 'Jan / Jul',
+      dstYes: 'with DST',
+      dstNo: 'no DST',
+      holidayTitle: 'Fixed-date public holidays',
+      holidayBody: 'Only nationwide holidays with fixed dates. Lunar New Year, Easter, Eid and other floating holidays are not included; observed/transfer rules are not modelled.',
+      holidayEmpty: 'The fixed-date holiday table does not cover this country yet; check the official local calendar.',
+      pitfallsTitle: 'Traps to check',
+      photoCredit: 'Photo',
+      source: 'Source',
+      related: 'Related city pairs',
+      cityPage: 'Open the city page',
+      meeting: 'Plan with London',
+      updated: 'Timezone data',
+    };
+---
+<BaseLayout lang={lang} title={title} description={description} ld={ld}>
+  <main class="mx-auto w-full max-w-5xl px-5 pb-20 pt-10 sm:px-8">
+    <nav class="text-xs text-ink-faint" aria-label="Breadcrumb">
+      <a href={`${base}/`} class="hover:text-mint">{zh ? '首页' : 'Home'}</a>
+      <span class="mx-2">/</span>
+      <a href={`${base}/city-guide/`} class="hover:text-mint">{copy.eyebrow}</a>
+      <span class="mx-2">/</span>
+      <span>{name}</span>
+    </nav>
+
+    <header class="mt-6 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+      <div>
+        <p class="label">{copy.eyebrow}</p>
+        <h1 class="mt-2 font-display text-4xl leading-tight text-ink sm:text-5xl">{name}</h1>
+        <p class="mt-4 text-base leading-8 text-ink">{copy.lede}</p>
+        <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-dim">{zh ? guide.angleZh : guide.angleEn}</p>
+      </div>
+      {photo && (
+        <figure class="overflow-hidden rounded-2xl border border-line bg-surface">
+          <img src={`/city-photos-1200/${guide.slug}.webp`} alt={name} class="aspect-[16/9] w-full object-cover" width="1200" height="675" loading="eager" />
+          {credit && (
+            <figcaption class="px-3 py-2 text-[11px] leading-4 text-ink-faint">
+              {copy.photoCredit}: {credit.before}<span data-foreign-name={credit.cjk ? 'true' : undefined} lang={credit.cjk ? 'zh-Hans' : undefined}>{credit.author}</span>{credit.after} · <a href={photo.source} target="_blank" rel="noopener noreferrer" class="underline decoration-line underline-offset-2 hover:text-mint">{copy.source}</a>
+            </figcaption>
+          )}
+        </figure>
+      )}
+    </header>
+
+    <section class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-xl border border-line bg-surface/60 p-4">
+        <p class="label">{copy.winter}</p>
+        <p class="mt-2 font-display text-2xl text-mint">{offsetLabel(latest.january)}</p>
+      </div>
+      <div class="rounded-xl border border-line bg-surface/60 p-4">
+        <p class="label">{copy.summer}</p>
+        <p class="mt-2 font-display text-2xl text-mint">{offsetLabel(latest.july)}</p>
+      </div>
+      <div class="rounded-xl border border-line bg-surface/60 p-4 sm:col-span-2">
+        <p class="label">{copy.nextDst}</p>
+        <p class="mt-2 text-sm text-ink">{dst ? transitionDate(guide.zone, dst, lang) : copy.noDst}</p>
+        {dst && <p class="mt-1 text-xs text-ink-faint">{dstLabel(lang, dst)}</p>}
+      </div>
+    </section>
+
+    <section class="mt-10 rounded-2xl border border-line bg-surface/50 p-5 sm:p-6">
+      <h2 class="font-display text-xl text-ink">{copy.modelTitle}</h2>
+      <p class="mt-3 text-sm leading-7 text-ink-dim">{copy.modelBody}</p>
+      <a href={meetingHref} class="mt-4 inline-flex rounded-full border border-mint/50 px-4 py-2 text-sm text-mint no-underline hover:bg-mint/10">{copy.modelLink} →</a>
+    </section>
+
+    <section class="mt-12">
+      <h2 class="font-display text-2xl text-ink">{copy.hubTitle}</h2>
+      <p class="mt-2 max-w-3xl text-sm leading-7 text-ink-dim">{copy.hubBody}</p>
+      <div class="mt-5 overflow-x-auto rounded-2xl border border-line">
+        <table class="w-full min-w-[720px] border-collapse text-left text-sm">
+          <thead class="bg-surface/80 text-xs uppercase tracking-wider text-ink-faint">
+            <tr>
+              <th class="px-4 py-3">{zh ? '枢纽' : 'Hub'}</th>
+              <th class="px-4 py-3">{copy.january}</th>
+              <th class="px-4 py-3">{copy.july}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {january.map((slotJan, i) => {
+              const slotJul = july[i]!;
+              const cell = (slot: typeof slotJan) =>
+                slot.minutes === 0 ? (
+                  <span class="text-ink-faint">{copy.noWindow}</span>
+                ) : (
+                  <span>
+                    <strong class="text-ink">{slot.start}–{slot.end}</strong>
+                    <span class="text-ink-faint"> · {slot.name} {slot.hubStart}–{slot.hubEnd} · {slot.minutes} {copy.minutes}</span>
+                  </span>
+                );
+              return (
+                <tr class="border-t border-line align-top">
+                  <td class="px-4 py-4 font-medium text-ink">{slotJan.name}</td>
+                  <td class="px-4 py-4">{cell(slotJan)}</td>
+                  <td class="px-4 py-4">{cell(slotJul)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-3 text-sm leading-7 text-ink-dim">{zh ? guide.noteZh : guide.noteEn}</p>
+    </section>
+
+    <section class="mt-12 grid gap-8 lg:grid-cols-2">
+      <div>
+        <h2 class="font-display text-2xl text-ink">{copy.dstTitle}</h2>
+        <p class="mt-2 text-sm leading-7 text-ink-dim">{copy.dstBody}</p>
+        <div class="mt-4 rounded-2xl border border-line bg-surface/50 p-5">
+          {dst ? (
+            <>
+              <p class="font-display text-xl text-mint">{transitionDate(guide.zone, dst, lang)}</p>
+              <p class="mt-2 text-sm text-ink-dim">{dstLabel(lang, dst)}</p>
+            </>
+          ) : (
+            <p class="text-sm text-ink-dim">{copy.noDst}</p>
+          )}
+        </div>
+      </div>
+      <div>
+        <h2 class="font-display text-2xl text-ink">{copy.historyTitle}</h2>
+        <p class="mt-2 text-sm leading-7 text-ink-dim">{copy.historyBody}</p>
+        <div class="mt-4 overflow-hidden rounded-2xl border border-line">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead class="bg-surface/80 text-xs uppercase tracking-wider text-ink-faint">
+              <tr>
+                <th class="px-4 py-2">{copy.period}</th>
+                <th class="px-4 py-2">{copy.standard}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {periods.slice(-6).map((period) => (
+                <tr class="border-t border-line">
+                  <td class="px-4 py-2 text-ink">{period.from === period.to ? period.from : `${period.from}–${period.to}`}</td>
+                  <td class="px-4 py-2 text-ink-dim">
+                    {offsetLabel(period.january)} / {offsetLabel(period.july)}
+                    <span class="ml-2 text-xs text-ink-faint">{period.january === period.july ? copy.dstNo : copy.dstYes}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-12">
+      <h2 class="font-display text-2xl text-ink">{copy.holidayTitle}</h2>
+      <p class="mt-2 max-w-3xl text-sm leading-7 text-ink-dim">{copy.holidayBody}</p>
+      {holidays.length > 0 ? (
+        <ul class="mt-4 grid gap-2 sm:grid-cols-2">
+          {holidays.map((holiday) => (
+            <li class="flex items-center justify-between rounded-xl border border-line bg-surface/50 px-4 py-3 text-sm">
+              <span class="text-ink">{holiday.label}</span>
+              <span class="text-xs text-ink-faint">{holiday.date}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="mt-4 text-sm text-ink-faint">{copy.holidayEmpty}</p>
+      )}
+    </section>
+
+    <section class="mt-12">
+      <h2 class="font-display text-2xl text-ink">{copy.pitfallsTitle}</h2>
+      <ul class="mt-4 space-y-2">
+        {pitfalls.map((pitfall) => (
+          <li class="flex gap-3 rounded-xl border border-line bg-surface/50 px-4 py-3 text-sm leading-6 text-ink-dim">
+            <span class="text-amber">•</span>
+            <span>{pitfall}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="mt-12 border-t border-line pt-6">
+      <p class="text-xs text-ink-faint">{copy.updated}: IANA tzdb 2026f · 2026-12-15</p>
+      <div class="mt-4 flex flex-wrap gap-3">
+        <a href={cityHref} class="rounded-full border border-line px-4 py-2 text-sm text-ink no-underline hover:border-mint/50 hover:text-mint">{copy.cityPage} →</a>
+        <a href={meetingHref} class="rounded-full border border-line px-4 py-2 text-sm text-ink no-underline hover:border-mint/50 hover:text-mint">{copy.meeting} →</a>
+      </div>
+      {pairs.length > 0 && (
+        <>
+          <p class="label mt-6">{copy.related}</p>
+          <ul class="mt-2 flex flex-wrap gap-2">
+            {pairs.map((pair) => (
+              <li>
+                <a href={pairHref(pair, lang)} class="inline-flex rounded-full border border-line px-3 py-1 text-xs text-ink-dim no-underline hover:border-mint/50 hover:text-mint">
+                  {pair.names[lang].join(' ↔ ')}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p class="mt-6 text-xs text-ink-faint">
+        <a href={altPath(lang === 'zh' ? 'en' : 'zh', Astro.url.pathname)} class="underline decoration-line underline-offset-4 hover:text-mint">{zh ? 'English' : '中文'}</a>
+      </p>
+    </section>
+  </main>
+</BaseLayout>
