@@ -200,7 +200,7 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
       </p>
     </noscript>
     {!isHome && (
-      <a href={backTarget.href} class="global-back" aria-label={backTarget.label}>
+      <a href={backTarget.href} class="global-back" aria-label={backTarget.label} title={backTarget.label}>
         <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>

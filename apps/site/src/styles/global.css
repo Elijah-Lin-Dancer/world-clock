@@ -2039,6 +2039,11 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
  * BaseLayout 统一注入，详情页→索引页、一级页→首页，首页不渲染。
  * 固定左下角，不干扰各二级页自己的顶部 header（那里已有 logo 回首页，
  * 但缺「返回上一级」的明确入口，尤其是 city/zone 详情应回列表）。
+ *
+ * 只在 ≥80rem 显示，并收成 40px 圆形图标：
+ * 带文字的胶囊宽约 140px，在 1280–1440 的内容列（左边缘约 96–144px）里
+ * 会压住正文——实测压住时钟页「复制出来是这样的」首行。
+ * <80rem 交给页头 logo 与浏览器返回，不硬塞一个盖字的按钮。
  */
 .global-back {
   position: fixed;
@@ -2066,21 +2071,26 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   border-color: rgb(46 230 197 / 0.55);
   transform: translateX(-2px);
 }
-/*
- * 窄屏隐藏这个浮动返回键：它 fixed 在左下，正好压住正文最后两行
- * （实测城市页压住「太阳」区块的日落时间）。页头的面包屑
- * 「世界时钟 / 全部城市 / 北京」已经提供了等价的上一级入口。
- */
-@media (max-width: 47.99rem) {
+@media (min-width: 80rem) {
+  .global-back {
+    left: 0.75rem;
+    bottom: 0.75rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    justify-content: center;
+  }
+  /* 图标按钮：文字留给 aria-label 与 title，不占版面 */
+  .global-back span { display: none; }
+}
+
+@media (max-width: 79.99rem) {
   .global-back { display: none; }
 }
 
 .global-back:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
   outline-offset: 2px;
-}
-@media (max-width: 47.99rem) {
-  .global-back { left: 0.75rem; bottom: 0.75rem; font-size: 0.7rem; }
 }
 
 /* ── 专注模式 ──────────────────────────────────────────── */
