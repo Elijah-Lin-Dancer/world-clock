@@ -24,6 +24,7 @@ import { citySlugOf, listCities } from '@world-clock/tz-core';
 import { allCities } from '@world-clock/tz-core/all-cities';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 import '../styles/milestone-nudge.css';
+import { STAR_LAYERS, starShadows } from '../lib/starfield';
 
 interface Props {
   lang: Lang;
@@ -93,29 +94,12 @@ const initialSlugs = ['Asia/Shanghai', 'Europe/London']
 const DRAWER_DEFAULTS = 14;
 
 /**
- * 星空（批次2）：构建期伪随机撒两批星点，内联进 box-shadow。
- * 两层以 3.5s 相位差交替闪烁（CSS 动画在 global.css）。
+ * 星空：构建期用固定种子生成三层星点，内联成 box-shadow。
  * 服务端生成 —— 不给客户端脚本加一行工作。
  */
-function seededRandom(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s * 9301 + 49297) % 233280;
-    return s / 233280;
-  };
-}
-function starShadows(seed: number, count: number): string {
-  const rnd = seededRandom(seed);
-  return Array.from({ length: count }, () => {
-    const x = (rnd() * 100).toFixed(1);
-    const y = (rnd() * 100).toFixed(1);
-    const blur = rnd() < 0.18 ? '0.5px' : '0';
-    const alpha = (0.2 + rnd() * 0.6).toFixed(2);
-    return `${x}vw ${y}vh ${blur} 0 rgba(255,255,255,${alpha})`;
-  }).join(',');
-}
-const starsA = starShadows(42, 52);
-const starsB = starShadows(1337, 38);
+const starsFar = starShadows(STAR_LAYERS.far);
+const starsMid = starShadows(STAR_LAYERS.mid);
+const starsNear = starShadows(STAR_LAYERS.near);
 ---
 
 <div
@@ -128,8 +112,18 @@ const starsB = starShadows(1337, 38);
 >
   <SiteNav lang={lang} altHref={altHref} />
 
-  <!-- 星空：球外片元是半透明大气，星星透出来；球体渲染后遮住它 -->
-  <div class="starfield" aria-hidden="true" style={`--stars-a:${starsA};--stars-b:${starsB}`}></div>
+  <!-- 星空：星云/星带在底层，三层星点叠在上面；球体渲染后遮住它们 -->
+  <div
+    class="starfield"
+    aria-hidden="true"
+    style={`--stars-far:${starsFar};--stars-mid:${starsMid};--stars-near:${starsNear}`}
+  >
+    <span class="starfield-nebula"></span>
+    <span class="starfield-band"></span>
+    <span class="starfield-stars starfield-stars--far"></span>
+    <span class="starfield-stars starfield-stars--mid"></span>
+    <span class="starfield-stars starfield-stars--near"></span>
+  </div>
 
   <main class="hero-main">
     <section class="hero-copy">
@@ -138,6 +132,11 @@ const starsB = starShadows(1337, 38);
       <p class="hero-sub">{t(lang, 'home.subtitle')}</p>
       <FirstFlight lang={lang} />
     </section>
+
+    <!-- 月球下层：在地球画布之下，透过球外透明区显示；被地球圆盘遮住 -->
+    <div class="moon-layer moon-layer--back" data-role="moon-back" aria-hidden="true">
+      <span class="moon-disc"></span>
+    </div>
 
     <div class="globe-stage hero-stage" data-role="globe-stage" data-theme="dark">
       <!--
@@ -160,6 +159,11 @@ const starsB = starShadows(1337, 38);
         <span data-hint="supported">{t(lang, 'globe.hint')}</span>
         <span data-hint="unsupported">{t(lang, 'home.unsupported')}</span>
       </p>
+    </div>
+
+    <!-- 月球上层：月球转到地球前方时盖在球面上 -->
+    <div class="moon-layer moon-layer--front" data-role="moon-front" aria-hidden="true">
+      <span class="moon-disc"></span>
     </div>
 
     <!-- 缩放控件（批次3）：右缘竖排 +/−/回正，专注模式下保留 -->
@@ -369,6 +373,14 @@ const starsB = starShadows(1337, 38);
     scoreOf,
     type HuntQuestion,
   } from '../lib/hunt-game';
+  import {
+    fitOrbitPx,
+    moonFrame,
+    moonLight,
+    MOON_FIXED_PHASE,
+    MOON_INCLINATION_DEG,
+    MOON_PERIOD_S,
+  } from '../lib/moon';
 
   type GlobeCity = import('../lib/globe').GlobeCity;
   type GlobeHandle = import('../lib/globe').GlobeHandle;
@@ -1041,12 +1053,115 @@ const starsB = starShadows(1337, 38);
             window.setTimeout(locate, 1600);
             if (wantSpin) handle.setSpinMode('spin');
             arcsLoop();
+            initMoon(handle, stage);
           });
         })
         .catch((err: unknown) => {
           console.error('[globe] 初始化失败', err);
           markUnsupported();
         });
+    }
+
+    /**
+     * 月球层：屏幕空间浅椭圆，前后两层处理遮挡。
+     *
+     * 不碰 globe.ts 的渲染路径，只用 earthRadiusPx() 对齐地球圆盘；
+     * 月球位置不跟地球自转绑定，换城市/拖视角都不会让它跑位。
+     */
+    function initMoon(handle: GlobeHandle, stage: HTMLElement): void {
+      const back = root.querySelector<HTMLElement>('[data-role="moon-back"]');
+      const front = root.querySelector<HTMLElement>('[data-role="moon-front"]');
+      const backDisc = back?.querySelector<HTMLElement>('.moon-disc');
+      const frontDisc = front?.querySelector<HTMLElement>('.moon-disc');
+      const host = stage.parentElement;
+      if (!back || !front || !backDisc || !frontDisc || !host) return;
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const verticalRatio = Math.sin((MOON_INCLINATION_DEG * Math.PI) / 180);
+      const startPhase = -Math.PI * 0.18;
+      // 取证参数：?moonPhase=270 把月球钉在正前方，方便逐帧核对遮挡
+      const phaseParam = new URLSearchParams(window.location.search).get('moonPhase');
+      const phaseOverride =
+        phaseParam !== null && Number.isFinite(Number(phaseParam))
+          ? (Number(phaseParam) * Math.PI) / 180
+          : null;
+      const startedAt = performance.now();
+      let stageRect = stage.getBoundingClientRect();
+      let hostRect = host.getBoundingClientRect();
+      let raf = 0;
+      let lastSunAt = 0;
+
+      const syncBox = (): void => {
+        stageRect = stage.getBoundingClientRect();
+        hostRect = host.getBoundingClientRect();
+      };
+
+      const draw = (now: number): void => {
+        const earthRadius = handle.earthRadiusPx();
+        const orbitPx = fitOrbitPx(earthRadius, stageRect.width / 2);
+        const visible = orbitPx > 0;
+        back.style.display = visible ? '' : 'none';
+        front.style.display = visible ? '' : 'none';
+        if (!visible) {
+          raf = requestAnimationFrame(draw);
+          return;
+        }
+
+        const phase = phaseOverride ?? (reduced
+          ? MOON_FIXED_PHASE
+          : startPhase + ((now - startedAt) / 1000 / MOON_PERIOD_S) * Math.PI * 2);
+        const frame = moonFrame(
+          {
+            cx: stageRect.left - hostRect.left + stageRect.width / 2,
+            cy: stageRect.top - hostRect.top + stageRect.height / 2,
+            earthRadius,
+          },
+          { orbitPx, verticalRatio, phase },
+        );
+
+        back.style.opacity = frame.backOpacity.toFixed(3);
+        front.style.opacity = frame.frontOpacity.toFixed(3);
+        for (const disc of [backDisc, frontDisc]) {
+          disc.style.width = `${frame.size.toFixed(2)}px`;
+          disc.style.height = `${frame.size.toFixed(2)}px`;
+          disc.style.transform = `translate3d(${frame.x.toFixed(2)}px, ${frame.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+        }
+
+        // 太阳在屏幕上走得很慢，250ms 更新一次月相足够
+        if (now - lastSunAt > 250) {
+          lastSunAt = now;
+          const sun = handle.sun();
+          const point = handle.projectPoint(sun.lat, sun.lng, 0);
+          const light = moonLight(point.x - stageRect.width / 2, point.y - stageRect.height / 2);
+          for (const disc of [backDisc, frontDisc]) {
+            disc.style.setProperty('--moon-light', `${light.gradientAngle.toFixed(1)}deg`);
+            disc.style.setProperty('--moon-lx', `${light.lightX.toFixed(1)}%`);
+            disc.style.setProperty('--moon-ly', `${light.lightY.toFixed(1)}%`);
+          }
+        }
+
+        raf = requestAnimationFrame(draw);
+      };
+
+      const start = (): void => {
+        if (raf) return;
+        raf = requestAnimationFrame(draw);
+      };
+      const stop = (): void => {
+        if (!raf) return;
+        cancelAnimationFrame(raf);
+        raf = 0;
+      };
+
+      const ro = new ResizeObserver(syncBox);
+      ro.observe(stage);
+      ro.observe(host);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stop();
+        else start();
+      });
+      window.addEventListener('pagehide', stop);
+      start();
     }
 
     /* ── 飞行弧线（批次3）─────────────────────────────────

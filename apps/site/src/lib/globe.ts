@@ -239,6 +239,8 @@ export interface GlobeHandle {
   zoomBy(factor: number): void;
   /** 当前缩放级别 0（最远）..1（最近），供 UI 显示档位 */
   zoomLevel(): number;
+  /** 当前地球投影半径（stage 像素），供月球等覆盖层对齐 */
+  earthRadiusPx(): number;
   /** 回正到默认缩放（ marched CAM_Z） */
   zoomReset(): void;
   /** 当前直射点，供 UI 显示「太阳在 xx」 */
@@ -2117,6 +2119,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
     },
     zoomLevel() {
       return (CAM_Z_MAX - camZ) / (CAM_Z_MAX - CAM_Z_MIN);
+    },
+    earthRadiusPx() {
+      // 与 shader 的球缘同源：FOCAL / √(camZ²−1) 是半高比例，乘 ch/2 换成像素
+      return (FOCAL / Math.sqrt(camZ * camZ - 1)) * (ch / 2);
     },
     zoomReset() {
       targetCamZ = CAM_Z;
