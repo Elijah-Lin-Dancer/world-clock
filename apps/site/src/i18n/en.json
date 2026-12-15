@@ -44,6 +44,7 @@
   "citypage.dstOn": "Daylight saving is on — one hour ahead of standard time",
   "citypage.h1": "What time is it in {city}?",
   "citypage.h1Dup": "What time is it in {city}, {country}?",
+  "citypage.glanceLabel": "At a glance",
   "citypage.glanceDaylight": "{d} of daylight",
   "citypage.glanceSunset": "sunset in {d}",
   "citypage.glanceSunrise": "sunrise in {d}",

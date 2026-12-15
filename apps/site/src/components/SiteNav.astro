@@ -2,14 +2,15 @@
 /**
  * 统一顶部导航（球体主页专用）。
  *
- * 结构：logo + 工具页链接 + 语言/主题/专注模式三个按钮。
- * 「专注模式」是本组件唯一的交互逻辑：一个按钮切换 html[data-focus]，
- * 其余 UI（dock、抽屉、文案、footer）收起与否全部由 CSS 按 data-focus 决定——
- * JS 只管写这一个状态，展示只有一个事实来源。
+ * 结构：logo + 工具页链接 + 语言/专注模式两个按钮。
  *
+ * 这里刻意不放主题按钮：首页是固定的深色场景，3D 地球只按深色调过；
+ * 切到浅色会让球面与底图脱节。内容页各自渲染 ThemeToggle，主题仍然可切。
+ *
+ * 「专注模式」是一个按钮切换 html[data-focus]，其余 UI（dock、抽屉、文案、
+ * footer）收起与否全部由 CSS 按 data-focus 决定——JS 只管写这一个状态。
  * 专注模式三入口：按钮点击 / URL `?focus=1`（可分享）/ Esc 退出。
  */
-import ThemeToggle from './ThemeToggle.astro';
 import { t, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -59,7 +60,6 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
         <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z" />
       </svg>
     </a>
-    <ThemeToggle lang={lang} />
     <button type="button" class="site-btn" data-role="focus-toggle" aria-pressed="false" title={t(lang, 'home.focusEnter')}>
       <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
         <path d="M9 3H4v6M15 3h5v6M9 21H4v-6M15 21h5v-6" stroke-linecap="round" stroke-linejoin="round" />
@@ -78,6 +78,9 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
 
 <script>
   import { navMore } from '../lib/nav-scroll';
+  import { dragStarted } from '../lib/nav-drag';
+
+  const html = document.documentElement;
 
   /**
    * 语言切换保留查询参数。
@@ -116,10 +119,37 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
   }
 
   /**
+   * 拖地球时顶栏让位。
+   *
+   * 首页没有纵向滚动，「渐隐」只能发生在与球体交互的时候：按下先不淡，
+   * 走过 6px 才算拖拽——单击城市不会闪一下顶栏。松手（或指针取消 / 窗口失焦）
+   * 立刻回来，不设定时器：拖多久都保持让位，避免长时间拖动中途顶栏突然出现。
+   */
+  const globeCanvas = document.querySelector<HTMLElement>('[data-role="globe-canvas"]');
+  let dragOrigin: { x: number; y: number } | null = null;
+
+  const endNavDrag = (): void => {
+    dragOrigin = null;
+    if (html.dataset.navFade === '1') delete html.dataset.navFade;
+  };
+
+  globeCanvas?.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    dragOrigin = { x: event.clientX, y: event.clientY };
+  });
+  globeCanvas?.addEventListener('pointermove', (event) => {
+    if (!dragOrigin || html.dataset.navFade === '1') return;
+    if (!dragStarted(dragOrigin.x, dragOrigin.y, event.clientX, event.clientY)) return;
+    html.dataset.navFade = '1';
+  });
+  window.addEventListener('pointerup', endNavDrag);
+  window.addEventListener('pointercancel', endNavDrag);
+  window.addEventListener('blur', endNavDrag);
+
+  /**
    * 专注模式。html[data-focus] 是唯一状态，CSS 负责收起/展开全部 UI。
    * URL `?focus=1` 让「全屏看球」变成一个可分享的地址；退出时把参数抹掉。
    */
-  const html = document.documentElement;
   const toggle = document.querySelector<HTMLButtonElement>('[data-role="focus-toggle"]');
   const exit = document.querySelector<HTMLButtonElement>('[data-role="focus-exit"]');
 
