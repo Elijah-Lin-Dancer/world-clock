@@ -226,7 +226,10 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
             : ` (${model.abbreviation})`
           : ''}
       </p>
-      <p class="city-glance" data-live="glance">—</p>
+      <div class="city-glance-row">
+        <span class="city-glance-label">{t(lang, 'citypage.glanceLabel')}</span>
+        <p class="city-glance" data-live="glance">—</p>
+      </div>
     </section>
 
     <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -333,18 +336,37 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
 
 <style>
   /*
-   * 英雄卡底部那行「一眼」：时差 · 昼长 · 距下一次日出/日落。
+   * 英雄卡底部那行「一眼」：标签 + 一句完整的短文（时差；昼长，距下一次日出/日落）。
    * 它和上面三块数字不是一回事——前者是「现在怎样」的一句话，
    * 所以用一条细线隔开，字号介于正文与注释之间，不再加卡片。
+   * 标签用 11px 的大写/字距，把「此刻」从数据行里拎出来；正文 12.8px，
+   * 中文在 390px 下会自然折成两行，不挤成一条细线。
    */
-  .city-glance {
+  .city-glance-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.6rem;
     margin-top: 0.95rem;
-    padding-top: 0.85rem;
+    padding-top: 0.8rem;
     border-top: 1px solid var(--color-line);
+  }
+  .city-glance-label {
+    flex: none;
+    color: color-mix(in srgb, var(--color-mint) 62%, var(--color-ink-faint));
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+    text-transform: uppercase;
+  }
+  .city-glance {
+    margin: 0;
+    min-width: 0;
     color: var(--color-ink-dim);
-    font-size: 0.76rem;
+    font-size: 0.8rem;
     font-variant-numeric: tabular-nums;
-    line-height: 1.55;
+    line-height: 1.6;
     letter-spacing: 0.005em;
     text-wrap: pretty;
   }
@@ -495,10 +517,11 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
         if (daylightEl) daylightEl.textContent = duration(s.dayLengthMinutes);
       }
 
-      // 英雄区那一行「一眼」：时差 · 昼长 · 距下一次日出/日落。三段都从上面已有数据来
+      // 英雄区那一行「一眼」：时差；昼长，距下一次日出/日落。
+      // 分段建 span 而不是拼一整串：最后那段（距日出/日落）要单独上色。
+      // 标点按语言走：中文全角「；，。」，英文半角并在逗号/分号后留空格；
+      // 读屏和复制粘贴都拿到一句完整的话，而不是三个用「·」隔开的碎片。
       if (glanceEl && sun) {
-        // 分段建 span 而不是拼一整串：最后那段（距日出/日落）要单独上色，
-        // 段与段之间仍插真实文本「 · 」，读屏和复制粘贴都拿到完整句子
         const parts: { text: string; live?: boolean }[] = [];
         if (delta !== null) {
           if (delta === 0) {
@@ -526,14 +549,19 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
           }
         }
 
+        const punctuation =
+          lang === 'zh'
+            ? { semi: '；', comma: '，', end: '。' }
+            : { semi: '; ', comma: ', ', end: '.' };
         const nodes: (Node | string)[] = [];
         for (const [index, part] of parts.entries()) {
-          if (index > 0) nodes.push(' · ');
+          if (index > 0) nodes.push(index === 1 ? punctuation.semi : punctuation.comma);
           const span = document.createElement('span');
           span.textContent = part.text;
           if (part.live) span.className = 'city-glance-live';
           nodes.push(span);
         }
+        if (nodes.length > 0) nodes.push(punctuation.end);
         glanceEl.replaceChildren(...nodes);
       }
     };

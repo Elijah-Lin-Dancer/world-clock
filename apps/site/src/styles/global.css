@@ -316,10 +316,14 @@ body::before {
     bottom: 0.45rem;
     padding: 0.1rem 0.45rem;
     border-radius: 999px;
-    background: rgb(6 9 15 / 0.62);
+    /*
+     * 署名压在照片上，照片可能是亮的天空。0.62 的黑底在浅色主题下
+     * 与白字只有 4.47:1；加深到 0.78 并把字提到 0.94，亮图上也稳过 AA。
+     */
+    background: rgb(3 6 11 / 0.78);
     font-size: 0.625rem;
     line-height: 1.5;
-    color: rgb(255 255 255 / 0.82);
+    color: rgb(255 255 255 / 0.94);
   }
   .city-hero figcaption a:hover { color: var(--color-mint); }
 
@@ -330,10 +334,10 @@ body::before {
     bottom: 0.45rem;
     padding: 0.1rem 0.5rem;
     border-radius: 999px;
-    background: rgb(6 9 15 / 0.66);
+    background: rgb(3 6 11 / 0.78);
     font-size: 0.625rem;
     line-height: 1.5;
-    color: rgb(255 255 255 / 0.78);
+    color: rgb(255 255 255 / 0.92);
   }
 
   /* 国家页的国旗（第 6 条反馈）：挨着 h1，4:3、圆角、一圈极细的描边，
@@ -605,6 +609,16 @@ body::before {
   display: block;
   /* 球体本身不抢点击，标签才是交互目标 */
   pointer-events: auto;
+}
+/*
+ * 主球画布裁成圆形：浅色页里球体的外发光是一块方形画布，
+ * 不裁的话会在白底上留下一个比页面略亮的方块边界。只裁主画布，
+ * 城市点/区域两张覆盖层仍是透明矩形，不受影响。
+ */
+@media (min-width: 64rem) {
+  .globe-stage > canvas[data-role="globe-canvas"] {
+    border-radius: 50%;
+  }
 }
 
 /*
@@ -1559,9 +1573,24 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
   padding: 0.55rem 1.1rem;
   /* 空白区域不挡球的拖拽：整个条 pointer-events: none，子元素单独恢复 */
   pointer-events: none;
-  background: linear-gradient(rgb(6 9 15 / 0.85), rgb(6 9 15 / 0.35) 72%, transparent);
+  /*
+   * 背景放在 ::before 上，只让「底色 + 模糊」渐隐，不连带文字一起变淡。
+   * 直接给 nav 加 mask 会把按钮下半截也切掉；伪元素能单独做下缘过渡。
+   */
+  isolation: isolate;
+  background: none;
+}
+.site-nav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(rgb(6 9 15 / 0.84), rgb(6 9 15 / 0.5) 70%, rgb(6 9 15 / 0));
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 56%, transparent 100%);
 }
 .site-nav > * { pointer-events: auto; }
 
@@ -2035,6 +2064,24 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 }
 .hero-foot-link:hover { color: var(--color-mint); }
 
+/*
+ * 内容页页脚（时钟 / 冷知识）里的文字链接。
+ *
+ * 它们原来和页脚正文同属 ink-faint，下划线又用 line 色，深色下几乎
+ * 看不出是可点的；这里只把链接提亮一档，并给下划线一点薄荷色，
+ * 正文仍是弱化的——层级不变，可发现性提高。
+ * 首页页脚（.hero-foot）不走这条：它是场景的一部分，有自己的克制样式。
+ */
+footer:not(.hero-foot) a[href] {
+  color: var(--color-ink-dim);
+  text-decoration-color: color-mix(in srgb, var(--color-mint) 38%, var(--color-line));
+  text-underline-offset: 0.18em;
+}
+footer:not(.hero-foot) a[href]:hover {
+  color: var(--color-mint);
+  text-decoration-color: currentColor;
+}
+
 /* ── 全局二级页返回按钮（批次4）──────────────────────────
  * BaseLayout 统一注入，详情页→索引页、一级页→首页，首页不渲染。
  * 固定左下角，不干扰各二级页自己的顶部 header（那里已有 logo 回首页，
@@ -2091,6 +2138,16 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 .global-back:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-mint) 70%, transparent);
   outline-offset: 2px;
+}
+
+/* ── 拖地球时的顶栏让位 ─────────────────────────────────── */
+
+html[data-nav-fade="1"] .site-nav {
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-nav-fade="1"] .site-nav * {
+  pointer-events: none;
 }
 
 /* ── 专注模式 ──────────────────────────────────────────── */
