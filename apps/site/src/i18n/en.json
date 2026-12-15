@@ -502,5 +502,7 @@
   "myCities.down": "Move down",
   "myCities.remove": "Remove",
   "myCities.full": "You can save up to 8 cities.",
-  "myCities.save": "Save to my cities"
+  "myCities.save": "Save to my cities",
+  "pair.eyebrow": "Global meeting corridors",
+  "pair.indexDesc": "100 city pairs chosen for real collaboration corridors. Each page finds the shared work window in January and July, in both local times."
 }

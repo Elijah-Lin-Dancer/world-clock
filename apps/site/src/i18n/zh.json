@@ -502,5 +502,7 @@
   "myCities.down": "下移",
   "myCities.remove": "删除",
   "myCities.full": "最多收藏 8 座城市。",
-  "myCities.save": "收藏到我的城市"
+  "myCities.save": "收藏到我的城市",
+  "pair.eyebrow": "全球会议走廊",
+  "pair.indexDesc": "100 组真实协作走廊的城市对。每页都按 1 月与 7 月分别找出共同工作窗口，并逐城显示当地时间。"
 }
