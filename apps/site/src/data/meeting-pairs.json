@@ -1,0 +1,154 @@
+{
+  "pairs": [
+    {
+      "slug": "shanghai-london",
+      "a": "shanghai",
+      "b": "london",
+      "names": {
+        "en": [
+          "Shanghai",
+          "London"
+        ],
+        "zh": [
+          "上海",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "dubai-london",
+      "a": "dubai",
+      "b": "london",
+      "names": {
+        "en": [
+          "Dubai",
+          "London"
+        ],
+        "zh": [
+          "迪拜",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "singapore-sydney",
+      "a": "singapore",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Singapore",
+          "Sydney"
+        ],
+        "zh": [
+          "新加坡",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "tokyo-sydney",
+      "a": "tokyo",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Tokyo",
+          "Sydney"
+        ],
+        "zh": [
+          "东京",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "hong-kong-london",
+      "a": "hong-kong",
+      "b": "london",
+      "names": {
+        "en": [
+          "Hong Kong",
+          "London"
+        ],
+        "zh": [
+          "香港",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "berlin-new-york",
+      "a": "berlin",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Berlin",
+          "New York"
+        ],
+        "zh": [
+          "柏林",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "london-new-york",
+      "a": "london",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "London",
+          "New York"
+        ],
+        "zh": [
+          "伦敦",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "toronto-london",
+      "a": "toronto",
+      "b": "london",
+      "names": {
+        "en": [
+          "Toronto",
+          "London"
+        ],
+        "zh": [
+          "多伦多",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "sao-paulo-london",
+      "a": "sao-paulo",
+      "b": "london",
+      "names": {
+        "en": [
+          "São Paulo",
+          "London"
+        ],
+        "zh": [
+          "圣保罗",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "los-angeles-new-york",
+      "a": "los-angeles",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Los Angeles",
+          "New York"
+        ],
+        "zh": [
+          "洛杉矶",
+          "纽约"
+        ]
+      }
+    }
+  ]
+}

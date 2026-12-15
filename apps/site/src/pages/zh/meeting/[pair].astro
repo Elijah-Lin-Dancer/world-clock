@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MeetingApp from '../../../components/MeetingApp.astro';
+import MeetingPairLinks from '../../../components/MeetingPairLinks.astro';
+import { appGraph } from '../../../lib/seo';
+import { t, tf, altPath } from '../../../i18n/ui';
+import { MEETING_PAIRS, hoursText, pairGaps, pairMeta, type MeetingPair } from '../../../lib/meeting-pairs';
+
+export function getStaticPaths() {
+  return MEETING_PAIRS.map((pair) => ({ params: { pair: pair.slug }, props: { pair } }));
+}
+
+interface Props { pair: MeetingPair }
+const { pair } = Astro.props;
+const lang = 'zh' as const;
+const [a, b] = pairMeta(pair, lang);
+const gaps = pairGaps(pair);
+const heading = tf(lang, 'pair.h1', { a, b });
+const subheading =
+  gaps.january === gaps.july
+    ? tf(lang, 'pair.subSame', { gap: hoursText(gaps.january) })
+    : tf(lang, 'pair.subGap', { january: hoursText(gaps.january), july: hoursText(gaps.july) });
+const title = `${heading} — ${t(lang, 'site.title')}`;
+const description = tf(lang, 'pair.desc', { a, b });
+const altHref = altPath('en', Astro.url.pathname);
+const ld = appGraph({ lang, url: Astro.url.pathname, title, description });
+---
+<BaseLayout
+  lang={lang}
+  title={title}
+  description={description}
+  ld={ld}
+  ogImage={`/og-pair-${pair.slug}-zh.png`}
+  ogImageAlt={description}
+>
+  <MeetingApp
+    lang={lang}
+    altHref={altHref}
+    initialValues={[`~${pair.a}`, `~${pair.b}`]}
+    heading={heading}
+    subheading={subheading}
+  >
+    <MeetingPairLinks lang={lang} exclude={pair.slug} showAll />
+  </MeetingApp>
+</BaseLayout>

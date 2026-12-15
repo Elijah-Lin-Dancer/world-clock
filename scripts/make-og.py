@@ -14,12 +14,15 @@
     python3 scripts/make-og.py
 需要 playwright + chromium（本地与 CI 镜像里都有；系统 chromium 可用 CHROMIUM_PATH 指定）。
 """
+import json
 import os
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-OUT = Path(__file__).resolve().parent.parent / "apps" / "site" / "public"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "apps" / "site" / "public"
+PAIRS_FILE = ROOT / "apps" / "site" / "src" / "data" / "meeting-pairs.json"
 
 # 与 global.css 的 @theme 保持一致；写死是有意的——分享卡是「品牌物料」，
 # 不该跟着某次改版里的语义色微调一起漂。
@@ -155,6 +158,74 @@ MEETING_EN = dict(
     meta="5h overlap · local times for everyone",
 )
 
+PAIR_SHELL = """
+<!doctype html>
+<html lang="{lang}">
+<head><meta charset="utf-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; }}
+  body {{
+    width: 1200px; height: 630px; overflow: hidden;
+    background: {void}; color: {ink};
+    font-family: "Noto Sans CJK SC", "Noto Sans", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    position: relative; display: flex; flex-direction: column;
+    justify-content: space-between; padding: 64px 72px;
+  }}
+  body::before {{
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(760px 520px at 12% -12%, rgb(46 230 197 / 0.16), transparent 62%),
+      radial-gradient(620px 440px at 96% 8%, rgb(255 180 84 / 0.10), transparent 64%);
+  }}
+  .row {{ position: relative; display: flex; align-items: center; gap: 14px; }}
+  .dot {{ width: 14px; height: 14px; border-radius: 999px; background: {mint};
+         box-shadow: 0 0 26px {mint}; }}
+  .brand {{ font-size: 30px; font-weight: 600; letter-spacing: .02em; }}
+  .kicker {{ margin-left: auto; font-size: 19px; letter-spacing: .22em;
+            text-transform: uppercase; color: {mint}; }}
+  .pair {{ position: relative; }}
+  .pair .city {{ display: block; font-size: 108px; line-height: 1.04; font-weight: 700;
+                letter-spacing: -0.03em; white-space: nowrap; }}
+  .pair .second {{ display: flex; align-items: baseline; gap: 20px; }}
+  .pair .arrow {{ color: {mint}; font-size: 82px; font-weight: 400; line-height: 1; }}
+  p.sub {{ position: relative; margin-top: 26px; font-size: 30px; line-height: 1.4;
+          color: {ink_dim}; max-width: 920px; }}
+  .footer {{ position: relative; display: flex; align-items: flex-end;
+            justify-content: space-between; gap: 24px; font-size: 20px; color: {ink_faint}; }}
+</style></head>
+<body>
+  <div class="row">
+    <span class="dot"></span>
+    <span class="brand">{brand}</span>
+    <span class="kicker">{kicker}</span>
+  </div>
+  <div>
+    <div class="pair">
+      <span class="city">{city_a}</span>
+      <span class="second"><span class="arrow">↔</span><span class="city">{city_b}</span></span>
+    </div>
+    <p class="sub">{sub}</p>
+  </div>
+  <div class="footer"><span>{foot_left}</span><span>{foot_right}</span></div>
+</body></html>
+"""
+
+PAIR_COPY = {
+    "en": dict(
+        kicker="Meeting planner",
+        sub="One hour that works on both sides.",
+        foot_left="World Clock · Meeting planner",
+        foot_right="24-hour axis · local times · .ics export",
+    ),
+    "zh": dict(
+        kicker="会议规划",
+        sub="一小时，两边都能开会。",
+        foot_left="世界时钟 · 会议规划",
+        foot_right="24 小时轴 · 逐城当地时间 · 导出 .ics",
+    ),
+}
+
 COMMON = dict(void=VOID, ink=INK, ink_dim=INK_DIM, ink_faint=INK_FAINT, mint=MINT, line=LINE)
 
 
@@ -180,6 +251,23 @@ def main() -> None:
             target = OUT / f"{name}.png"
             page.screenshot(path=str(target))
             print(f"wrote {target} ({target.stat().st_size // 1024} KB)")
+        # 城市对分享卡：同一套模板，城市名来自 meeting-pairs.json（测试与 tz-core 对齐）
+        pairs = json.loads(PAIRS_FILE.read_text(encoding="utf-8"))["pairs"]
+        for pair in pairs:
+            for lang in ("en", "zh"):
+                a, b = pair["names"][lang]
+                page.set_content(PAIR_SHELL.format(
+                    **COMMON,
+                    lang=lang,
+                    brand="世界时钟" if lang == "zh" else "World Clock",
+                    city_a=a,
+                    city_b=b,
+                    **PAIR_COPY[lang],
+                ))
+                page.wait_for_timeout(120)
+                target = OUT / f"og-pair-{pair['slug']}-{lang}.png"
+                page.screenshot(path=str(target))
+                print(f"wrote {target} ({target.stat().st_size // 1024} KB)")
         browser.close()
 
 
