@@ -104,6 +104,17 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
           <select id="mt-end" class="conv-select mt-1.5 w-full"></select>
         </label>
       </div>
+      <div class="mt-4 grid gap-4 sm:grid-cols-3">
+        <label class="block">
+          <span class="label">{t(lang, 'meeting.lunchStart')}</span>
+          <select id="mt-lunch-start" class="conv-select mt-1.5 w-full"></select>
+        </label>
+        <label class="block">
+          <span class="label">{t(lang, 'meeting.lunchEnd')}</span>
+          <select id="mt-lunch-end" class="conv-select mt-1.5 w-full"></select>
+        </label>
+        <p class="self-end pb-2 text-xs leading-relaxed text-ink-faint">{t(lang, 'meeting.lunchHint')}</p>
+      </div>
       <div class="mt-5">
         <span class="label">{t(lang, 'meeting.citiesLabel')}</span>
         <div id="mt-cities" class="mt-1.5 space-y-2"></div>
@@ -143,6 +154,8 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       <p class="mt-2 text-xs text-ink-faint">{t(lang, 'meeting.workBand')}</p>
     </section>
 
+    <div id="mt-notices" class="mt-3 space-y-2"></div>
+
     <section class="mt-8" aria-label={t(lang, 'meeting.overlapTitle')}>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 class="text-base font-semibold">{t(lang, 'meeting.overlapTitle')}</h2>
@@ -156,6 +169,7 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
           tr, kicker: heroKicker, note: heroNote, picked: false, index: heroIndex, interactive: false,
         })} />}
       </div>
+      <div id="mt-fairness" class="mt-3"></div>
       <div id="mt-visitor" class="mt-3"></div>
       <div id="mt-slots" class="mt-3 space-y-2">
         {initialSlots.length > 1 && <Fragment set:html={otherWindowsHtml(initialSlots, heroIndex, { tr, interactive: false })} />}
@@ -201,6 +215,8 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     const dateEl = root.querySelector<HTMLInputElement>('#mt-date')!;
     const startEl = root.querySelector<HTMLSelectElement>('#mt-start')!;
     const endEl = root.querySelector<HTMLSelectElement>('#mt-end')!;
+    const lunchStartEl = root.querySelector<HTMLSelectElement>('#mt-lunch-start')!;
+    const lunchEndEl = root.querySelector<HTMLSelectElement>('#mt-lunch-end')!;
     const citiesEl = root.querySelector<HTMLElement>('#mt-cities')!;
     const addBtn = root.querySelector<HTMLButtonElement>('#mt-add')!;
     const recentEl = root.querySelector<HTMLElement>('#mt-recent')!;
@@ -208,6 +224,8 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     const recentClearBtn = root.querySelector<HTMLButtonElement>('#mt-recent-clear')!;
     const axisEl = root.querySelector<HTMLElement>('#mt-axis')!;
     const heroEl = root.querySelector<HTMLElement>('#mt-hero')!;
+    const fairnessEl = root.querySelector<HTMLElement>('#mt-fairness')!;
+    const noticesEl = root.querySelector<HTMLElement>('#mt-notices')!;
     const slotsEl = root.querySelector<HTMLElement>('#mt-slots')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#mt-copy')!;
     const icsBtn = root.querySelector<HTMLButtonElement>('#mt-ics')!;
@@ -228,8 +246,13 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       return `${local.year}-${String(local.month).padStart(2, '0')}-${String(local.day).padStart(2, '0')}`;
     }
 
-    /** 工作时段必须 0 ≤ start < end ≤ 23；不合法就贴着用户刚选的起点修正。 */
-    function normalizedWork(): { startMinute: number; endMinute: number } {
+    /** 工作时段必须 0 ≤ start < end ≤ 23；午休可选，必须落在工作段内。 */
+    function normalizedWork(): {
+      startMinute: number;
+      endMinute: number;
+      lunchStartMinute?: number;
+      lunchEndMinute?: number;
+    } {
       let start = Number(startEl.value);
       let end = Number(endEl.value);
       if (!Number.isInteger(start) || start < 0 || start > 23) start = 9;
@@ -240,12 +263,40 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       }
       startEl.value = String(start);
       endEl.value = String(end);
-      return { startMinute: start * 60, endMinute: end * 60 };
+
+      const ls = Number(lunchStartEl.value);
+      const le = Number(lunchEndEl.value);
+      const hasLunch =
+        lunchStartEl.value !== '' &&
+        lunchEndEl.value !== '' &&
+        Number.isInteger(ls) &&
+        Number.isInteger(le) &&
+        ls > start &&
+        le < end &&
+        le > ls;
+      if (!hasLunch) {
+        // 只清掉「两个都选了但落在工作段外」的无效组合；只选了一头时保留，
+        // 否则用户刚选完开始时间就被重置，永远设不上午休。
+        if (lunchStartEl.value !== '' && lunchEndEl.value !== '') {
+          lunchStartEl.value = '';
+          lunchEndEl.value = '';
+        }
+        return { startMinute: start * 60, endMinute: end * 60 };
+      }
+      return {
+        startMinute: start * 60,
+        endMinute: end * 60,
+        lunchStartMinute: ls * 60,
+        lunchEndMinute: le * 60,
+      };
     }
 
     const hourOpts = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 9 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     startEl.innerHTML = hourOpts;
     endEl.innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 18 ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+    const lunchOpts = `<option value="">${esc(tr('meeting.lunchNone'))}</option>` + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+    lunchStartEl.innerHTML = lunchOpts;
+    lunchEndEl.innerHTML = lunchOpts;
 
     const MAX = 6;
     /* ── 全量城市（ADR 0017，懒加载）──────────────────────
@@ -325,13 +376,66 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
       p.set('zones', zoneValues.join(','));
       p.set('date', dateEl.value);
       p.set('work', `${startEl.value}-${endEl.value}`);
+      if (lunchStartEl.value !== '' && lunchEndEl.value !== '') {
+        p.set('lunch', `${lunchStartEl.value}-${lunchEndEl.value}`);
+      }
       if (pick !== null) p.set('pick', String(pick));
       history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
     }
+    function renderFairness(model: ReturnType<typeof meetingModel>): void {
+      const f = model.fairness;
+      if (!f || f.hardestMinutes === 0) {
+        fairnessEl.innerHTML = f
+          ? `<p class="text-xs leading-relaxed text-ink-faint">${esc(tr('meeting.fairnessEven'))}</p>`
+          : '';
+        return;
+      }
+      const names = (list: typeof f.hardest): string =>
+        list.map((p) => `${p.name} ${p.startHM}–${p.endHM}`).join('、');
+      fairnessEl.innerHTML = `<div class="card p-3 text-xs leading-relaxed">
+        <p class="label">${esc(tr('meeting.fairnessTitle'))}</p>
+        <p class="mt-1.5 text-amber">${esc(
+          tr('meeting.fairnessHardest')
+            .replace('{names}', names(f.hardest))
+            .replace('{minutes}', String(f.hardestMinutes)),
+        )}</p>
+        <p class="mt-1 text-ink-dim">${esc(
+          tr('meeting.fairnessEasiest')
+            .replace('{names}', names(f.easiest))
+            .replace('{minutes}', String(f.easiestMinutes)),
+        )}</p>
+        <p class="mt-1 text-ink-faint">${esc(
+          tr('meeting.fairnessNext').replace('{names}', names(f.hardest)),
+        )}</p>
+      </div>`;
+    }
+
+    function renderNotices(model: ReturnType<typeof meetingModel>): void {
+      const dst = model.dstWarnings.map((w) => {
+        const f = w.facts;
+        const direction = tr(f.backwards ? 'meeting.dstBack' : 'meeting.dstForward');
+        return `<p class="card border-amber/40 p-3 text-xs leading-relaxed text-amber">${esc(
+          tr('meeting.dstNote')
+            .replace('{city}', w.name)
+            .replace('{date}', f.date)
+            .replace('{range}', f.range)
+            .replace('{direction}', direction),
+        )}</p>`;
+      });
+      const holidays = model.holidays.map((h) =>
+        `<p class="card border-amber/40 p-3 text-xs leading-relaxed text-amber">${esc(
+          tr('meeting.holidayNote').replace('{city}', h.name).replace('{holiday}', h.label),
+        )}</p>`,
+      );
+      noticesEl.innerHTML = [...dst, ...holidays].join('');
+    }
+
     function render(): void {
       if (zoneValues.length < 2) {
         slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.needTwo'))}</p>`;
         heroEl.innerHTML = '';
+        fairnessEl.innerHTML = '';
+        noticesEl.innerHTML = '';
         axisEl.innerHTML = '';
         visitorEl.innerHTML = '';
         pick = null;
@@ -359,6 +463,8 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         // 时区库对超出范围的日期会抛 RangeError；页面不该因此整块停摆。
         slotsEl.innerHTML = `<p class="text-sm text-ink-dim">${esc(tr('meeting.invalid'))}</p>`;
         heroEl.innerHTML = '';
+        fairnessEl.innerHTML = '';
+        noticesEl.innerHTML = '';
         axisEl.innerHTML = '';
         copyText = '';
         icsText = '';
@@ -395,6 +501,8 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
             interactive: true,
           })
         : '';
+      renderFairness(model);
+      renderNotices(model);
       const empty = list.length === 0
         ? `<p class="whitespace-pre-line text-sm leading-relaxed text-ink-dim">${esc(model.gap || tr('meeting.noOverlapHint'))}</p>`
         : '';
@@ -469,6 +577,8 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
     });
     startEl.addEventListener('change', () => { pick = null; render(); });
     endEl.addEventListener('change', () => { pick = null; render(); });
+    lunchStartEl.addEventListener('change', () => { pick = null; render(); });
+    lunchEndEl.addEventListener('change', () => { pick = null; render(); });
     copyBtn.addEventListener('click', async () => {
       if (!copyText) return;
       rememberNow();
@@ -521,7 +631,13 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         const fresh = heroEl.querySelector<HTMLButtonElement>('.mt-pick');
         const q = shareQuery({
           zones: zoneValues.map((v) => resolveValue(v).zone), date: dateEl.value,
-          work: { startHour: Number(startEl.value), endHour: Number(endEl.value) },
+          work: {
+            startHour: Number(startEl.value),
+            endHour: Number(endEl.value),
+            ...(lunchStartEl.value !== '' && lunchEndEl.value !== ''
+              ? { lunchStartHour: Number(lunchStartEl.value), lunchEndHour: Number(lunchEndEl.value) }
+              : {}),
+          },
           pick: pick!,
         });
         const invite = `${heroText}\n\n${location.origin}${location.pathname}?${q}`;
@@ -570,6 +686,14 @@ const tr = (key: string): string => t(lang, key as Parameters<typeof t>[1]);
         const [s, e] = w.split('-').map(Number);
         if (s >= 0 && s <= 23 && e >= 0 && e <= 23 && s < e) {
           startEl.value = String(s); endEl.value = String(e);
+        }
+      }
+      const lunch = p.get('lunch');
+      if (lunch && /^\d{1,2}-\d{1,2}$/.test(lunch)) {
+        const [s, e] = lunch.split('-').map(Number);
+        if (s >= 0 && s <= 23 && e >= 0 && e <= 23 && s < e) {
+          lunchStartEl.value = String(s);
+          lunchEndEl.value = String(e);
         }
       }
       pick = parsePick(p.get('pick'), 99);

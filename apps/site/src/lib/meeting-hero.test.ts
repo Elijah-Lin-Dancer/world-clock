@@ -27,8 +27,8 @@ const base: MeetingSlot = {
   start: 0,
   end: 1,
   people: [
-    { zone: 'Asia/Shanghai', name: 'Beijing', startHM: '13:00', endHM: '18:00', nextDay: false, inWorkHours: true },
-    { zone: 'America/Sao_Paulo', name: 'São Paulo', startHM: '02:00', endHM: '07:00', nextDay: false, inWorkHours: true },
+    { zone: 'Asia/Shanghai', name: 'Beijing', startHM: '13:00', endHM: '18:00', nextDay: false, inWorkHours: true, burden: 'none', burdenMinutes: 0 },
+    { zone: 'America/Sao_Paulo', name: 'São Paulo', startHM: '02:00', endHM: '07:00', nextDay: false, inWorkHours: true, burden: 'none', burdenMinutes: 0 },
   ],
 };
 

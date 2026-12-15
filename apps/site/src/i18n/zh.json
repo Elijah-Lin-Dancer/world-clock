@@ -297,6 +297,20 @@
   "meeting.workBand": "工作时段",
   "meeting.workEnd": "下班时间",
   "meeting.workStart": "上班时间",
+  "meeting.lunchStart": "午休开始（可选）",
+  "meeting.lunchEnd": "午休结束（可选）",
+  "meeting.lunchHint": "设置午休后，跨午休的窗口会自动拆成两段；不设就按整段工作时段算。",
+  "meeting.lunchNone": "不设午休",
+  "meeting.fairnessTitle": "这次谁吃亏",
+  "meeting.fairnessHardest": "最迁就：{names}，各多付出 {minutes} 分钟。",
+  "meeting.fairnessEasiest": "最轻松：{names}，多付出 {minutes} 分钟。",
+  "meeting.fairnessEven": "这段窗口所有人都落在自己的工作时段内，没有人需要早起或晚睡。",
+  "meeting.dstTitle": "夏令时提醒",
+  "meeting.dstNote": "{city} 在 {date} 有一次夏令时{direction}（{range}），订会前先确认当地时钟。",
+  "meeting.dstBack": "回拨",
+  "meeting.dstForward": "前跳",
+  "meeting.holidayTitle": "当地假期",
+  "meeting.holidayNote": "{city} 这天是{holiday}，对方可能不在办公室。",
   "meeting.yourZone": "你的时区",
   "nav.about": "关于",
   "nav.back": "返回",
@@ -471,5 +485,6 @@
   "pair.subSame": "两地全年相差 {gap} 小时。规划器会找出共同的工作窗口，并逐城显示当地时间。",
   "pair.desc": "对比{a}与{b}的工作时间，找出重叠的会议窗口，逐城显示当地时间，可复制或导出 .ics 日历。",
   "pair.more": "其他城市对",
-  "pair.allCities": "全部城市规划器"
+  "pair.allCities": "全部城市规划器",
+  "meeting.fairnessNext": "下次排期优先照顾：{names}。"
 }

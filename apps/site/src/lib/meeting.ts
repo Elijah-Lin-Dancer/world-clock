@@ -17,6 +17,7 @@ import {
   firstInstantOf,
   formatGap,
   formatSlot,
+  nextTransition,
   resolveLocal,
   zonedAt,
   type OverlapSlot,
@@ -24,11 +25,13 @@ import {
   type WorkSpan,
 } from '@world-clock/tz-core';
 import { timeRangeOnAxis } from '@world-clock/tz-core/time';
+import { dstTransitionFacts, type DstFacts } from './dst-note';
+import { publicHoliday } from './holidays';
 
 type Lang = 'zh' | 'en';
 
-/** 本地日 + 起止分钟 → 该工作段的绝对区间。与 overlap.ts 内部同构，偏移全问 Intl。 */
-function workPiece(zone: string, date: string, work: WorkHours): { start: number; end: number } {
+/** 本地日 + 起止分钟 → 工作段（绝对区间）。午休把工作段切成两截。 */
+function workPieces(zone: string, date: string, work: WorkHours): { start: number; end: number }[] {
   const [y, m, d] = date.split('-').map(Number);
   const at = (minute: number): number => {
     const day = Math.floor(minute / 1440);
@@ -44,7 +47,26 @@ function workPiece(zone: string, date: string, work: WorkHours): { start: number
       }),
     ) as number;
   };
-  return { start: at(work.startMinute), end: at(work.endMinute) };
+  const start = at(work.startMinute);
+  const end = at(work.endMinute);
+  if (end <= start) return [];
+  const lunchStart = work.lunchStartMinute;
+  const lunchEnd = work.lunchEndMinute;
+  if (
+    lunchStart === undefined ||
+    lunchEnd === undefined ||
+    lunchStart <= work.startMinute ||
+    lunchEnd >= work.endMinute ||
+    lunchEnd <= lunchStart
+  ) {
+    return [{ start, end }];
+  }
+  const ls = at(lunchStart);
+  const le = at(lunchEnd);
+  const out: { start: number; end: number }[] = [];
+  if (ls > start) out.push({ start, end: ls });
+  if (le < end) out.push({ start: le, end });
+  return out;
 }
 
 /** 双方都醒着的退路时段（与 ClockApp 的 AWAKE 同一口径）。 */
@@ -90,27 +112,79 @@ function peopleOf(
     const e: Wall = zonedAt(asZoneId(zone), asInstant(slot.end)).local;
     const startMinute = s.hour * 60 + s.minute;
     const endMinute = e.hour * 60 + e.minute;
+    const same = sameDate(s, e);
+    const lunchStart = work.lunchStartMinute;
+    const lunchEnd = work.lunchEndMinute;
+    const lunchOverlap =
+      same &&
+      lunchStart !== undefined &&
+      lunchEnd !== undefined &&
+      lunchEnd > lunchStart &&
+      startMinute < lunchEnd &&
+      endMinute > lunchStart;
+    const early = same && startMinute < work.startMinute ? work.startMinute - startMinute : 0;
+    const late = same && endMinute > work.endMinute ? endMinute - work.endMinute : 0;
+    const burden: Burden = !same
+      ? 'late'
+      : early > 0 && late > 0
+        ? 'both'
+        : early > 0
+          ? 'early'
+          : late > 0
+            ? 'late'
+            : lunchOverlap
+              ? 'lunch'
+              : 'none';
     return {
       zone,
       name: names[i] ?? zone,
       startHM: hm(s),
       endHM: hm(e),
-      nextDay: !sameDate(s, e),
-      // 整段都落在工作时段内才算「不迁就」；只擦到一角仍标琥珀色
+      nextDay: !same,
+      // 整段都落在工作时段内、且不跨午休才算「不迁就」；只擦到一角仍标琥珀色
       inWorkHours:
-        sameDate(s, e) && startMinute >= work.startMinute && endMinute <= work.endMinute,
+        same &&
+        startMinute >= work.startMinute &&
+        endMinute <= work.endMinute &&
+        !lunchOverlap,
+      burden,
+      burdenMinutes: !same ? 12 * 60 : early + late + (lunchOverlap ? 60 : 0),
     };
   });
 }
 
-/** 排序：在上班的人更多 → 更长 → 更早。 */
+/** 排序：总迁就分钟更少 → 在上班的人更多 → 更长 → 更早。 */
 function compareSlots(a: MeetingSlot, b: MeetingSlot): number {
+  const burden = (s: MeetingSlot): number => s.people.reduce((sum, p) => sum + p.burdenMinutes, 0);
+  const byBurden = burden(a) - burden(b);
+  if (byBurden !== 0) return byBurden;
   const inWork = (s: MeetingSlot): number => s.people.filter((p) => p.inWorkHours).length;
   const byWork = inWork(b) - inWork(a);
   if (byWork !== 0) return byWork;
   const byMinutes = b.minutes - a.minutes;
   if (byMinutes !== 0) return byMinutes;
   return a.start - b.start;
+}
+
+/** 谁最吃亏 / 谁最轻松：按窗口内每人的迁就分钟数分组。 */
+export interface Fairness {
+  readonly hardest: readonly SlotPerson[];
+  readonly easiest: readonly SlotPerson[];
+  readonly hardestMinutes: number;
+  readonly easiestMinutes: number;
+}
+
+function fairnessOf(slot: MeetingSlot | undefined): Fairness | null {
+  if (!slot || slot.people.length === 0) return null;
+  const sorted = [...slot.people].sort((a, b) => b.burdenMinutes - a.burdenMinutes);
+  const hardestMinutes = sorted[0]!.burdenMinutes;
+  const easiestMinutes = sorted[sorted.length - 1]!.burdenMinutes;
+  return {
+    hardest: sorted.filter((p) => p.burdenMinutes === hardestMinutes),
+    easiest: sorted.filter((p) => p.burdenMinutes === easiestMinutes),
+    hardestMinutes,
+    easiestMinutes,
+  };
 }
 
 /**
@@ -140,6 +214,9 @@ export interface MeetingRow {
 }
 
 /** 某个窗口在一位参与者当地的样子。 */
+/** 某位参与者在窗口里要迁就的程度：不迁就 / 早起 / 晚睡 / 两头都占。 */
+export type Burden = 'none' | 'early' | 'late' | 'both' | 'lunch';
+
 export interface SlotPerson {
   readonly zone: string;
   readonly name: string;
@@ -150,6 +227,10 @@ export interface SlotPerson {
   readonly nextDay: boolean;
   /** 整段都落在该地工作时段内（清醒兜底时用来标「要迁就」） */
   readonly inWorkHours: boolean;
+  /** 相对该地工作时段要早起/晚睡的类型 */
+  readonly burden: Burden;
+  /** 在工作时段外多付出的分钟数（早起 + 晚睡） */
+  readonly burdenMinutes: number;
 }
 
 export interface MeetingSlot {
@@ -165,6 +246,20 @@ export interface MeetingSlot {
   readonly people: readonly SlotPerson[];
 }
 
+/** 未来 14 天内该城市的夏令时切换提醒。 */
+export interface DstWarning {
+  readonly zone: string;
+  readonly name: string;
+  readonly facts: DstFacts;
+}
+
+/** 所选日期当地可能是公众假期（只覆盖固定日期假期）。 */
+export interface HolidayNotice {
+  readonly zone: string;
+  readonly name: string;
+  readonly label: string;
+}
+
 export interface MeetingModel {
   readonly axisStart: number;
   readonly axisEnd: number;
@@ -172,7 +267,7 @@ export interface MeetingModel {
   readonly slots: readonly MeetingSlot[];
   /**
    * 默认推荐哪一个窗口（`slots` 下标；无窗口为 -1）。
-   * 排序口径：先比落在工作时段的人数，再比时长，最后取更早的一段。
+   * 排序口径：总迁就分钟少 → 在上班的人多 → 时长 → 更早。
    */
   readonly bestIndex: number;
   /**
@@ -183,6 +278,12 @@ export interface MeetingModel {
   /** 无重叠且只有两座城市时，可直接粘贴的「为什么错开」文本；多城为空 */
   readonly gap: string;
   readonly ics: string;
+  /** 最佳窗口里的「谁最吃亏 / 谁最轻松」；没有窗口为 null */
+  readonly fairness: Fairness | null;
+  /** 所选日期之后 14 天内的 DST 切换（每城最多一条） */
+  readonly dstWarnings: readonly DstWarning[];
+  /** 所选日期当地是固定日期公众假期的城市 */
+  readonly holidays: readonly HolidayNotice[];
 }
 
 /**
@@ -226,17 +327,18 @@ export function meetingModel(args: {
     const days = new Set([ymd(zone, axisStart), ymd(zone, axisEnd - 1)]);
     const bands: AxisBand[] = [];
     for (const day of days) {
-      const piece = workPiece(zone, day, work);
-      const s = Math.max(piece.start, axisStart);
-      const e = Math.min(piece.end, axisEnd);
-      if (e <= s) continue;
-      const start = zonedAt(asZoneId(zone), asInstant(piece.start)).local;
-      const end = zonedAt(asZoneId(zone), asInstant(piece.end)).local;
-      bands.push({
-        startPct: pct(s),
-        endPct: pct(e),
-        label: timeRangeOnAxis(start, end, ref, lang),
-      });
+      for (const piece of workPieces(zone, day, work)) {
+        const s = Math.max(piece.start, axisStart);
+        const e = Math.min(piece.end, axisEnd);
+        if (e <= s) continue;
+        const start = zonedAt(asZoneId(zone), asInstant(piece.start)).local;
+        const end = zonedAt(asZoneId(zone), asInstant(piece.end)).local;
+        bands.push({
+          startPct: pct(s),
+          endPct: pct(e),
+          label: timeRangeOnAxis(start, end, ref, lang),
+        });
+      }
     }
     bands.sort((a, b) => a.startPct - b.startPct);
     return { zone, name: nameOf(zone, i), bands };
@@ -268,12 +370,34 @@ export function meetingModel(args: {
         .sort(compareSlots)
     : [];
 
+  const dstWarnings: DstWarning[] = [];
+  const holidays: HolidayNotice[] = [];
+  for (const [i, zone] of zones.entries()) {
+    const name = names[i] ?? zone;
+    const transition = nextTransition(zone, axisStart);
+    if (transition && transition.at <= axisStart + 14 * 24 * 60 * 60 * 1000) {
+      dstWarnings.push({
+        zone,
+        name,
+        facts: dstTransitionFacts({ zone, transition, locale: lang }),
+      });
+    }
+    const days = new Set([ymd(zone, axisStart), ymd(zone, axisEnd - 1)]);
+    const holiday = [...days]
+      .map((day) => publicHoliday(zone, day, lang))
+      .find((h): h is NonNullable<typeof h> => h !== null);
+    if (holiday) holidays.push({ zone, name, label: holiday.label });
+  }
+
+  const bestIndex = bestSlotIndex(slots);
+  const bestSlot = slots[bestIndex] ?? awake[0];
+
   return {
     axisStart,
     axisEnd,
     rows,
     slots,
-    bestIndex: bestSlotIndex(slots),
+    bestIndex,
     awake,
     gap: rawSlots.length === 0 && zones.length === 2
       ? formatGap({
@@ -283,6 +407,9 @@ export function meetingModel(args: {
         })
       : '',
     ics: buildIcs(rawSlots, names, lang),
+    fairness: fairnessOf(bestSlot),
+    dstWarnings,
+    holidays,
   };
 }
 
