@@ -1,0 +1,134 @@
+---
+/**
+ * 我的城市：localStorage 里最多 8 个 slug，首页与城市页都能加。
+ * 时间是客户端按 tzdb 现算的，服务端只给一份 featured 城市清单。
+ */
+import { listCities } from '@world-clock/tz-core';
+import { t } from '../i18n/ui';
+
+interface Props {
+  lang: 'zh' | 'en';
+}
+const { lang } = Astro.props;
+const cities = listCities({ locale: lang })
+  .filter((c) => c.featured)
+  .map((c) => ({ slug: c.slug, city: c.city, zone: c.zone, country: c.country }));
+const payload = JSON.stringify(cities);
+---
+
+<section id="my-cities" class="mx-auto mt-10 w-full max-w-4xl px-5 sm:px-8" data-lang={lang}>
+  <div class="card p-4 sm:p-5">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <p class="text-xs leading-relaxed text-ink-faint">{t(lang, 'myCities.note')}</p>
+      <button type="button" data-my-clear class="text-xs text-ink-faint underline decoration-line underline-offset-4 hover:text-mint">
+        {t(lang, 'myCities.clear')}
+      </button>
+    </div>
+
+    <form class="mt-3 flex flex-wrap gap-2" data-my-form>
+      <label class="sr-only" for="my-city-select">{t(lang, 'myCities.add')}</label>
+      <select id="my-city-select" class="conv-select min-w-0 flex-1" data-my-select></select>
+      <button type="submit" class="my-add">{t(lang, 'myCities.add')}</button>
+    </form>
+
+    <ul class="mt-3 space-y-2" data-my-list></ul>
+    <p class="mt-2 text-xs text-ink-faint" data-my-empty>{t(lang, 'myCities.empty')}</p>
+  </div>
+</section>
+
+<script type="application/json" id="my-cities-data" set:html={payload} />
+
+<script>
+  import { addMyCity, clearMyCities, moveMyCity, readMyCities, removeMyCity, MY_CITIES_MAX } from '../lib/my-cities';
+  import { t } from '../i18n/ui';
+
+  const root = document.getElementById('my-cities') as HTMLElement | null;
+  if (root) {
+    const lang = (root.dataset.lang as 'zh' | 'en') === 'zh' ? 'zh' : 'en';
+    const meta = JSON.parse(document.getElementById('my-cities-data')!.textContent!) as {
+      slug: string;
+      city: string;
+      zone: string;
+      country: string;
+    }[];
+    const bySlug = new Map(meta.map((c) => [c.slug, c] as const));
+    const select = root.querySelector<HTMLSelectElement>('[data-my-select]')!;
+    const form = root.querySelector<HTMLFormElement>('[data-my-form]')!;
+    const list = root.querySelector<HTMLElement>('[data-my-list]')!;
+    const empty = root.querySelector<HTMLElement>('[data-my-empty]')!;
+    const clear = root.querySelector<HTMLButtonElement>('[data-my-clear]')!;
+
+    select.innerHTML = meta
+      .map((c) => `<option value="${c.slug}">${c.city} · ${c.country}</option>`)
+      .join('');
+
+    const time = (zone: string): string =>
+      new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-GB', {
+        timeZone: zone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date());
+
+    function render(): void {
+      const saved = readMyCities().filter((slug) => bySlug.has(slug));
+      empty.hidden = saved.length > 0;
+      list.innerHTML = saved
+        .map((slug, i) => {
+          const c = bySlug.get(slug)!;
+          return `<li class="flex items-center gap-2" data-my-row="${slug}">
+            <span class="min-w-0 flex-1 truncate text-sm">${c.city}
+              <span class="text-xs text-ink-faint">${c.country}</span></span>
+            <span class="tabular-nums text-sm text-ink-dim">${time(c.zone)}</span>
+            <button type="button" class="text-xs text-ink-faint hover:text-mint" data-my-up="${slug}" ${i === 0 ? 'disabled' : ''} aria-label="${t(lang, 'myCities.up')}">↑</button>
+            <button type="button" class="text-xs text-ink-faint hover:text-mint" data-my-down="${slug}" ${i === saved.length - 1 ? 'disabled' : ''} aria-label="${t(lang, 'myCities.down')}">↓</button>
+            <button type="button" class="text-xs text-ink-faint hover:text-amber" data-my-remove="${slug}" aria-label="${t(lang, 'myCities.remove')}">×</button>
+          </li>`;
+        })
+        .join('');
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const slug = select.value;
+      if (!slug) return;
+      if (readMyCities().length >= MY_CITIES_MAX) {
+        empty.textContent = t(lang, 'myCities.full');
+        empty.hidden = false;
+        return;
+      }
+      addMyCity(slug);
+      render();
+    });
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const up = target.closest<HTMLElement>('[data-my-up]');
+      if (up) { moveMyCity(up.dataset.myUp!, -1); render(); return; }
+      const down = target.closest<HTMLElement>('[data-my-down]');
+      if (down) { moveMyCity(down.dataset.myDown!, 1); render(); return; }
+      const remove = target.closest<HTMLElement>('[data-my-remove]');
+      if (remove) { removeMyCity(remove.dataset.myRemove!); render(); return; }
+    });
+
+    clear.addEventListener('click', () => {
+      if (confirm(t(lang, 'myCities.clearConfirm'))) {
+        clearMyCities();
+        render();
+      }
+    });
+
+    render();
+    window.setInterval(render, 30_000);
+  }
+</script>
+<style is:global>
+  .my-add {
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--color-mint);
+    border-radius: 0.6rem;
+    background: var(--color-mint);
+    color: var(--color-void);
+    font-size: 0.8rem;
+  }
+</style>

@@ -490,5 +490,17 @@
   "meeting.upcomingTitle": "Top 3 windows in the next 7 days",
   "meeting.upcomingNote": "Ranked by total burden, then length; click a day to switch.",
   "meeting.upcomingNoBurden": "Everyone inside work hours",
-  "meeting.upcomingBurden": "{minutes} min outside hours"
+  "meeting.upcomingBurden": "{minutes} min outside hours",
+  "myCities.kicker": "Saved locally",
+  "myCities.title": "My cities",
+  "myCities.note": "Stored in this browser only; up to 8, reorderable and removable.",
+  "myCities.add": "Add",
+  "myCities.empty": "Nothing saved yet. Pick a city above.",
+  "myCities.clear": "Clear",
+  "myCities.clearConfirm": "Clear all saved cities?",
+  "myCities.up": "Move up",
+  "myCities.down": "Move down",
+  "myCities.remove": "Remove",
+  "myCities.full": "You can save up to 8 cities.",
+  "myCities.save": "Save to my cities"
 }

@@ -171,6 +171,9 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <p class="page-sub page-sub-meta mt-2">
         {model.city}{model.city !== model.cityEn ? ` · ${model.cityEn}` : ''} · {model.country}
       </p>
+      <button type="button" data-save-city={model.slug} class="mt-3 rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">
+        {t(lang, 'myCities.save')}
+      </button>
     </section>
 
     {photo && (
@@ -384,6 +387,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
   import { daylightPhase, nowInstant, sunAltitude, sunTimes, zonedAt } from '@world-clock/tz-core/time';
   import type { SunTimes } from '@world-clock/tz-core/time';
   import { nextSunEvent } from '../lib/city-glance';
+  import { addMyCity, readMyCities } from '../lib/my-cities';
   import { dateLong, offsetLabel, splitHours, timeHM, timeHMS } from '../lib/time-format';
 
   type Lang = 'zh' | 'en';
@@ -399,6 +403,23 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     const lang = (root.dataset.lang ?? 'zh') as Lang;
     const hasDst = root.dataset.hasDst === '1';
     const dstHours = Number(root.dataset.dstHours ?? '1');
+
+    // 「我的城市」：城市页只负责把当前 slug 加进去；列表在首页统一管理。
+    const saveBtn = root.querySelector<HTMLButtonElement>('[data-save-city]');
+    if (saveBtn) {
+      const slug = saveBtn.dataset.saveCity!;
+      const saved = lang === 'zh' ? '已收藏' : 'Saved';
+      const save = lang === 'zh' ? '收藏到我的城市' : 'Save to my cities';
+      const sync = (): void => {
+        saveBtn.textContent = readMyCities().includes(slug) ? saved : save;
+        saveBtn.disabled = readMyCities().includes(slug);
+      };
+      saveBtn.addEventListener('click', () => {
+        addMyCity(slug);
+        sync();
+      });
+      sync();
+    }
 
     const q = <T extends HTMLElement>(name: string): T | null =>
       root.querySelector<T>(`[data-live="${name}"]`);

@@ -490,5 +490,17 @@
   "meeting.upcomingTitle": "未来 7 天最值得优先的三段",
   "meeting.upcomingNote": "按谁需要迁就、窗口多长排序；点一天直接切过去。",
   "meeting.upcomingNoBurden": "所有人都在工作时段",
-  "meeting.upcomingBurden": "共需迁就 {minutes} 分钟"
+  "meeting.upcomingBurden": "共需迁就 {minutes} 分钟",
+  "myCities.kicker": "本地收藏",
+  "myCities.title": "我的城市",
+  "myCities.note": "只存在这台浏览器；最多 8 座，可排序、可删除。",
+  "myCities.add": "添加",
+  "myCities.empty": "还没有收藏。先在上面选一座城市。",
+  "myCities.clear": "清空",
+  "myCities.clearConfirm": "清空全部收藏？",
+  "myCities.up": "上移",
+  "myCities.down": "下移",
+  "myCities.remove": "删除",
+  "myCities.full": "最多收藏 8 座城市。",
+  "myCities.save": "收藏到我的城市"
 }
