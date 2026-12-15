@@ -6,3 +6,8 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=()
+
+# Embed 页面允许被第三方 iframe：先移除全局 SAMEORIGIN，再只放开 frame-ancestors。
+/embed/*
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors *
