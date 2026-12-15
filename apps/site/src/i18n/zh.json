@@ -460,5 +460,11 @@
   "passport.achContinentsDesc": "横跨五大洲。",
   "passport.achAll": "全部 {n} 座城市",
   "passport.achAllDesc": "整本地图册。",
-  "overlap.planCta": "用这个时段约会议"
+  "overlap.planCta": "用这个时段约会议",
+  "pair.h1": "{a} ↔ {b}会议时间规划",
+  "pair.subGap": "两地 1 月相差 {january} 小时，7 月相差 {july} 小时。规划器会找出共同的工作窗口，并逐城显示当地时间。",
+  "pair.subSame": "两地全年相差 {gap} 小时。规划器会找出共同的工作窗口，并逐城显示当地时间。",
+  "pair.desc": "对比{a}与{b}的工作时间，找出重叠的会议窗口，逐城显示当地时间，可复制或导出 .ics 日历。",
+  "pair.more": "其他城市对",
+  "pair.allCities": "全部城市规划器"
 }

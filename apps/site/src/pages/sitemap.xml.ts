@@ -12,6 +12,7 @@ import { allCitySlugs, allCountrySlugs, allZoneSlugs } from '@world-clock/tz-cor
 import '@world-clock/tz-core/all-cities';
 import { guideSlugs } from '../lib/guides';
 import { topClockCities } from '../lib/clock-landing';
+import { MEETING_PAIRS, pairHref } from '../lib/meeting-pairs';
 import { SITE_URL } from '../config';
 
 const abs = (path: string): string => new URL(path, SITE_URL).href;
@@ -46,6 +47,10 @@ export const GET: APIRoute = async () => {
   // 工具页：换算器、会议规划器、时钟、此刻的地球。优先级高于支撑页，低于首页。
   pair('/converter/', '/zh/converter/', '0.7', 'monthly');
   pair('/meeting/', '/zh/meeting/', '0.7', 'monthly');
+  // 城市对落地页：比工具主页低一点，但比城市页高——它们各自承接「A 与 B 开会」的长尾。
+  for (const meetingPair of MEETING_PAIRS) {
+    pair(pairHref(meetingPair, 'en'), pairHref(meetingPair, 'zh'), '0.65', 'monthly');
+  }
   pair('/clock/', '/zh/clock/', '0.7', 'monthly');
   // 前 50 城的静态时钟落地页：与 /clock/ 同一工具，但 URL 自带城市身份。
   for (const { slug } of topClockCities('en')) {

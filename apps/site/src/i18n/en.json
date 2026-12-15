@@ -460,5 +460,11 @@
   "passport.achContinentsDesc": "Across five continents.",
   "passport.achAll": "All {n} cities",
   "passport.achAllDesc": "The whole atlas.",
-  "overlap.planCta": "Plan a meeting for this window"
+  "overlap.planCta": "Plan a meeting for this window",
+  "pair.h1": "{a} ↔ {b} meeting planner",
+  "pair.subGap": "The two cities are {january} hours apart in January and {july} in July. The planner finds the shared work window and shows it in each city’s local time.",
+  "pair.subSame": "The two cities stay {gap} hours apart all year. The planner finds the shared work window and shows it in each city’s local time.",
+  "pair.desc": "Compare work hours in {a} and {b}, see the overlapping meeting window in both local times, and copy it or export an .ics calendar.",
+  "pair.more": "Other city pairs",
+  "pair.allCities": "All cities planner"
 }

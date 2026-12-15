@@ -26,6 +26,10 @@ const argOf = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 const DIST = argOf('--dist', 'apps/site/dist');
+/** 城市对页必须挂自己的分享卡；列表与页面同源（JSON 是唯一事实）。 */
+const PAIRS = JSON.parse(
+  await readFile(new URL('../apps/site/src/data/meeting-pairs.json', import.meta.url), 'utf8'),
+).pairs;
 const AS_JSON = args.includes('--json');
 
 async function walkHtml(dir) {
@@ -204,6 +208,17 @@ for (const [path, expected] of [
   const row = rows.find((r) => r.url === path);
   const image = row ? meta(row.html, 'og:image') : '';
   if (image && !image.endsWith(expected)) fail('5', path, `会议页分享卡应指向 ${expected}，实际 ${image}`);
+}
+
+// 城市对页：每页指向自己的卡，防止模板回退到全站默认图
+for (const pair of PAIRS) {
+  for (const lang of ['en', 'zh']) {
+    const path = lang === 'en' ? `/meeting/${pair.slug}/` : `/zh/meeting/${pair.slug}/`;
+    const row = rows.find((r) => r.url === path);
+    const image = row ? meta(row.html, 'og:image') : '';
+    const expected = `/og-pair-${pair.slug}-${lang}.png`;
+    if (image && !image.endsWith(expected)) fail('5', path, `城市对分享卡应指向 ${expected}，实际 ${image}`);
+  }
 }
 
 // og:image 必须真的存在（分享卡最丢人的失败是图 404）

@@ -57,6 +57,9 @@ const backTarget = (() => {
     country: { href: `${prefix}/countries`, title: 'countrypage.indexTitle' },
     guides: { href: `${prefix}/guides`, title: 'guide.indexTitle' },
   };
+  if (head === 'meeting' && seg.length > 1) {
+    return { href: `${prefix}/meeting/`, label: `${t(lang, 'nav.back')} · ${t(lang, 'nav.meeting')}` };
+  }
   if (head in indexRoutes && seg.length > 1) {
     const route = indexRoutes[head];
     return { href: route.href, label: `${t(lang, 'nav.back')} · ${t(lang, route.title)}` };
