@@ -303,7 +303,8 @@ const workEnd = 18;
       </a>
       <span aria-hidden="true">·</span>
       {/* 会议规划器入口：旗舰工具页，与建页同批接上。 */}
-      <a href={`${lang === 'en' ? '' : '/zh'}/meeting`} class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
+      {/* 这里会带上当前两座城市（见脚本 syncMeetingHref），不用在会议页重选一遍。 */}
+      <a href={`${lang === 'en' ? '' : '/zh'}/meeting`} data-role="meeting-link" class="text-ink-faint underline decoration-line underline-offset-4 transition-colors hover:text-mint">
         {t(lang, 'nav.meeting')}
       </a>
       <span aria-hidden="true">·</span>
@@ -1493,10 +1494,33 @@ const workEnd = 18;
       window.setTimeout(initGlobe, 600);
     }
 
+    /**
+     * 会议入口带上当前城市。
+     *
+     * 用 `~slug` 而不是裸 zone：像深圳这种与北京同 zone 的城市，
+     * 只传 zone 会在会议页被展开成「北京」——用户刚选的城市就丢了。
+     * 每秒 render 都会调用，靠 lastMeetingQuery 去重，不会反复改 href。
+     */
+    const meetingLink = document.querySelector<HTMLAnchorElement>('[data-role="meeting-link"]');
+    let lastMeetingQuery = '';
+    function syncMeetingHref(): void {
+      if (!meetingLink) return;
+      const values = zones.map((zone, index) => {
+        const slug = slotSlugs[index] ?? citySlugOf(zone);
+        return slug ? `~${slug}` : zone;
+      });
+      const query = new URLSearchParams({ zones: values.join(',') }).toString();
+      if (query === lastMeetingQuery) return;
+      lastMeetingQuery = query;
+      const url = new URL(meetingLink.href, location.href);
+      meetingLink.href = `${url.pathname}?${query}`;
+    }
+
     function render(): void {
       const now = nowInstant();
       renderClocks(now);
       renderOverlap(now);
+      syncMeetingHref();
     }
 
     render();
