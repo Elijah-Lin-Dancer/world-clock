@@ -255,6 +255,33 @@ describe('layoutLabels', () => {
   });
 });
 
+describe('hero 文案避让', () => {
+  const hero = { left: 150, top: 40, right: 450, bottom: 160 };
+
+  it('普通城市不压标题区；点落在文案里就退回悬停', () => {
+    const london = item({ id: 'london', x: 300, y: 100 });
+    expect(layoutLabels([london], W, H).get('london')?.shown).toBe(true);
+
+    const out = layoutLabels([london], W, H, { avoid: [hero] });
+    expect(out.get('london')?.shown).toBe(false);
+    expect(out.get('london')?.place).toBe(-1);
+  });
+
+  it('城市点落在标题区时，普通城市不显示，避免引线穿过标题', () => {
+    const london = item({ id: 'london', x: 300, y: 100 });
+    const out = layoutLabels([london], W, H, {
+      avoid: [{ left: 280, top: 80, right: 340, bottom: 120 }],
+    });
+    expect(out.get('london')?.shown).toBe(false);
+  });
+
+  it('已选城市点落在标题区时也不画球面标签，信息由底部城市卡承载', () => {
+    const pinned = item({ id: 'pinned', x: 300, y: 100, mandatory: true, priority: 100 });
+    const out = layoutLabels([pinned], W, H, { avoid: [hero] });
+    expect(out.get('pinned')?.shown).toBe(false);
+  });
+});
+
 describe('标签预算（远景不把球压住）', () => {
   const many = (n: number) =>
     Array.from({ length: n }, (_, i) =>

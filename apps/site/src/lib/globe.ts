@@ -254,6 +254,13 @@ export interface GlobeHandle {
   destroy(): void;
 }
 
+interface AvoidRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 interface Options {
   reducedMotion?: boolean;
   /** 进场推近动画（默认开）。reducedMotion 时一律关闭 */
@@ -295,6 +302,11 @@ interface Options {
   sunOverride?: { lat: number; lng: number } | null;
   /** GPU 重置后重建资源。默认不处理；页面传入后通常会 reload 一次。 */
   onContextRestored?: () => void;
+  /**
+   * 标签必须避开的屏幕矩形（相对 stage 左上角）。首页用来避开标题/副标题，
+   * 二级页不传 → 行为与之前完全一致。
+   */
+  avoid?: () => readonly AvoidRect[];
 }
 
 /** 经纬度 → 单位向量。与 solar.ts 的 `subsolarVector` 同源同约定。 */
@@ -1247,6 +1259,12 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   let sizesAt = 0;
   let lastLayoutAt = 0;
   let sizesDirty = true;
+  /*
+   * hero 避让矩形缓存：syncAnchors 每帧都要判断「这个点是否在标题下面」，
+   * 不能每帧读 getBoundingClientRect（会强制同步布局）。挂载时先取一次，
+   * 之后每次标签重排（80ms 一次或 resize 强制）再刷新。
+   */
+  let avoidRects: readonly AvoidRect[] = options.avoid?.() ?? [];
 
   /**
    * 同时常显几个标签，按**球的屏幕直径**分档。
@@ -1274,6 +1292,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
   const layoutAnchors = (now: number, force: boolean): void => {
     if (!force && now - lastLayoutAt < LAYOUT_INTERVAL_MS) return;
     lastLayoutAt = now;
+    avoidRects = options.avoid?.() ?? [];
     const remeasure = force || sizesDirty || now - sizesAt > SIZE_REFRESH_MS;
     // 只在真的重量时才推进时间戳。曾经写成每次布局都推进，于是
     // 「超过 1200ms 重量一次」永远不触发——标签一直沿用首次测量时
@@ -1306,7 +1325,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
       });
     }
 
-    const result = layoutLabels(items, cw, ch, { maxShown: labelBudget() });
+    const result = layoutLabels(items, cw, ch, {
+      maxShown: labelBudget(),
+      avoid: avoidRects,
+    });
     for (const item of items) {
       const el = anchors.get(item.id);
       if (!el) continue;
@@ -1335,8 +1357,12 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         lastTransform.set(city.id, tx);
       }
       const vis = p.visible ? '1' : '0';
-      if (el.dataset.visible !== vis) el.dataset.visible = vis;
-      screenPos.set(city.id, { x: q.x, y: q.y, visible: p.visible });
+      const inAvoid =
+        p.visible &&
+        avoidRects.some((r) => q.x >= r.left && q.x <= r.right && q.y >= r.top && q.y <= r.bottom);
+      const shownVis = inAvoid ? '0' : vis;
+      if (el.dataset.visible !== shownVis) el.dataset.visible = shownVis;
+      screenPos.set(city.id, { x: q.x, y: q.y, visible: p.visible && !inAvoid });
     }
     layoutAnchors(now, forceLayout);
   };
@@ -1495,7 +1521,8 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
      */
     const key =
       `${spin.toFixed(4)}|${pitch.toFixed(4)}|${camZ.toFixed(4)}|${cw}x${ch}|${mix.toFixed(3)}|` +
-      (herePoint ? `${herePoint.lat.toFixed(4)},${herePoint.lng.toFixed(4)}` : '-');
+      (herePoint ? `${herePoint.lat.toFixed(4)},${herePoint.lng.toFixed(4)}` : '-') +
+      `|${avoidRects.map((r) => `${r.left.toFixed(0)},${r.top.toFixed(0)},${r.right.toFixed(0)},${r.bottom.toFixed(0)}`).join(';')}`;
     if (dotsPainted && key === dotsKey) return;
     dotsKey = key;
 
@@ -1520,6 +1547,10 @@ export function mountGlobe(canvas: HTMLCanvasElement, options: Options = {}): Gl
         const p = project(d.lat, d.lng, spin, pitch, camZ);
         if (!p.visible) continue;
         const q = toPx(p, cw, ch);
+        // hero 文案压住的区域不画城市点：点落在标题上比没有点更脏
+        if (avoidRects.some((r) => q.x >= r.left && q.x <= r.right && q.y >= r.top && q.y <= r.bottom)) {
+          continue;
+        }
         shown.push({ x: q.x, y: q.y, r: dotRadius(d.rank, mix), rank: d.rank, name: d.name });
         hits.push({ x: q.x, y: q.y, slug: d.slug });
       }
