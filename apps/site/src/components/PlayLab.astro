@@ -1,0 +1,283 @@
+---
+interface Props {
+  lang: 'zh' | 'en';
+}
+const { lang } = Astro.props;
+const copy = {
+  zh: {
+    kicker: '实验场',
+    title: '三个和真实数据较劲的小游戏',
+    note: '不登录、不上传、不存分。每道题都用 tzdb 和太阳位置现算。',
+    twilight: '晨昏追逐',
+    rift: '时区裂缝',
+    voyage: '双人航次',
+    start: '开始',
+    next: '下一题',
+    again: '再玩一次',
+    share: '复制挑战链接',
+    copied: '链接已复制',
+    score: '得分',
+    correct: '答对了',
+    wrong: '再想想',
+    loading: '正在出题…',
+    voyagNote: '同一 seed 会得到同一套题；把链接发给朋友，各答各的，再对分数。',
+  },
+  en: {
+    kicker: 'Play lab',
+    title: 'Three small games against real data',
+    note: 'No login, no upload, no saved score. Every question is computed from tzdb and the real sun position.',
+    twilight: 'Twilight chase',
+    rift: 'Timezone rift',
+    voyage: 'Two-player voyage',
+    start: 'Start',
+    next: 'Next',
+    again: 'Play again',
+    share: 'Copy challenge link',
+    copied: 'Link copied',
+    score: 'Score',
+    correct: 'Correct',
+    wrong: 'Not quite',
+    loading: 'Building questions…',
+    voyagNote: 'The same seed gives the same set; send the link and compare scores asynchronously.',
+  },
+}[lang];
+---
+
+<section id="play-lab" class="mx-auto mt-12 w-full max-w-4xl px-5 pb-16 sm:px-8" data-lang={lang}>
+  <p class="label">{copy.kicker}</p>
+  <h2 class="mt-2 text-xl font-semibold tracking-tight">{copy.title}</h2>
+  <p class="page-sub mt-2 max-w-2xl">{copy.note}</p>
+
+  <div class="mt-5 flex flex-wrap gap-2" role="tablist" aria-label={copy.title}>
+    <button type="button" class="lab-tab" data-lab-tab="twilight" role="tab">{copy.twilight}</button>
+    <button type="button" class="lab-tab" data-lab-tab="rift" role="tab">{copy.rift}</button>
+    <button type="button" class="lab-tab" data-lab-tab="voyage" role="tab">{copy.voyage}</button>
+  </div>
+
+  <div id="lab-panel" class="card mt-4 p-4 sm:p-5" aria-live="polite">
+    <p class="text-sm text-ink-dim">{copy.loading}</p>
+  </div>
+  <p class="mt-2 text-xs leading-relaxed text-ink-faint" data-lab-note hidden>{copy.voyagNote}</p>
+  <noscript><p class="mt-2 text-sm text-ink-dim">{copy.loading}</p></noscript>
+</section>
+
+<script>
+  import { labQuestions, type LabMode, type LabQuestion } from '../lib/play-lab';
+
+  const root = document.getElementById('play-lab') as HTMLElement | null;
+  if (root) {
+    const lang = (root.dataset.lang as 'zh' | 'en') === 'zh' ? 'zh' : 'en';
+    const msg = {
+      zh: {
+        start: '开始',
+        next: '下一题',
+        again: '再玩一次',
+        share: '复制挑战链接',
+        copied: '链接已复制',
+        score: '得分',
+        correct: '答对了',
+        wrong: '再想想',
+        question: '第 {i} / {n} 题',
+        note: '同一 seed 会得到同一套题；把链接发给朋友，各答各的，再对分数。',
+      },
+      en: {
+        start: 'Start',
+        next: 'Next',
+        again: 'Play again',
+        share: 'Copy challenge link',
+        copied: 'Link copied',
+        score: 'Score',
+        correct: 'Correct',
+        wrong: 'Not quite',
+        question: 'Question {i} / {n}',
+        note: 'The same seed gives the same set; send the link and compare scores asynchronously.',
+      },
+    }[lang];
+    const panel = root.querySelector<HTMLElement>('#lab-panel')!;
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-lab-tab]')];
+    const noteEl = root.querySelector<HTMLElement>('[data-lab-note]')!;
+    const params = new URLSearchParams(location.search);
+    const rawMode = params.get('lab');
+    const initialMode: LabMode =
+      rawMode === 'rift' || rawMode === 'voyage' || rawMode === 'twilight' ? rawMode : 'twilight';
+    const seed = params.get('seed') || new Date().toISOString().slice(0, 10);
+
+    let mode: LabMode = initialMode;
+    let questions: LabQuestion[] = [];
+    let index = 0;
+    let score = 0;
+    let answered = false;
+    let picked = -1;
+
+    const esc = (s: string): string =>
+      s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+    function renderTabs(): void {
+      for (const tab of tabs) {
+        const on = tab.dataset.labTab === mode;
+        tab.dataset.on = on ? '1' : '0';
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+      noteEl.hidden = mode !== 'voyage';
+    }
+
+    function renderQuestion(): void {
+      const q = questions[index];
+      if (!q) {
+        renderResult();
+        return;
+      }
+      const progress = msg.question.replace('{i}', String(index + 1)).replace('{n}', String(questions.length));
+      panel.innerHTML = `<p class="label">${esc(progress)}</p>
+        <p class="mt-2 text-base font-medium leading-relaxed">${esc(q.prompt)}</p>
+        <div class="mt-4 grid gap-2" data-lab-options>
+          ${q.options
+            .map(
+              (opt, i) =>
+                `<button type="button" class="lab-option" data-lab-option="${i}">${esc(opt)}</button>`,
+            )
+            .join('')}
+        </div>
+        <div data-lab-feedback class="mt-3"></div>`;
+    }
+
+    function renderResult(): void {
+      panel.innerHTML = `<p class="label">${esc(msg.score)}</p>
+        <p class="mt-2 text-3xl font-semibold tabular-nums">${score} / ${questions.length}</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="button" class="lab-primary" data-lab-again>${esc(msg.again)}</button>
+          <button type="button" class="lab-secondary" data-lab-share>${esc(msg.share)}</button>
+        </div>
+        <p data-lab-share-note class="mt-2 text-xs text-ink-faint"></p>`;
+    }
+
+    function start(nextMode: LabMode): void {
+      mode = nextMode;
+      questions = labQuestions(mode, lang, seed);
+      index = 0;
+      score = 0;
+      answered = false;
+      picked = -1;
+      renderTabs();
+      renderQuestion();
+      const next = new URLSearchParams(location.search);
+      next.set('lab', mode);
+      if (mode === 'voyage') next.set('seed', seed);
+      else next.delete('seed');
+      history.replaceState(null, '', `${location.pathname}?${next.toString()}`);
+    }
+
+    function choose(option: number): void {
+      if (answered) return;
+      const q = questions[index]!;
+      answered = true;
+      picked = option;
+      if (option === q.answer) score += 1;
+      const feedback = panel.querySelector<HTMLElement>('[data-lab-feedback]');
+      if (feedback) {
+        feedback.innerHTML = `<p class="${option === q.answer ? 'text-mint' : 'text-amber'} text-sm font-medium">${
+          option === q.answer ? esc(msg.correct) : esc(msg.wrong)
+        }</p><p class="mt-1 text-xs leading-relaxed text-ink-dim">${esc(q.explain)}</p>
+          <button type="button" class="lab-primary mt-3" data-lab-next>${esc(msg.next)}</button>`;
+      }
+      for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-lab-option]')) {
+        const i = Number(button.dataset.labOption);
+        button.dataset.state = i === q.answer ? 'correct' : i === option ? 'wrong' : 'idle';
+        button.disabled = true;
+      }
+    }
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const tab = target.closest<HTMLButtonElement>('[data-lab-tab]');
+      if (tab) {
+        start(tab.dataset.labTab as LabMode);
+        return;
+      }
+      const option = target.closest<HTMLButtonElement>('[data-lab-option]');
+      if (option) {
+        choose(Number(option.dataset.labOption));
+        return;
+      }
+      if (target.closest('[data-lab-next]')) {
+        index += 1;
+        answered = false;
+        picked = -1;
+        renderQuestion();
+        return;
+      }
+      if (target.closest('[data-lab-again]')) {
+        start(mode);
+        return;
+      }
+      if (target.closest('[data-lab-share]')) {
+        const url = `${location.origin}${location.pathname}?lab=${mode}&seed=${encodeURIComponent(seed)}`;
+        void navigator.clipboard.writeText(url).then(
+          () => {
+            const note = panel.querySelector<HTMLElement>('[data-lab-share-note]');
+            if (note) note.textContent = msg.copied;
+          },
+          () => {
+            const note = panel.querySelector<HTMLElement>('[data-lab-share-note]');
+            if (note) note.textContent = url;
+          },
+        );
+      }
+    });
+
+    start(initialMode);
+  }
+</script>
+
+<style is:global>
+  .lab-tab {
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-ink-dim);
+    font-size: 0.8rem;
+  }
+  .lab-tab[data-on='1'] {
+    border-color: color-mix(in srgb, var(--color-mint) 65%, var(--color-line));
+    color: var(--color-mint);
+    background: color-mix(in srgb, var(--color-mint) 10%, transparent);
+  }
+  .lab-option {
+    width: 100%;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.6rem;
+    background: transparent;
+    color: var(--color-ink);
+    text-align: left;
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+  .lab-option:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-mint) 55%, var(--color-line));
+  }
+  .lab-option[data-state='correct'] {
+    border-color: var(--color-mint);
+    background: color-mix(in srgb, var(--color-mint) 12%, transparent);
+  }
+  .lab-option[data-state='wrong'] {
+    border-color: var(--color-amber);
+    background: color-mix(in srgb, var(--color-amber) 10%, transparent);
+  }
+  .lab-option:disabled { cursor: default; opacity: 0.9; }
+  .lab-primary,
+  .lab-secondary {
+    padding: 0.5rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    border: 1px solid var(--color-mint);
+    background: var(--color-mint);
+    color: var(--color-void);
+  }
+  .lab-secondary {
+    border-color: var(--color-line);
+    background: transparent;
+    color: var(--color-ink-dim);
+  }
+</style>
