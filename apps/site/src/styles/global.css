@@ -1567,12 +1567,21 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
 
 .site-logo { color: var(--color-ink); white-space: nowrap; }
 
+.site-links-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .site-links {
   display: flex;
   align-items: center;
   gap: 0.1rem;
   margin-inline: auto;
+  min-width: 0;
 }
+/* 桌面不横滑，箭头始终不出现 */
+.site-links-more { display: none; }
 .site-link {
   font-size: 0.8125rem;
   color: var(--color-ink-dim);
@@ -1639,8 +1648,37 @@ html[data-webgl="0"] .globe-hint [data-hint="unsupported"],
     -webkit-overflow-scrolling: touch;
     /* 两侧留白，滚到头时链接不会贴着 logo */
     padding-inline: 0.2rem;
+    /* 右缘渐隐：让人知道还能滑；滑到末尾由 data-more 关掉 */
+    --nav-fade: 2.2rem;
+  }
+  .site-links[data-more="right"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--nav-fade)), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--nav-fade)), transparent);
+  }
+  .site-links[data-more="both"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 1.1rem, #000 calc(100% - var(--nav-fade)), transparent);
+    mask-image: linear-gradient(to right, transparent 0, #000 1.1rem, #000 calc(100% - var(--nav-fade)), transparent);
+  }
+  .site-links[data-more="left"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 1.1rem);
+    mask-image: linear-gradient(to right, transparent 0, #000 1.1rem);
   }
   .site-links::-webkit-scrollbar { display: none; }
+  .site-links-more {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    right: -0.2rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1.1rem;
+    height: 1.8rem;
+    font-size: 1.05rem;
+    line-height: 1;
+    color: var(--color-ink-dim);
+    pointer-events: none;
+  }
+  .site-links-more[hidden] { display: none; }
   .site-link {
     padding: 0.3rem 0.5rem;
     font-size: 0.75rem;

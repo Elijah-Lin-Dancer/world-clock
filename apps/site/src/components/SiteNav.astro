@@ -35,10 +35,14 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
     {t(lang, 'site.title')}
   </a>
 
-  <div class="site-links">
-    {links.map((l) => (
-      <a href={l.href} class="site-link">{t(lang, l.key)}</a>
-    ))}
+  <div class="site-links-wrap">
+    <div class="site-links" data-role="site-links">
+      {links.map((l) => (
+        <a href={l.href} class="site-link">{t(lang, l.key)}</a>
+      ))}
+    </div>
+    <!-- 小屏提示「右边还有链接」：滑到末尾自动消失（见脚本 syncLinks） -->
+    <span class="site-links-more" data-role="site-links-more" aria-hidden="true" hidden>›</span>
   </div>
 
   <div class="site-actions">
@@ -73,6 +77,8 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
 </button>
 
 <script>
+  import { navMore } from '../lib/nav-scroll';
+
   /**
    * 语言切换保留查询参数。
    *
@@ -80,6 +86,28 @@ const links: { href: string; key: Parameters<typeof t>[1] }[] = [
    * 只带 pathname 切语言，等于把用户刚选好的城市和时刻全部清空。
    * 这里以服务端算好的等价路径为底，把当前 search 原样接上。
    */
+  const links = document.querySelector<HTMLElement>('[data-role="site-links"]');
+  const linksMore = document.querySelector<HTMLElement>('[data-role="site-links-more"]');
+
+  /**
+   * 小屏导航的「还有更多」提示。
+   *
+   * 链接区在小屏是横滑条，但滚动条被隐藏了——不提示的话，
+   * 后面的会议 / 挑战 / 地球看起来就是不存在（只露半个字母）。
+   * 这里把状态写到 data-more，渐隐交给 CSS；滑到末尾就把箭头收掉。
+   */
+  function syncLinks(): void {
+    if (!links) return;
+    const state = navMore(links.scrollLeft, links.scrollWidth, links.clientWidth);
+    links.dataset.more = state;
+    if (linksMore) linksMore.hidden = state === 'left' || state === 'none';
+  }
+  if (links) {
+    links.addEventListener('scroll', syncLinks, { passive: true });
+    window.addEventListener('resize', syncLinks);
+    syncLinks();
+  }
+
   const langSwitch = document.querySelector<HTMLAnchorElement>('[data-role="lang-switch"]');
   if (langSwitch) {
     const url = new URL(langSwitch.href, window.location.href);
