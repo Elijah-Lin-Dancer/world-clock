@@ -196,6 +196,16 @@ for (const r of rows) {
   }
 }
 
+// 会议页必须有会议专属卡：退回全站默认卡时链接预览看不出「会议时间」
+for (const [path, expected] of [
+  ['/meeting/', '/og-meeting-en.png'],
+  ['/zh/meeting/', '/og-meeting-zh.png'],
+]) {
+  const row = rows.find((r) => r.url === path);
+  const image = row ? meta(row.html, 'og:image') : '';
+  if (image && !image.endsWith(expected)) fail('5', path, `会议页分享卡应指向 ${expected}，实际 ${image}`);
+}
+
 // og:image 必须真的存在（分享卡最丢人的失败是图 404）
 for (const ref of ogImageRefs) {
   const local = join(DIST, new URL(ref, 'https://x.invalid').pathname);

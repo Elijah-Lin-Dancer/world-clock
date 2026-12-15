@@ -18,6 +18,10 @@ interface Props {
    */
   ld: string;
   ogType?: 'website' | 'article';
+  /** 分享卡路径覆盖：默认中英各一张全站卡，会议页等有专属卡时传自己的 */
+  ogImage?: string;
+  /** 分享卡替代文本；不传则用站点描述 */
+  ogImageAlt?: string;
   /**
    * 整页强制深色（S3）：地球页的球体、晨昏线、色带只按深色调过，
    * 浅色变量渗进去点与文字都会糊掉。设为 true 时忽略用户的主题选择，
@@ -26,7 +30,17 @@ interface Props {
   darkPage?: boolean;
 }
 
-const { lang, title, description, noindex = false, ld, ogType = 'website', darkPage = false } = Astro.props;
+const {
+  lang,
+  title,
+  description,
+  noindex = false,
+  ld,
+  ogType = 'website',
+  darkPage = false,
+  ogImage: ogImageProp,
+  ogImageAlt,
+} = Astro.props;
 const pathname = Astro.url.pathname;
 
 /**
@@ -65,8 +79,9 @@ const alternates = (Object.keys(languages) as Lang[]).map((l) => ({
  * 为什么不做「每城一张」：618 个页面各生成一张图，构建时间与仓库体积都要翻倍，
  * 而分享卡上最要紧的其实是站点名与一句话定位（城市名在标题里已经出现了）。
  * 真要做，应当是等有数据证明分享量值得再谈。
+ * 个别页（如会议规划）有更强的专属语义，用 `ogImage` 覆盖，模板仍是同一套。
  */
-const ogImage = absolute(lang === 'zh' ? '/og-zh.png' : '/og-en.png');
+const ogImage = absolute(ogImageProp ?? (lang === 'zh' ? '/og-zh.png' : '/og-en.png'));
 const locale = ogLocale(lang);
 
 // 把 Astro 实际解析出的语言写进 HTML 属性 —— 这是 ADR 0020「currentLocale 在无前缀页
@@ -100,7 +115,7 @@ const resolvedLocale = Astro.currentLocale ?? 'undefined';
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={t(lang, 'site.description')} />
+    <meta property="og:image:alt" content={ogImageAlt ?? t(lang, 'site.description')} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
