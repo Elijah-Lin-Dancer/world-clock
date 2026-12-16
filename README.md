@@ -55,7 +55,7 @@
 |---|---|
 | 静态页 | 3022（1511 对双语，一一对应；构建日志含 404 页为 3023） |
 | 可索引页 | 3014（sitemap 3014 条） |
-| 测试 | 684 条（`tz-core` 226 + `site` 458，68 个文件） |
+| 测试 | 687 条（`tz-core` 229 + `site` 458，69 个文件） |
 | 结构化数据 | WebSite / WebPage / City / Country / FAQPage / BreadcrumbList 等 18 类 |
 | 301 规则 | 486 条（时区别名 236 + 城市修正 5 + 国家页 1，双向计 484；另加旧 `/en/*` 兼容跳转 2） |
 | 产物 | 约 367 MB（城市照片 734 张：640 / 900 / 1200 三档） |
@@ -81,7 +81,7 @@ docs/                ADR、验收、DST 矩阵、技术文章、演示素材
 
 ## 四、关键技术决策
 
-不是「用了什么库」，而是「哪些路走过、为什么拐弯」。17 篇全文在 [`docs/decisions/`](docs/decisions/)。
+不是「用了什么库」，而是「哪些路走过、为什么拐弯」。19 篇全文在 [`docs/decisions/`](docs/decisions/)。
 
 | 决策 | 结论 | 为什么 |
 |---|---|---|
@@ -111,7 +111,7 @@ docs/                ADR、验收、DST 矩阵、技术文章、演示素材
 ## 六、测试与校验
 
 ```bash
-pnpm test          # 684 条
+pnpm test          # 687 条
 pnpm check         # 类型检查
 pnpm build         # 产物在 apps/site/dist
 pnpm check:dist    # 双语 / SEO / sitemap / 301 / 内链
@@ -178,7 +178,7 @@ pnpm dev          # http://localhost:4321/ 为英文版，/zh/ 为中文版
 |---|---|
 | [`docs/00-立项三行.md`](docs/00-立项三行.md) | 目标假设与可证伪点 |
 | [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | 验收标准 M1–M7 |
-| [`docs/decisions/`](docs/decisions/) | 17 篇 ADR：托管、框架、接口契约、地球、内容层、地图口径…… |
+| [`docs/decisions/`](docs/decisions/) | 19 篇 ADR：托管、框架、接口契约、地球、内容层、地图口径…… |
 | [`docs/DST-TEST-MATRIX.md`](docs/DST-TEST-MATRIX.md) | 9 条 DST 测试矩阵与边界 |
 | [`docs/essays/why-most-3d-globes-have-fake-terminators.md`](docs/essays/why-most-3d-globes-have-fake-terminators.md) | 晨昏线技术文章 |
 | [`docs/demo/`](docs/demo/) | 8.4 秒演示 GIF 与静态架构图 |
