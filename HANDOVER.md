@@ -15,9 +15,9 @@
 | 技术栈 | Astro 7 静态站 + TypeScript + pnpm workspace + 自绘 WebGL（无 three.js）+ Cloudflare Workers |
 | 规模 | 3022 个静态页（1511 对双语；sitemap 3014 条）· 921 城（309 代表城 + 612 扩展城）· 317 时区 · 17 国 · 59 篇场景指南 · 100 组城市对 · 30 篇城市指南 |
 | 能力 | 查时间 + 会议协调 + 3D 地球 + 城市对落地页 + 城市指南 + 我的城市/PWA + iframe embed |
-| 健康度 | 测试 **687 条全绿**（tz-core 229 + site 458，69 个文件）；CI 五步全过；构建稳定 |
+| 健康度 | 测试 **683 条全绿**（tz-core 228 + site 455，68 个文件）；CI 五步全过；构建稳定 |
 | 差异化 | 3D 地球的晨昏线按真实太阳直射点计算（竞品用固定夜景图）；会议协调器自动挑窗口、逐城列出当地时刻，并输出可粘贴文本 |
-| 文档 | `README.md`（现状）· `HANDOVER.md`（本文）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（19 篇 ADR） |
+| 文档 | `README.md`（现状）· `HANDOVER.md`（本文）· `AGENTS.md`（施工约定）· `docs/ACCEPTANCE.md`（验收标准 M1–M7）· `docs/decisions/`（20 篇 ADR） |
 
 **最重要的一句话**：这个项目的一切设计都服务于两个硬判据——晨昏线必须真实（M5-3「唯一不能妥协」）、页面不许自己算时区（一律走 `tz-core`）。动代码前先想清楚这两条。
 
@@ -35,7 +35,7 @@
 
 ```bash
 pnpm install        # 装依赖（workspace 3 个包）
-pnpm test           # 687 条测试，应全绿
+pnpm test           # 683 条测试，应全绿
 pnpm check          # astro check 类型检查，应 0 error 0 warning
 pnpm build          # 产物在 apps/site/dist，应报 3023 页（含 404）
 pnpm check:dist     # 产物级校验：双语 / SEO / sitemap / 301，应全过
@@ -73,7 +73,7 @@ packages/tz-core     所有时区运算的唯一实现，零 DOM 依赖，可独
   src/generated/     ⚠️ 生成物，勿手改，CI check:gen 校验新鲜度
 apps/app             占位（.gitkeep），未来后端 App 的位置，目前是空的
 packages/globe       占位（.gitkeep），目前球体逻辑都在 apps/site/src/lib/globe.ts
-docs/                立项、计划、验收标准、19 篇 ADR、真机复核清单、DST 矩阵、技术文章、演示素材
+docs/                立项、计划、验收标准、20 篇 ADR、真机复核清单、DST 矩阵、技术文章、演示素材
 .github/workflows/   ci.yml：verify（五步）→ deploy
 ```
 
@@ -126,10 +126,11 @@ docs/                立项、计划、验收标准、19 篇 ADR、真机复核�
 
 ### 4.1 测试怎么用
 
-687 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
+683 条测试不是装饰，**相当一部分钉住的是视觉与交互决策**，防止将来被无意「优化」回去：
 
 | 测试文件 | 钉住什么 |
 |---|---|
+| `starfield-canvas.test.ts` | 运行时档位、固定种子星点边界、邻近连线端点合法性与去重 |
 | `globe-shader.test.ts` | 距离场画法、导数扩展前缀顺序、经纬网分级、球缘辉光参数、色彩预算取值 |
 | `card-theme.test.ts` | `.card` 必须有底色与分主题投影、嵌套卡规则 |
 | `globe-labels.test.ts` | 标签几何（含 9px 错位回归）、不出界硬约束、预算分档 |
@@ -234,7 +235,7 @@ docs/                立项、计划、验收标准、19 篇 ADR、真机复核�
 
 ---
 
-## 10. 决策索引（19 篇 ADR）
+## 10. 决策索引（20 篇 ADR）
 
 改动前先查有没有相关 ADR——大部分「为什么不用现成方案」的问题，答案都在这里：
 
@@ -255,6 +256,7 @@ docs/                立项、计划、验收标准、19 篇 ADR、真机复核�
 | 0019 | **球面视觉体系** | 距离场画法、色彩预算、球缘辉光、夜灯聚落——改球前必读 |
 | 0020 | 英文默认语言 | 英文无前缀，中文移到 `/zh/`，旧 `/en/*` 301 回根路径 |
 | 0021 | 动效引擎 | GSAP 编排 DOM/SVG UI 动效，CSS 保留微交互；不接管 3D 地球 |
+| 0022 | 首页 Canvas 星空 | Canvas 2D 分档渲染星点、连线、视差与流星；减少动态偏好下只画静态帧 |
 
 ---
 
