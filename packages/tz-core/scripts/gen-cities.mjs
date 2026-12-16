@@ -28,7 +28,7 @@ const cityMapping = ctMod.cityMapping ?? ctMod.default?.cityMapping ?? [];
 
 const { ZH_CITY_NAMES } = await import('../data/zh-city-names.ts');
 const { EN_CITY_NAMES } = await import('../data/en-city-names.ts');
-const { PREFERRED_CITY, EXTRA_COORDS, EXTRA_ALIASES, SEARCH_ALIASES, NO_AUTO_ALIASES, FEATURED_ZONES, EXCLUDED_ZONES, CITY_POP_FLOOR } =
+const { PREFERRED_CITY, EXTRA_COORDS, EXTRA_ALIASES, SEARCH_ALIASES, NO_AUTO_ALIASES, FEATURED_ZONES, EXCLUDED_ZONES, CITY_POP_FLOOR, EXTENDED_CITY_ZH } =
   await import('../data/city-extras.ts');
 const { CITY_ZH, CITY_NAME_FIX } = await import('../data/country-cities.ts');
 
@@ -140,7 +140,7 @@ for (const tz of rawTimeZones) {
 
 /** 中文名查找：`CC|原名` → 中文名，键按 norm 归一以容忍重音差异 */
 const zhByCcName = new Map(
-  Object.entries(CITY_ZH).map(([k, v]) => {
+  Object.entries({ ...CITY_ZH, ...EXTENDED_CITY_ZH }).map(([k, v]) => {
     const [cc, ...rest] = k.split('|');
     return [`${cc}|${norm(rest.join('|'))}`, v];
   }),

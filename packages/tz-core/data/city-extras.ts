@@ -247,3 +247,19 @@ export const EXCLUDED_ZONES: readonly string[] = [
  * 100 万凑不齐「日本 20+ 城市」的内容目标。降门槛 = 改这一个数字重跑 `gen:cities`。
  */
 export const CITY_POP_FLOOR = 500_000;
+
+/**
+ * 扩展城市中文名（不进入国家页「主要城市」清单，只用于扩展表的显示名与搜索）。
+ *
+ * 为什么单列一张表：`CITY_ZH` 同时是国家页的准入门槛——往里面加某个国家的城市，
+ * 这个国家就可能跨过「≥12 座合格城市」的线被选进国家页名单。这里只补
+ * 已经在会议城市对 / 城市指南 / 城市页里出现的扩展城，避开那个副作用。
+ *
+ * 收录标准与 `ZH_CITY_NAMES` 一致：只收通行译名，未收的回退英文，不机器翻译。
+ */
+export const EXTENDED_CITY_ZH: Readonly<Record<string, string>> = {
+  'IN|Mumbai': '孟买',
+  'IN|Bengaluru': '班加罗尔',
+  'DE|Frankfurt': '法兰克福',
+  'ZA|Cape Town': '开普敦',
+};
