@@ -1,120 +1,137 @@
-# World Clock
+<div align="center">
 
-跨时区协作工具。解决的问题不是「那边几点」，而是**「这个会到底定在几点」**。
+# 🌍 World Clock
 
-线上：<https://world-clock.linyvlin718.workers.dev>　（`main` 分支推送后部署）
+### 🕰️ 跨时区协作工具：从「那边几点」走到「这个会定在几点」
+
+<p>
+  <img alt="Node ≥ 22.23.4" src="https://img.shields.io/badge/Node-%E2%89%A522.23.4-339933?logo=nodedotjs" />
+  <img alt="pnpm 12.16.1" src="https://img.shields.io/badge/pnpm-12.16.1-FF5E13?logo=pnpm" />
+  <img alt="Astro 7.4.14" src="https://img.shields.io/badge/Astro-7.4.14-8B1B0A?logo=astro" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript" />
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare" />
+  <img alt="双语" src="https://img.shields.io/badge/Language-%E4%B8%AD%E6%96%87%20%2F%20English-blue" />
+  <img alt="683 条测试" src="https://img.shields.io/badge/Tests-683%20passing-2EA44F?logo=vitest" />
+  <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green" />
+</p>
+
+🔗 **在线访问**：<https://world-clock.linyvlin718.workers.dev>
+
+</div>
 
 ![World Clock 演示](docs/demo/world-clock-demo.gif)
 
-*8.4 秒演示：3D 地球（晨昏线按真实太阳直射点计算）→ 会议规划（午休、公平性、夏令时）→ 城市页一眼小结。*
+*8.4 秒演示：3D 地球（晨昏线按真实太阳直射点计算）→ 会议规划（午休、公平性、夏令时提示）→ 城市页小结。*
 
-**中英双语**：英文无前缀（`/`），中文带前缀（`/zh/`）；旧 `/en/*` 301 回根路径。
+## ✨ 亮点速览
 
-**规模**：3022 个静态页（1511 对双语）· 921 座城市 · 317 个时区 · 17 个国家 · 59 篇场景指南 · 100 组城市对 · 30 篇城市指南。
-
-**架构**：Astro 构建期出全站静态 HTML，Cloudflare Workers 只做静态资源托管；没有后端、没有数据库、运行时没有 API 请求。见 [静态架构图](docs/demo/architecture.svg)。
-
----
-
-## 一、核心动作
-
-大多数世界时钟停在第一层。这个站做了三层，每层的输出都能直接拿去用：
-
-```
-查时间   →   看重叠工作时段   →   生成可直接粘贴的会议时间
-「东京几点」   「我俩都醒着的窗口」      「2026-12-09 10:00 北京 / 11:00 东京（重叠 2h）」
-```
-
-分别对应 `/`、`/converter`、`/meeting`。会议协调是差异化所在——
-
-> 让人反复打开时区网站的不是「现在几点」，是「我周二下午三点找他，他那边方便吗」。
-
-3D 地球不是装饰（写进了验收标准 M5）：**晨昏线按真实太阳直射点计算**，春分和夏至长得不一样；点城市能读到它此刻的当地时间，与首页时钟误差 0 分钟。竞品的夜半球是一张固定夜景图，冬至夏至一个样——这是本项目唯一不妥协的一条。
-
-为什么大多数 3D 地球的晨昏线是假的，以及我们怎么验证： [`docs/essays/why-most-3d-globes-have-fake-terminators.md`](docs/essays/why-most-3d-globes-have-fake-terminators.md)。
-
-## 二、当前状态
-
-| 能力 | 入口 | 状态 |
+| 🧭 能力 | 🔍 说明 | 📍 入口 |
 |---|---|---|
-| 时钟 + 转换器 | `/` `/clock` `/converter` | ✅ 已上线 |
-| 3D 地球 + 城市猎手 + 每日时差挑战 / 战绩卡 / 护照、成就、分享卡 | `/` `/earth` `/play` `/play/passport` | ✅ 已上线 |
-| 会议协调器：自动推荐窗口、逐城当地时刻、午休、公平性、假期与 DST 提示、未来 7 天 Top 3、分享链接 + `.ics` | `/meeting` | ✅ 已上线 |
-| 100 组城市对落地页 + 索引，各带专属分享卡 | `/meeting/pairs` `/meeting/shanghai-london` | ✅ 已上线 |
-| 我的城市：本地收藏、独立页、PWA 可安装、离线外壳 | `/my-cities` | ✅ 已上线 |
-| 双城时钟 iframe embed：2–4 城、明暗主题、零依赖 | `/embed/clock/` | ✅ 已上线 |
-| 30 篇城市指南：时区沿革、换表、三枢纽窗口、固定假期、3–5 个坑 | `/city-guide` | ✅ 已上线 |
-| 450+ 条时区冷知识 / 59 篇场景指南 | `/facts` `/guides` | ✅ 已上线 |
-| 内容层：城市 / 时区 / 国家 | `/cities` `/zones` `/countries` | ✅ 已上线 |
-| 团队时区看板 | — | ⬜ 未开始（需账号体系） |
-| 时区 API / SDK | — | ⬜ 未开始（没有数据沉淀前不开放） |
+| ⏱️ 时钟与换算 | 2–4 城对照，处理偏移、跨日历日与夏令时边界 | `/` `/clock` `/converter` |
+| 🌐 3D 地球 | 自绘 WebGL，不依赖 three.js / cobe；晨昏线随真实太阳直射点变化；城市当地时间与首页时钟对齐 | `/earth` |
+| 🤝 会议协调器 | 推荐重叠工作时段，标注午休、负担与公平性、假期和 DST 提示；给出未来 7 天 Top 3，可分享链接并导出 `.ics` | `/meeting` |
+| 🧩 城市对与指南 | 100 组城市对落地页、30 篇城市指南、59 篇场景指南、12 条时区冷知识 | `/meeting/pairs` `/city-guide` `/guides` `/facts` |
+| 🗂️ 我的城市 | 本地收藏、独立页、PWA 可安装、离线外壳 | `/my-cities` |
+| 🧷 嵌入时钟 | 2–4 城 iframe，明暗主题，独立 HTML，不加载站点 JS/CSS | `/embed/clock/` |
+| 🌌 首页 Canvas 星空 | 逐星闪烁、鼠标 / 滚动视差、星座连线与流星层；按设备性能自动降档；尊重 `prefers-reduced-motion` | 首页 |
 
-工程现状（每次推送由 CI 校验）：
+## 📦 工程规模
 
-| 项 | 数字 |
-|---|---|
-| 静态页 | 3022（1511 对双语，一一对应；构建日志含 404 页为 3023） |
-| 可索引页 | 3014（sitemap 3014 条） |
-| 测试 | 687 条（`tz-core` 229 + `site` 458，69 个文件） |
-| 结构化数据 | WebSite / WebPage / City / Country / FAQPage / BreadcrumbList 等 18 类 |
-| 301 规则 | 486 条（时区别名 236 + 城市修正 5 + 国家页 1，双向计 484；另加旧 `/en/*` 兼容跳转 2） |
-| 产物 | 约 367 MB（城市照片 734 张：640 / 900 / 1200 三档） |
+| 📊 指标 | 实测结果 |
+|---|---:|
+| 静态页 | 3022 个（1511 对中英双语；404 页另计） |
+| Sitemap | 3014 条 URL |
+| 301 规则 | 486 条 |
+| 站内链接 | 50490 条 |
+| 测试 | 683 条 / 68 个文件（`tz-core` 228 + `site` 455） |
+| i18n 字典 | 503 个键，两语齐平且全部在用 |
+| 城市 / 时区 / 国家 | 921 座城市（309 代表城 + 612 扩展城）· 317 个时区 · 17 个国家 |
+| 内容资产 | 59 篇场景指南 · 100 组城市对 · 30 篇城市指南 · 734 张城市实景照 |
 
-## 三、结构
+## 🚀 快速开始
+
+### 环境要求
+
+- Node.js ≥ 22.23.4（`.nvmrc` 锁定 22.23.5）
+- pnpm 12.16.1（版本由根 `packageManager` 锁定）
+
+### 本地运行
+
+```bash
+pnpm install
+pnpm dev
+```
+
+- 英文版：<http://localhost:4321/>
+- 中文版：<http://localhost:4321/zh/>
+- 线上路由口径：英文无前缀 `/`，中文带前缀 `/zh/`；旧 `/en/*` 301 回根路径。
+
+### 常用命令
+
+```bash
+pnpm test          # 运行全量测试
+pnpm check         # 类型检查与 Astro 校验
+pnpm build         # 生成静态产物到 apps/site/dist
+pnpm check:dist    # 双语、SEO、sitemap、301 与站内链接校验
+```
+
+## 🏗️ 架构与目录
+
+Astro 在构建期生成全站静态 HTML；Cloudflare Workers 只承担静态资源托管。**没有后端、没有数据库、运行时没有 API 请求。**
 
 ```text
-apps/site            Astro 静态站，3022 页；脚本按页挂载（地球几何懒加载）
-  src/pages/         路由：城市 / 时区 / 国家 / 指南 / 会议 / 城市对 / 城市指南 / embed
-  src/lib/           tz-core 之上的产品逻辑：会议、公平性、假期、地球、PWA
-  public/            manifest、service worker、OG 卡、照片
-packages/tz-core     所有时区与太阳运算的唯一实现，零 DOM 依赖
-  data/              人工资产：中文城市名、坐标补丁、时区归属修正
-  scripts/           生成器：cities / zones / countries，产物带 tzdb 版本戳
-  src/generated/     ⚠️ 生成物勿手改，CI 校验新鲜度
-docs/                ADR、验收、DST 矩阵、技术文章、演示素材
+apps/site/                  Astro 静态站；脚本按页挂载，地球几何与星空按需加载
+  src/pages/                城市 / 时区 / 国家 / 指南 / 会议 / 城市对 / 城市指南 / embed
+  src/lib/                  tz-core 之上的产品逻辑：会议、公平性、假期、地球、PWA
+  public/                  manifest、service worker、OG 卡、城市照片
+packages/tz-core/           所有时区与太阳运算的唯一实现，零 DOM 依赖
+  data/                    人工资产：中文城市名、坐标补丁、时区归属修正
+  scripts/                 生成器：cities / zones / countries，产物带 tzdb 版本戳
+  src/generated/           ⚠️ 生成物勿手改，CI 校验新鲜度
+docs/                       ADR、验收标准、DST 矩阵、技术文章、演示素材
 ```
 
 两条硬约束写在 CI 里，不靠自觉：
 
 1. **页面不许自己算时区。** 偏移、夏令时、历史变更一律走 `packages/tz-core`；页面里出现 `new Date().getTimezoneOffset()` 就是 bug。
-2. **文案不许硬编码在组件里。** 一律走 i18n 字典，`check:i18n` 拦死键和两语不齐平。
+2. **文案不许硬编码在组件里。** 一律走 i18n 字典；`check:i18n` 校验键位、两语齐平和残留文案。
 
-## 四、关键技术决策
+## 🧠 关键技术决策
 
-不是「用了什么库」，而是「哪些路走过、为什么拐弯」。19 篇全文在 [`docs/decisions/`](docs/decisions/)。
+20 篇 ADR 全文见 [`docs/decisions/`](docs/decisions/)。这里只列影响产品形态的关键结论：
 
-| 决策 | 结论 | 为什么 |
+| 决策 | 结论 | 原因 |
 |---|---|---|
-| 3D 地球 | **自绘 WebGL，不用 three.js / cobe** | cobe 的光照方向写死，做不出真实晨昏线（M5-3 硬判据）。自绘后无第三方渲染依赖 |
-| 晨昏线 | **每帧传真实太阳直射点向量** | 固定夜景贴图或写死方向光，冬至夏至一个样；直射点由 `subsolarPoint()` 用 NOAA 解析式算 |
-| 国界画法 | **有符号距离场，不用二值掩码** | 二值图重采样会把连续国界打成点阵——这正是「缩小后很像素」的根因 |
-| 球面配色 | **一族蓝绿 + 一族暖色 + 中性白** | 五个色相族并存时分不清「亮绿是陆地还是我的城市」 |
-| 中国地图 | **自然资源部标准地图口径**（DataV `100000_full`） | 34 个省级行政区含台港澳，九段线独立绘制 |
-| 城市层 | **矢量多边形，不用贴图** | 4096 宽贴图跨 360°，1° 只有 11 像素，只能是一团雾 |
-| 城市数据 | **两层：309 代表城 + 612 扩展城** | 时区页要「一国一城」，城市页要「稠密可搜」；扩展表懒加载 |
-| 会议窗口 | **午休切分 + 负担/公平性 + DST/假期** | 「有重叠」不等于「对所有人都合理」；要能说清谁在承担成本 |
-| 城市对 / 指南 | **构建期生成，不查库** | 100 组走廊、30 城指南的窗口与假期在构建时算好，页面是纯静态 |
-| embed | **独立 HTML，不加载站点 JS/CSS** | iframe 只该有 2–4 个时钟；把地球和导航塞进去是灾难 |
-| 托管 | **Cloudflare Workers 静态资源** | 静态请求免费不限量，将来可原地加后端 |
+| 3D 地球 | 自绘 WebGL，不用 three.js / cobe | cobe 的光照方向写死，做不出随季节变化的真实晨昏线；自绘后无第三方渲染依赖 |
+| 晨昏线 | 每帧传入真实太阳直射点向量 | 固定夜景贴图或写死方向光，冬至夏至一个样；直射点由 `subsolarPoint()` 用 NOAA 解析式计算 |
+| 国界画法 | 有符号距离场，不用二值掩码 | 二值图重采样会把连续国界打成点阵，缩小后容易出现颗粒感 |
+| 球面配色 | 一族蓝绿 + 一族暖色 + 中性白 | 多个色相族并存时，需要能分清「陆地颜色」和「我的城市」标记 |
+| 中国地图 | 自然资源部标准地图口径（DataV `100000_full`） | 34 个省级行政区含台港澳，九段线独立绘制 |
+| 城市层 | 矢量多边形，不用贴图 | 宽贴图跨 360° 后经度像素不足，容易糊成一团雾 |
+| 城市数据 | 两层：309 代表城 + 612 扩展城 | 时区页需要「一国一城」，城市页需要「稠密可搜」；扩展表懒加载 |
+| 会议窗口 | 午休切分 + 负担 / 公平性 + DST / 假期 | 「有重叠」不等于「对所有人都合理」；需要说清谁在承担成本 |
+| 城市对 / 指南 | 构建期生成，不查库 | 100 组走廊、30 城指南的窗口与假期在构建时算好，页面保持纯静态 |
+| embed | 独立 HTML，不加载站点 JS / CSS | iframe 只该放 2–4 个时钟；把地球和导航塞进去会拖累嵌入页 |
+| 托管 | Cloudflare Workers 静态资源 | 静态请求可由 Workers 承载；后续如需后端能力，可在同一部署链路扩展 |
 
-## 五、数据从哪来
+## 🗺️ 数据来源与可信度
 
 | 数据 | 来源 | 说明 |
 |---|---|---|
 | 时区规则 | `@vvo/tzdb` 6.211 / tzdata **2026f** | 偏移永远问 ICU，不手写；版本戳写进生成物，`check:gen` 校验一致性 |
-| 国界 / 城市建成区 / 州界 | Natural Earth 50m | 全球底图的事实标准 |
+| 国界 / 城市建成区 / 州界 | Natural Earth 50m | 全球底图的公开事实标准 |
 | 中国行政区划 | DataV `100000_full` | 含 adcode `100000_JD` 九段线；几何自交的 20 个省做 `buffer(0)` 修形 |
-| 城市照片 | Wikimedia Commons | 734 座有实景照；三档尺寸；缺图用本国封面兜底并标「示意图」 |
+| 城市照片 | Wikimedia Commons | 734 座有实景照，三档尺寸；缺图用本国封面兜底并标注「示意图」 |
 | 敏感地区归属 | `data/region-owner.ts` | 克什米尔、西撒哈拉、科索沃等按主权归属单独建表 |
 | 太阳位置 | NOAA 简化解析式 | 赤纬误差 < 0.01°；验收判据 1°；测试见 `solar.test.ts` |
 
-## 六、测试与校验
+## ✅ 测试与校验
 
 ```bash
-pnpm test          # 687 条
-pnpm check         # 类型检查
-pnpm build         # 产物在 apps/site/dist
-pnpm check:dist    # 双语 / SEO / sitemap / 301 / 内链
+pnpm test
+pnpm check
+pnpm build
+pnpm check:dist
 ```
 
 - **DST 矩阵**：9 条，覆盖纽约 2027 未来规则、加德满都 +5:45、尤克拉 +8:45、查塔姆 +13:45、豪勋爵岛 30 分钟回拨、上海 1988 历史夏令时、莫斯科 2014 偏移、萨摩亚 2011 整日消失。见 [`docs/DST-TEST-MATRIX.md`](docs/DST-TEST-MATRIX.md)。
@@ -122,74 +139,48 @@ pnpm check:dist    # 双语 / SEO / sitemap / 301 / 内链
 - **产物级**：3022 页全部有对应文件，50490 条站内链接零坏链，486 条 301 目标全部存在。
 - **i18n**：1511 对路由等价，503 个字典键全部在用，英文页无 CJK 残留。
 
-## 七、性能基线
+### 性能口径
 
-同版本 Lighthouse 12.8.2，移动端模拟，同一页面跑 3 次取中位数。基线为 `f05f91c`（PR #34 合并时的 `main`），对比为当前分支。
+- 历史 Lighthouse 基线使用 12.8.2、headless 移动端模拟、同一页面 3 次取中位数。
+- 首页 WebGL 在 headless 下走 SwiftShader；真实 GPU 的 LCP 通常更好，因此这些数字只用于同环境前后对比，不作为跨设备承诺。
+- 真实移动设备、后台标签页、微信内置浏览器中的复测尚未完成。
 
-| 页面 | 版本 | Performance | FCP | LCP | TBT | CLS |
-|---|---|---|---|---|---|---|
-| `/` 首页（含 3D 地球） | 基线 `f05f91c` | 96 | 1.90 s | 2.22 s | 141 ms | 0.000 |
-| `/` 首页（含 3D 地球） | 当前 | 96 | 1.85 s | 2.19 s | 140 ms | 0.025 |
-| `/city/shanghai/` | 基线 `f05f91c` | 99 | 1.58 s | 2.04 s | 19 ms | 0.021 |
-| `/city/shanghai/` | 当前 | 99 | 1.41 s | 1.83 s | 39 ms | 0.016 |
+## 🧭 明确边界
 
-限制条件：Lighthouse 12.8.2、移动端模拟、Chromium headless、同一台机器；每格为 3 次运行的中位数。首页 WebGL 在 headless 下走 SwiftShader，真实 GPU 的 LCP 通常更好；这组数字用于同环境前后对比，不作为跨设备承诺。
+「越大越好」不是第一版范围。当前主动不做：
 
-> 只报同一台机器、同一版本、同一页面的前后对比，不拿不同环境的历史报告凑数。首页的 WebGL 初始化是主要不确定性来源，因此取 3 次中位数而不是最好一次。
+- **193 国全量国家页**：内容量最大、边际价值最低；现在只做 17 国，用「能凑出 ≥12 座有中文名的城市」作为数据门槛自动筛选。
+- **账号体系 / 团队看板**：需要账号与权限模型，过早做会锁死交互设计。
+- **开放 API / SDK**：没有数据沉淀前，开放出来只是套壳。
+- **第三门语言**：架构可扩（加语言只加内容目录、不改代码），当前只有 zh / en。
+- **移动 App / 小程序 / 广告位**：分发包与变现都排在「有人用」之后。
 
-## 八、本地运行与部署
+## ⚠️ 已知未完成
 
-需要 **Node ≥ 22.23.4**（Astro 7 要求，见 `.nvmrc`）与 pnpm（版本由 `packageManager` 锁定）。
+诚实列在这里，避免被当成已完成：
 
-```bash
-pnpm install
-pnpm dev          # http://localhost:4321/ 为英文版，/zh/ 为中文版
-```
+- **微信真机复核未做**：`docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测；本地只有 Chromium，不能用模拟器替代。
+- **386 座外国城市在中文页仍显示英文名**：中文名表只收通行译名，宁可回退英文也不生造。
+- **W-10 属上游**：Astro / SVGO 的 SVG 优化告警，不在本站代码内。
+- **W-46 已接受风险**：旧 token 保留，未强制轮换。
+- **月球 0–60 秒逐帧未补**：当前月相按时间计算，缺少一分钟级逐帧截图归档。
+- **线上 HTML 内容核对受网络限制**：VM 与浏览器无法稳定直连 `workers.dev`，只能靠 Cloudflare 部署记录或人工打开核对。
+- **Search Console 基线需账号与抓取**：索引量、展现、点击、CTR、平均排名需要账号权限和 Google 抓取后补测。
 
-**部署链路**：`.github/workflows/ci.yml` 依次跑「生成物新鲜度 → 类型 → 测试 → 构建 → 产物校验」，全绿才进 `deploy` job 用 wrangler 推送。
-
-> ✅ 门禁当前已生效（2026-12-13）：GitHub 仓库已配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`；Cloudflare 侧 Workers 的 Git 集成已断开；`main` 已启用分支保护（要求 PR、必需检查 `校验`、分支最新、禁止管理员绕过、禁止 force push / 删除）。
-
-## 九、不做什么
-
-「越大越好」是终局，不是第一版。以下每条都能把 6 个月的 MVP 拖成 18 个月：
-
-- **193 国全量国家页**——内容量最大、边际价值最低。现在只做 17 国，用「能凑出 ≥12 座有中文名的城市」作为数据门槛自动筛选
-- **账号体系 / 团队看板**——P2 才需要，过早做会锁死交互设计
-- **开放 API / SDK**——没有数据沉淀，开放出来是套壳
-- **第三门语言**——架构可扩（加语言只加内容目录、不改代码），但现在只有 zh / en
-- **移动 App / 小程序 / 广告位**——分发包与变现都排在「有人用」之后
-
-## 十、已知未完成
-
-诚实列在这里，免得被当成已完成：
-
-- **微信真机复核未做**：`docs/S6-真机复核清单.md` 要求微信内置浏览器（WKWebView / XWeb）实测。本地复核环境只有 Chromium，**微信里白屏就等于丢掉国内大半流量**，这条不能靠模拟器顶
-- **386 座外国城市在中文页仍显示英文名**：中文名表只收通行译名，宁可回退英文也不生造
-- **W-10 属上游**：Astro / SVGO 的 SVG 优化告警，不在本站代码内
-- **W-46 已接受风险**：旧 token 保留，未强制轮换
-- **月球 0–60 秒逐帧未补**：当前月相按时间计算，但缺少一分钟级的逐帧截图归档
-- **线上 HTML 内容核对受网络限制**：VM 与浏览器都无法直连 `workers.dev`，只能靠 Cloudflare deployment 记录或用户打开核对
-- **Search Console 基线需账号**：索引量、展现、点击需要用户侧 Search Console 权限
-
-## 十一、文档
+## 📚 文档索引
 
 | 文档 | 内容 |
 |---|---|
 | [`docs/00-立项三行.md`](docs/00-立项三行.md) | 目标假设与可证伪点 |
 | [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | 验收标准 M1–M7 |
-| [`docs/decisions/`](docs/decisions/) | 19 篇 ADR：托管、框架、接口契约、地球、内容层、地图口径…… |
+| [`docs/decisions/`](docs/decisions/) | 20 篇 ADR：托管、框架、接口契约、地球、内容层、地图口径…… |
 | [`docs/DST-TEST-MATRIX.md`](docs/DST-TEST-MATRIX.md) | 9 条 DST 测试矩阵与边界 |
 | [`docs/essays/why-most-3d-globes-have-fake-terminators.md`](docs/essays/why-most-3d-globes-have-fake-terminators.md) | 晨昏线技术文章 |
 | [`docs/demo/`](docs/demo/) | 8.4 秒演示 GIF 与静态架构图 |
 | [`HANDOVER.md`](HANDOVER.md) | 项目交接文档：怎么接、哪里险、待办优先级 |
 
-README 只写「是什么、到哪步、怎么跑」。判据与取舍在 `docs/`，改动走 ADR 或 `target-change`。
+## 🧩 原创性与许可
 
-## 关于原创性
-
-本站为独立开发的原创项目，与任何现有时间查询站点**无关联、未获其授权、未使用其内容**。页面文章为自行撰写；时区数据来自公开的 IANA 时区数据库（经 `@vvo/tzdb` 分发），地图几何来自 Natural Earth（公有领域）与 DataV 行政区划数据；城市照片来自 Wikimedia Commons，遵循各自许可并在页面上标注来源。
-
-## 许可证
+本站为独立开发的原创项目，与任何现有时间查询站点无关联、未获其授权、未使用其内容。页面文章为自行撰写；时区数据来自公开的 IANA 时区数据库（经 `@vvo/tzdb` 分发），地图几何来自 Natural Earth（公有领域）与 DataV 行政区划数据；城市照片来自 Wikimedia Commons，遵循各自许可并在页面上标注来源。
 
 MIT License，见 [`LICENSE`](LICENSE)。

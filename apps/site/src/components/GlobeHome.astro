@@ -24,7 +24,6 @@ import { citySlugOf, listCities } from '@world-clock/tz-core';
 import { allCities } from '@world-clock/tz-core/all-cities';
 import { t, messagesFor, type Lang } from '../i18n/ui';
 import '../styles/milestone-nudge.css';
-import { STAR_LAYERS, starShadows } from '../lib/starfield';
 
 interface Props {
   lang: Lang;
@@ -93,13 +92,6 @@ const initialSlugs = ['Asia/Shanghai', 'Europe/London']
 /** 抽屉默认展示的推荐城市数量（无搜索词时） */
 const DRAWER_DEFAULTS = 14;
 
-/**
- * 星空：构建期用固定种子生成三层星点，内联成 box-shadow。
- * 服务端生成 —— 不给客户端脚本加一行工作。
- */
-const starsFar = starShadows(STAR_LAYERS.far);
-const starsMid = starShadows(STAR_LAYERS.mid);
-const starsNear = starShadows(STAR_LAYERS.near);
 ---
 
 <div
@@ -112,17 +104,11 @@ const starsNear = starShadows(STAR_LAYERS.near);
 >
   <SiteNav lang={lang} altHref={altHref} />
 
-  <!-- 星空：星云/星带在底层，三层星点叠在上面；球体渲染后遮住它们 -->
-  <div
-    class="starfield"
-    aria-hidden="true"
-    style={`--stars-far:${starsFar};--stars-mid:${starsMid};--stars-near:${starsNear}`}
-  >
+  <!-- 星空：星云/星带在底层，Canvas 星点叠在上面；球体渲染后遮住它们 -->
+  <div class="starfield" aria-hidden="true">
     <span class="starfield-nebula"></span>
     <span class="starfield-band"></span>
-    <span class="starfield-stars starfield-stars--far"></span>
-    <span class="starfield-stars starfield-stars--mid"></span>
-    <span class="starfield-stars starfield-stars--near"></span>
+    <canvas data-role="starfield-canvas" class="starfield-canvas" aria-hidden="true"></canvas>
   </div>
 
   <main class="hero-main">
@@ -403,6 +389,11 @@ const starsNear = starShadows(STAR_LAYERS.near);
       (messages[key] ?? key).replace(/\{(\w+)\}/g, (whole, name: string) =>
         name in vars ? String(vars[name]) : whole,
       );
+
+    const starfieldHost = root.querySelector<HTMLElement>('.starfield') ?? root;
+    void import('../lib/starfield-canvas')
+      .then(({ mountStarfield }) => mountStarfield(starfieldHost))
+      .catch(() => undefined);
 
     const escapeHtml = (s: string): string =>
       s.replace(/[&<>"']/g, (c) =>

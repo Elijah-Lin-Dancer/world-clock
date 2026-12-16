@@ -2402,8 +2402,8 @@ html[data-focus="1"] .focus-exit:hover {
   .hunt-panel { top: 3.2rem; }
 }
 
-/* ── 星空背景（批次2 / 2026-12-15 星河） ───────────────────
- * 三层星点 + 星云色雾 + 斜向星带。
+/* ── 星空背景（Canvas / 2026-12-16） ─────────────────────
+ * Canvas 星点 + 星云色雾 + 斜向星带。
  * 放在 stage 之下：球外片元是半透明大气，星星透出来；
  * 球体渲染后星空会被球遮住——「地球在星空前」的空间关系由 alpha 合成天然保证。
  */
@@ -2439,37 +2439,12 @@ html[data-focus="1"] .focus-exit:hover {
   -webkit-mask-image: radial-gradient(130% 90% at 50% 50%, #000 28%, transparent 76%);
   mask-image: radial-gradient(130% 90% at 50% 50%, #000 28%, transparent 76%);
 }
-.starfield-stars {
+.starfield-canvas {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  border-radius: 50%;
-  background: transparent;
-}
-.starfield-stars--far {
-  box-shadow: var(--stars-far);
-  opacity: 0.9;
-}
-.starfield-stars--mid {
-  box-shadow: var(--stars-mid);
-  animation: twinkle 11s ease-in-out infinite;
-}
-.starfield-stars--near {
-  box-shadow: var(--stars-near);
-  animation: twinkle 15s ease-in-out 4s infinite;
-}
-@keyframes twinkle {
-  0%, 100% { opacity: 0.92; }
-  50% { opacity: 0.62; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .starfield-stars--mid,
-  .starfield-stars--near {
-    animation: none;
-    opacity: 0.8;
-  }
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 /* ── 月球（2026-12-15）───────────────────────────────────
