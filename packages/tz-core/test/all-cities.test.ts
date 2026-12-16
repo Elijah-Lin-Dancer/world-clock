@@ -141,3 +141,27 @@ beforeAll(() => {
   expect(CITY_FULL_ROWS.length).toBeGreaterThan(0);
 });
 
+
+describe('扩展城中文名（Phase 3 缺口修复）', () => {
+  const cases = [
+    ['mumbai', '孟买', 'Mumbai'],
+    ['bengaluru', '班加罗尔', 'Bengaluru'],
+    ['frankfurt', '法兰克福', 'Frankfurt'],
+    ['cape-town', '开普敦', 'Cape Town'],
+  ] as const;
+
+  it('四座扩展城在中文 locale 显示通行中文名', () => {
+    for (const [slug, zh, en] of cases) {
+      expect(cityMetaBySlug(slug, { locale: 'zh' })?.city, slug).toBe(zh);
+      expect(cityMetaBySlug(slug, { locale: 'en' })?.city, slug).toBe(en);
+      expect(cityMetaBySlug(slug)?.cityEn, slug).toBe(en);
+    }
+  });
+
+  it('中文名可被中文搜索命中', () => {
+    for (const [slug, zh] of cases) {
+      const hits = searchAllCities(zh);
+      expect(hits.some((c) => c.slug === slug), `${zh} → ${slug}`).toBe(true);
+    }
+  });
+});

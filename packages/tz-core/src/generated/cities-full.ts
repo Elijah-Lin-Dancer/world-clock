@@ -25,7 +25,7 @@ export type CityFullTuple = readonly [
 ];
 
 export const CITY_FULL_ROWS: readonly CityFullTuple[] = [
-['Asia/Kolkata','Mumbai','IN',19.017,72.857,15834918,''],
+['Asia/Kolkata','Mumbai','IN',19.017,72.857,15834918,'孟买'],
 ['Asia/Shanghai','Shanghai','CN',31.2165,121.4365,14797756,'上海'],
 ['Asia/Kolkata','Delhi','IN',28.67,77.23,11779607,''],
 ['Asia/Kolkata','Kolkata','IN',22.495,88.3247,9709196,''],
@@ -33,7 +33,7 @@ export const CITY_FULL_ROWS: readonly CityFullTuple[] = [
 ['America/Sao_Paulo','Rio de Janeiro','BR',-22.925,-43.225,6879088,'里约热内卢'],
 ['Asia/Karachi','Lahore','PK',31.56,74.35,6443944,''],
 ['Asia/Shanghai','Guangzhou','CN',23.145,113.325,5990913,'广州'],
-['Asia/Kolkata','Bengaluru','IN',12.97,77.56,5945524,''],
+['Asia/Kolkata','Bengaluru','IN',12.97,77.56,5945524,'班加罗尔'],
 ['Asia/Kolkata','Chennai','IN',13.09,80.28,5745532,''],
 ['Asia/Shanghai','Wuhan','CN',30.58,114.27,5713603,'武汉'],
 ['Asia/Shanghai','Tianjin','CN',39.13,117.2,5473104,'天津'],
@@ -64,7 +64,7 @@ export const CITY_FULL_ROWS: readonly CityFullTuple[] = [
 ['Asia/Kolkata','Haora','IN',22.5804,88.3299,2934655,''],
 ['America/Mexico_City','Guadalajara','MX',20.67,-103.33,2919295,'瓜达拉哈拉'],
 ['Asia/Ho_Chi_Minh','Hanoi','VN',21.0333,105.85,2904635,''],
-['Africa/Johannesburg','Cape Town','ZA',-33.92,18.435,2823929,''],
+['Africa/Johannesburg','Cape Town','ZA',-33.92,18.435,2823929,'开普敦'],
 ['Asia/Taipei','New Taipei','TW',25.0128,121.465,2821870,''],
 ['Asia/Shanghai','Taiyuan','CN',37.875,112.5451,2817738,'太原'],
 ['Asia/Kolkata','Jaipur','IN',26.9211,75.81,2814379,''],
@@ -124,7 +124,7 @@ export const CITY_FULL_ROWS: readonly CityFullTuple[] = [
 ['Asia/Karachi','Rawalpindi','PK',33.6,73.04,1800551,''],
 ['Africa/Johannesburg','Benoni','ZA',-26.1496,28.3299,1795672,''],
 ['America/Mexico_City','Puebla','MX',19.05,-98.2,1793550,'普埃布拉'],
-['Europe/Berlin','Frankfurt','DE',50.1,8.675,1787332,''],
+['Europe/Berlin','Frankfurt','DE',50.1,8.675,1787332,'法兰克福'],
 ['Europe/Berlin','Stuttgart','DE',48.78,9.2,1775644,''],
 ['Asia/Shanghai','Shuyang','CN',34.1299,118.7734,1770000,'沭阳'],
 ['America/Caracas','Maracaibo','VE',10.73,-71.66,1764650,''],
