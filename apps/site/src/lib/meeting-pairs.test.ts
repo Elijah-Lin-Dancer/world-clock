@@ -6,8 +6,8 @@ import { MEETING_PAIRS, hoursText, pairGaps, pairHref, pairMeta, pairZones } fro
 const WORK = { startMinute: 9 * 60, endMinute: 18 * 60 };
 
 describe('meeting pairs', () => {
-  it('has ten curated pairs with unique slugs', () => {
-    expect(MEETING_PAIRS).toHaveLength(10);
+  it('has 100 curated pairs with unique slugs', () => {
+    expect(MEETING_PAIRS).toHaveLength(100);
     expect(new Set(MEETING_PAIRS.map((p) => p.slug)).size).toBe(MEETING_PAIRS.length);
   });
 

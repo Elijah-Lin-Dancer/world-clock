@@ -187,3 +187,71 @@ describe('.ics 导出', () => {
     expect(ics).not.toContain('VEVENT');
   });
 });
+
+describe('meetingModel：午休 / 公平性 / 假期 / DST', () => {
+  it('午休把工作段和重叠窗口都切成两截', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Asia/Tokyo'],
+      anchorZone: 'Asia/Shanghai',
+      date: '2026-12-09',
+      work: { ...work, lunchStartMinute: 12 * 60, lunchEndMinute: 13 * 60 },
+      lang: 'zh',
+    });
+    expect(m.rows[0]!.bands.length).toBe(2);
+    expect(m.slots.length).toBe(2);
+  });
+
+  it('最佳窗口给出谁最吃亏、谁最轻松', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'America/New_York'],
+      anchorZone: 'Asia/Shanghai',
+      date: '2026-12-09',
+      work,
+      lang: 'zh',
+      names: ['北京', '纽约'],
+    });
+    expect(m.fairness).not.toBeNull();
+    expect(m.fairness!.hardest.length).toBeGreaterThan(0);
+    expect(m.fairness!.hardestMinutes).toBeGreaterThanOrEqual(m.fairness!.easiestMinutes);
+  });
+
+  it('固定日期假期会标出来', () => {
+    const m = meetingModel({
+      zones: ['Europe/London', 'America/New_York'],
+      anchorZone: 'Europe/London',
+      date: '2026-12-25',
+      work,
+      lang: 'zh',
+      names: ['伦敦', '纽约'],
+    });
+    expect(m.holidays.map((h) => h.name)).toEqual(['伦敦', '纽约']);
+  });
+
+  it('14 天内的 DST 切换会标出来', () => {
+    const m = meetingModel({
+      zones: ['America/New_York', 'America/Chicago'],
+      anchorZone: 'America/New_York',
+      date: '2026-03-08',
+      work,
+      lang: 'zh',
+      names: ['纽约', '芝加哥'],
+    });
+    expect(m.dstWarnings.length).toBeGreaterThan(0);
+    expect(m.dstWarnings[0]!.facts.range).toContain(':');
+  });
+});
+
+describe('meetingModel：未来 7 天', () => {
+  it('给出未来 3 天的最佳窗口，且日期递增', () => {
+    const m = meetingModel({
+      zones: ['Asia/Shanghai', 'Asia/Singapore'],
+      anchorZone: 'Asia/Shanghai',
+      date: '2026-12-15',
+      work,
+      lang: 'zh',
+    });
+    expect(m.upcoming.length).toBeGreaterThan(0);
+    expect(m.upcoming.length).toBeLessThanOrEqual(3);
+    for (const u of m.upcoming) expect(u.date > '2026-12-15').toBe(true);
+  });
+});

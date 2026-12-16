@@ -22,6 +22,7 @@ import { t, tf, messagesFor, type Lang } from '../i18n/ui';
 import { CITY_PHOTOS, COUNTRY_COVERS } from '../lib/city-photos';
 import { creditParts } from '../lib/credit';
 import { hasClockLanding } from '../lib/clock-landing';
+import { CITY_GUIDE_BY_SLUG } from '../lib/city-guides';
 
 interface Props {
   lang: Lang;
@@ -38,6 +39,8 @@ const base = lang === 'en' ? '' : '/zh';
 /** 中文用全角冒号，英文用半角加空格——两种语言的正字法不一样，不能共用一套标点 */
 const colon = lang === 'zh' ? '：' : ': ';
 const cityHref = (slug: string) => `${base}/city/${slug}`;
+/** 30 城才有独立指南；其余城市不能给出 404 入口。 */
+const hasCityGuide = CITY_GUIDE_BY_SLUG.has(model.slug);
 
 /* 页脚护照进度：骨架在构建期画好，客户端按本机存档补点亮状态。
  * 城市页是「查时间」的工具页，空进度条不配占一行——组件自己守着 hidden。 */
@@ -171,6 +174,16 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
       <p class="page-sub page-sub-meta mt-2">
         {model.city}{model.city !== model.cityEn ? ` · ${model.cityEn}` : ''} · {model.country}
       </p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" data-save-city={model.slug} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim transition-colors hover:border-mint/50 hover:text-mint">
+          {t(lang, 'myCities.save')}
+        </button>
+        {hasCityGuide && (
+          <a href={`${base}/city-guide/${model.slug}/`} class="rounded-full border border-line px-3 py-1 text-xs text-ink-dim no-underline transition-colors hover:border-mint/50 hover:text-mint">
+            {lang === 'zh' ? '城市指南' : 'City guide'}
+          </a>
+        )}
+      </div>
     </section>
 
     {photo && (
@@ -384,6 +397,7 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
   import { daylightPhase, nowInstant, sunAltitude, sunTimes, zonedAt } from '@world-clock/tz-core/time';
   import type { SunTimes } from '@world-clock/tz-core/time';
   import { nextSunEvent } from '../lib/city-glance';
+  import { addMyCity, readMyCities } from '../lib/my-cities';
   import { dateLong, offsetLabel, splitHours, timeHM, timeHMS } from '../lib/time-format';
 
   type Lang = 'zh' | 'en';
@@ -399,6 +413,23 @@ const clientMessages = Object.fromEntries(clientKeys.map((k) => [k, m[k]]));
     const lang = (root.dataset.lang ?? 'zh') as Lang;
     const hasDst = root.dataset.hasDst === '1';
     const dstHours = Number(root.dataset.dstHours ?? '1');
+
+    // 「我的城市」：城市页只负责把当前 slug 加进去；列表在首页统一管理。
+    const saveBtn = root.querySelector<HTMLButtonElement>('[data-save-city]');
+    if (saveBtn) {
+      const slug = saveBtn.dataset.saveCity!;
+      const saved = lang === 'zh' ? '已收藏' : 'Saved';
+      const save = lang === 'zh' ? '收藏到我的城市' : 'Save to my cities';
+      const sync = (): void => {
+        saveBtn.textContent = readMyCities().includes(slug) ? saved : save;
+        saveBtn.disabled = readMyCities().includes(slug);
+      };
+      saveBtn.addEventListener('click', () => {
+        addMyCity(slug);
+        sync();
+      });
+      sync();
+    }
 
     const q = <T extends HTMLElement>(name: string): T | null =>
       root.querySelector<T>(`[data-live="${name}"]`);

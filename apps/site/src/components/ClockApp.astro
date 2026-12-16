@@ -405,6 +405,7 @@ const workEnd = 18;
   } from '../lib/achievement-progress';
   import { freshAchievements } from '../lib/achievements';
   import { webGLSupport } from '../lib/webgl-support';
+  import { heroAvoidRect } from '../lib/hero-avoid';
   import { dstTransitionFacts } from '../lib/dst-note';
 
   type Lang = 'zh' | 'en';
@@ -1485,6 +1486,7 @@ const workEnd = 18;
           const handle = mod.mountGlobe(canvas, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             sunOverride,
+            avoid: () => heroAvoidRect(root, stage),
             onContextRestored: () => window.location.reload(),
           });
           globe = handle;

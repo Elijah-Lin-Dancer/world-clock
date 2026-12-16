@@ -62,6 +62,19 @@ export interface LayoutOptions {
   /** 点到盒子的偏移（px） */
   readonly offset?: number;
   /**
+   * 必须避开的屏幕矩形（相对 stage 左上角）。
+   *
+   * 首页的标题与副标题压在球面上，标签如果落在文字区，会出现
+   * 「时间标签贴着标题、引线穿过字」的读法。这里把 hero 文案区
+   * 当作硬避让区：普通城市放不下就退回悬停，已选城市才允许挤。
+   */
+  readonly avoid?: readonly {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  }[];
+  /**
    * 最多同时常显几个标签。
    *
    * 为什么需要它：避让只能防住「标签互相压」，防不住「标签把球压住」。
@@ -165,6 +178,7 @@ export function layoutLabels(
   const offset = options.offset ?? 9;
   const keepOut = options.keepOut ?? 10;
   const maxShown = options.maxShown ?? Number.POSITIVE_INFINITY;
+  const avoidRects = options.avoid ?? [];
 
   const out = new Map<string, LabelPlacement>();
   const placed: Rect[] = [];
@@ -185,6 +199,19 @@ export function layoutLabels(
 
   for (const item of order) {
     if (!item.visible || item.w <= 0 || item.h <= 0) {
+      out.set(item.id, { place: -1, shown: false });
+      continue;
+    }
+
+    /*
+     * 城市点本身落在 hero 文案里时，标签盒即使挪到文字外，引线仍会从标题上
+     * 穿过去。这里对普通城市和已选城市一视同仁地不画球面标签：已选城市的
+     * 时间信息由底部城市卡承载，不会丢；球面标签让位给标题。
+     */
+    const pointInAvoid = avoidRects.some(
+      (r) => item.x >= r.left && item.x <= r.right && item.y >= r.top && item.y <= r.bottom,
+    );
+    if (pointInAvoid) {
       out.set(item.id, { place: -1, shown: false });
       continue;
     }
@@ -223,6 +250,11 @@ export function layoutLabels(
       for (const other of placed) {
         clash += overlapArea(padded, other);
       }
+      // hero 文案区是硬避让：标签压到标题上，读起来像标题的一部分
+      let blocked = 0;
+      for (const avoid of avoidRects) {
+        blocked += overlapArea(padded, avoid);
+      }
       // 不得盖住其它城市点。只看可见的点：球背面的点本来就画不出来
       for (const other of items) {
         if (other.id === item.id || !other.visible) continue;
@@ -231,16 +263,16 @@ export function layoutLabels(
         }
       }
 
-      const cost = clash + oob;
+      const cost = clash + blocked * 10 + oob;
       if (cost < bestCost) {
         bestCost = cost;
         bestPlace = place;
       }
-      if (oob === 0 && clash < inBoundsCost) {
+      if (oob === 0 && blocked === 0 && clash < inBoundsCost) {
         inBoundsCost = clash;
         inBoundsPlace = place;
       }
-      if (oob === 0 && clash === 0 && cleanPlace === null) {
+      if (oob === 0 && blocked === 0 && clash === 0 && cleanPlace === null) {
         cleanPlace = place;
       }
     }

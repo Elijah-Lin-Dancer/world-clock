@@ -13,6 +13,7 @@ import '@world-clock/tz-core/all-cities';
 import { guideSlugs } from '../lib/guides';
 import { topClockCities } from '../lib/clock-landing';
 import { MEETING_PAIRS, pairHref } from '../lib/meeting-pairs';
+import { CITY_GUIDES } from '../lib/city-guides';
 import { SITE_URL } from '../config';
 
 const abs = (path: string): string => new URL(path, SITE_URL).href;
@@ -51,6 +52,8 @@ export const GET: APIRoute = async () => {
   for (const meetingPair of MEETING_PAIRS) {
     pair(pairHref(meetingPair, 'en'), pairHref(meetingPair, 'zh'), '0.65', 'monthly');
   }
+  // 100 组城市对的总索引页：承接「时区会议走廊」的聚合搜索意图。
+  pair('/meeting/pairs/', '/zh/meeting/pairs/', '0.65', 'monthly');
   pair('/clock/', '/zh/clock/', '0.7', 'monthly');
   // 前 50 城的静态时钟落地页：与 /clock/ 同一工具，但 URL 自带城市身份。
   for (const { slug } of topClockCities('en')) {
@@ -107,6 +110,12 @@ export const GET: APIRoute = async () => {
   const guideSlugsEn = await guideSlugs('en');
   for (const slug of guideSlugsEn) {
     pair(`/guides/${slug}/`, `/zh/guides/${slug}/`, '0.7', 'daily');
+  }
+
+  // 城市指南 Top 30（Phase 3 D）：每页有独立编辑内容与计算数据，给 0.7。
+  pair('/city-guide/', '/zh/city-guide/', '0.7', 'monthly');
+  for (const guide of CITY_GUIDES) {
+    pair(`/city-guide/${guide.slug}/`, `/zh/city-guide/${guide.slug}/`, '0.7', 'monthly');
   }
 
   const xml = [

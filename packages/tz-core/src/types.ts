@@ -47,6 +47,10 @@ export type LocalResolution =
 export interface WorkHours {
   readonly startMinute: number;
   readonly endMinute: number;
+  /** 午休开始（当地分钟）；与 lunchEndMinute 同时存在时从工作段里扣掉 */
+  readonly lunchStartMinute?: number;
+  /** 午休结束（当地分钟）；必须晚于 lunchStartMinute */
+  readonly lunchEndMinute?: number;
 }
 
 export interface OverlapQuery {

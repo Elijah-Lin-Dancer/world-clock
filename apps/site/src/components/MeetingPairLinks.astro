@@ -14,7 +14,15 @@ interface Props {
 }
 const { lang, exclude, showAll = false } = Astro.props;
 const base = lang === 'zh' ? '/zh' : '';
-const pairs = MEETING_PAIRS.filter((pair) => pair.slug !== exclude);
+const current = MEETING_PAIRS.find((pair) => pair.slug === exclude);
+const related = current
+  ? MEETING_PAIRS.filter(
+      (pair) =>
+        pair.slug !== exclude &&
+        (pair.a === current.a || pair.b === current.b || pair.a === current.b || pair.b === current.a),
+    ).slice(0, 6)
+  : [];
+const pairs = related.length > 0 ? related : MEETING_PAIRS.filter((pair) => pair.slug !== exclude).slice(0, 6);
 ---
 
 <nav class="mt-10 border-t border-line pt-4" aria-label={t(lang, 'pair.more')}>
@@ -33,7 +41,7 @@ const pairs = MEETING_PAIRS.filter((pair) => pair.slug !== exclude);
   </ul>
   {showAll && (
     <p class="mt-3 text-xs">
-      <a href={`${base}/meeting/`} class="text-mint underline decoration-line underline-offset-4">
+      <a href={`${base}/meeting/pairs/`} class="text-mint underline decoration-line underline-offset-4">
         {t(lang, 'pair.allCities')} →
       </a>
     </p>

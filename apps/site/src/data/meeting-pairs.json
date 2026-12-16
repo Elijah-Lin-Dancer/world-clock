@@ -149,6 +149,1356 @@
           "纽约"
         ]
       }
+    },
+    {
+      "slug": "beijing-london",
+      "a": "beijing",
+      "b": "london",
+      "names": {
+        "en": [
+          "Beijing",
+          "London"
+        ],
+        "zh": [
+          "北京",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "shenzhen-london",
+      "a": "shenzhen",
+      "b": "london",
+      "names": {
+        "en": [
+          "Shenzhen",
+          "London"
+        ],
+        "zh": [
+          "深圳",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-paris",
+      "a": "shanghai",
+      "b": "paris",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Paris"
+        ],
+        "zh": [
+          "上海",
+          "巴黎"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-paris",
+      "a": "beijing",
+      "b": "paris",
+      "names": {
+        "en": [
+          "Beijing",
+          "Paris"
+        ],
+        "zh": [
+          "北京",
+          "巴黎"
+        ]
+      }
+    },
+    {
+      "slug": "hong-kong-paris",
+      "a": "hong-kong",
+      "b": "paris",
+      "names": {
+        "en": [
+          "Hong Kong",
+          "Paris"
+        ],
+        "zh": [
+          "香港",
+          "巴黎"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-berlin",
+      "a": "shanghai",
+      "b": "berlin",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Berlin"
+        ],
+        "zh": [
+          "上海",
+          "柏林"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-berlin",
+      "a": "beijing",
+      "b": "berlin",
+      "names": {
+        "en": [
+          "Beijing",
+          "Berlin"
+        ],
+        "zh": [
+          "北京",
+          "柏林"
+        ]
+      }
+    },
+    {
+      "slug": "hong-kong-frankfurt",
+      "a": "hong-kong",
+      "b": "frankfurt",
+      "names": {
+        "en": [
+          "Hong Kong",
+          "Frankfurt"
+        ],
+        "zh": [
+          "香港",
+          "Frankfurt"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-amsterdam",
+      "a": "shanghai",
+      "b": "amsterdam",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Amsterdam"
+        ],
+        "zh": [
+          "上海",
+          "阿姆斯特丹"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-madrid",
+      "a": "beijing",
+      "b": "madrid",
+      "names": {
+        "en": [
+          "Beijing",
+          "Madrid"
+        ],
+        "zh": [
+          "北京",
+          "马德里"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-zurich",
+      "a": "shanghai",
+      "b": "zurich",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Zürich"
+        ],
+        "zh": [
+          "上海",
+          "苏黎世"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-stockholm",
+      "a": "beijing",
+      "b": "stockholm",
+      "names": {
+        "en": [
+          "Beijing",
+          "Stockholm"
+        ],
+        "zh": [
+          "北京",
+          "斯德哥尔摩"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-dubai",
+      "a": "beijing",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Beijing",
+          "Dubai"
+        ],
+        "zh": [
+          "北京",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-dubai",
+      "a": "shanghai",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Dubai"
+        ],
+        "zh": [
+          "上海",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "hong-kong-dubai",
+      "a": "hong-kong",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Hong Kong",
+          "Dubai"
+        ],
+        "zh": [
+          "香港",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "shenzhen-dubai",
+      "a": "shenzhen",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Shenzhen",
+          "Dubai"
+        ],
+        "zh": [
+          "深圳",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "singapore-dubai",
+      "a": "singapore",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Singapore",
+          "Dubai"
+        ],
+        "zh": [
+          "新加坡",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "tokyo-dubai",
+      "a": "tokyo",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Tokyo",
+          "Dubai"
+        ],
+        "zh": [
+          "东京",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "seoul-dubai",
+      "a": "seoul",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Seoul",
+          "Dubai"
+        ],
+        "zh": [
+          "首尔",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-riyadh",
+      "a": "shanghai",
+      "b": "riyadh",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Riyadh"
+        ],
+        "zh": [
+          "上海",
+          "利雅得"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-sydney",
+      "a": "shanghai",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Sydney"
+        ],
+        "zh": [
+          "上海",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-sydney",
+      "a": "beijing",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Beijing",
+          "Sydney"
+        ],
+        "zh": [
+          "北京",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "hong-kong-sydney",
+      "a": "hong-kong",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Hong Kong",
+          "Sydney"
+        ],
+        "zh": [
+          "香港",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "shenzhen-sydney",
+      "a": "shenzhen",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Shenzhen",
+          "Sydney"
+        ],
+        "zh": [
+          "深圳",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "seoul-sydney",
+      "a": "seoul",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Seoul",
+          "Sydney"
+        ],
+        "zh": [
+          "首尔",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "shanghai-auckland",
+      "a": "shanghai",
+      "b": "auckland",
+      "names": {
+        "en": [
+          "Shanghai",
+          "Auckland"
+        ],
+        "zh": [
+          "上海",
+          "奥克兰"
+        ]
+      }
+    },
+    {
+      "slug": "hong-kong-auckland",
+      "a": "hong-kong",
+      "b": "auckland",
+      "names": {
+        "en": [
+          "Hong Kong",
+          "Auckland"
+        ],
+        "zh": [
+          "香港",
+          "奥克兰"
+        ]
+      }
+    },
+    {
+      "slug": "tokyo-auckland",
+      "a": "tokyo",
+      "b": "auckland",
+      "names": {
+        "en": [
+          "Tokyo",
+          "Auckland"
+        ],
+        "zh": [
+          "东京",
+          "奥克兰"
+        ]
+      }
+    },
+    {
+      "slug": "singapore-london",
+      "a": "singapore",
+      "b": "london",
+      "names": {
+        "en": [
+          "Singapore",
+          "London"
+        ],
+        "zh": [
+          "新加坡",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "bangkok-london",
+      "a": "bangkok",
+      "b": "london",
+      "names": {
+        "en": [
+          "Bangkok",
+          "London"
+        ],
+        "zh": [
+          "曼谷",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "jakarta-london",
+      "a": "jakarta",
+      "b": "london",
+      "names": {
+        "en": [
+          "Jakarta",
+          "London"
+        ],
+        "zh": [
+          "雅加达",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "kuala-lumpur-london",
+      "a": "kuala-lumpur",
+      "b": "london",
+      "names": {
+        "en": [
+          "Kuala Lumpur",
+          "London"
+        ],
+        "zh": [
+          "吉隆坡",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "singapore-paris",
+      "a": "singapore",
+      "b": "paris",
+      "names": {
+        "en": [
+          "Singapore",
+          "Paris"
+        ],
+        "zh": [
+          "新加坡",
+          "巴黎"
+        ]
+      }
+    },
+    {
+      "slug": "bangkok-berlin",
+      "a": "bangkok",
+      "b": "berlin",
+      "names": {
+        "en": [
+          "Bangkok",
+          "Berlin"
+        ],
+        "zh": [
+          "曼谷",
+          "柏林"
+        ]
+      }
+    },
+    {
+      "slug": "mumbai-london",
+      "a": "mumbai",
+      "b": "london",
+      "names": {
+        "en": [
+          "Mumbai",
+          "London"
+        ],
+        "zh": [
+          "Mumbai",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "new-delhi-london",
+      "a": "new-delhi",
+      "b": "london",
+      "names": {
+        "en": [
+          "New Delhi",
+          "London"
+        ],
+        "zh": [
+          "新德里",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "bengaluru-london",
+      "a": "bengaluru",
+      "b": "london",
+      "names": {
+        "en": [
+          "Bengaluru",
+          "London"
+        ],
+        "zh": [
+          "Bengaluru",
+          "伦敦"
+        ]
+      }
+    },
+    {
+      "slug": "mumbai-paris",
+      "a": "mumbai",
+      "b": "paris",
+      "names": {
+        "en": [
+          "Mumbai",
+          "Paris"
+        ],
+        "zh": [
+          "Mumbai",
+          "巴黎"
+        ]
+      }
+    },
+    {
+      "slug": "mumbai-dubai",
+      "a": "mumbai",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Mumbai",
+          "Dubai"
+        ],
+        "zh": [
+          "Mumbai",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "new-delhi-dubai",
+      "a": "new-delhi",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "New Delhi",
+          "Dubai"
+        ],
+        "zh": [
+          "新德里",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "london-boston",
+      "a": "london",
+      "b": "boston",
+      "names": {
+        "en": [
+          "London",
+          "Boston"
+        ],
+        "zh": [
+          "伦敦",
+          "波士顿"
+        ]
+      }
+    },
+    {
+      "slug": "london-chicago",
+      "a": "london",
+      "b": "chicago",
+      "names": {
+        "en": [
+          "London",
+          "Chicago"
+        ],
+        "zh": [
+          "伦敦",
+          "芝加哥"
+        ]
+      }
+    },
+    {
+      "slug": "london-austin",
+      "a": "london",
+      "b": "austin",
+      "names": {
+        "en": [
+          "London",
+          "Austin"
+        ],
+        "zh": [
+          "伦敦",
+          "奥斯汀"
+        ]
+      }
+    },
+    {
+      "slug": "london-mexico-city",
+      "a": "london",
+      "b": "mexico-city",
+      "names": {
+        "en": [
+          "London",
+          "Mexico City"
+        ],
+        "zh": [
+          "伦敦",
+          "墨西哥城"
+        ]
+      }
+    },
+    {
+      "slug": "london-bogota",
+      "a": "london",
+      "b": "bogota",
+      "names": {
+        "en": [
+          "London",
+          "Bogotá"
+        ],
+        "zh": [
+          "伦敦",
+          "波哥大"
+        ]
+      }
+    },
+    {
+      "slug": "london-lima",
+      "a": "london",
+      "b": "lima",
+      "names": {
+        "en": [
+          "London",
+          "Lima"
+        ],
+        "zh": [
+          "伦敦",
+          "利马"
+        ]
+      }
+    },
+    {
+      "slug": "london-buenos-aires",
+      "a": "london",
+      "b": "buenos-aires",
+      "names": {
+        "en": [
+          "London",
+          "Buenos Aires"
+        ],
+        "zh": [
+          "伦敦",
+          "布宜诺斯艾利斯"
+        ]
+      }
+    },
+    {
+      "slug": "london-santiago",
+      "a": "london",
+      "b": "santiago",
+      "names": {
+        "en": [
+          "London",
+          "Santiago"
+        ],
+        "zh": [
+          "伦敦",
+          "圣地亚哥"
+        ]
+      }
+    },
+    {
+      "slug": "paris-new-york",
+      "a": "paris",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Paris",
+          "New York"
+        ],
+        "zh": [
+          "巴黎",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "berlin-toronto",
+      "a": "berlin",
+      "b": "toronto",
+      "names": {
+        "en": [
+          "Berlin",
+          "Toronto"
+        ],
+        "zh": [
+          "柏林",
+          "多伦多"
+        ]
+      }
+    },
+    {
+      "slug": "madrid-new-york",
+      "a": "madrid",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Madrid",
+          "New York"
+        ],
+        "zh": [
+          "马德里",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "amsterdam-new-york",
+      "a": "amsterdam",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Amsterdam",
+          "New York"
+        ],
+        "zh": [
+          "阿姆斯特丹",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "frankfurt-new-york",
+      "a": "frankfurt",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Frankfurt",
+          "New York"
+        ],
+        "zh": [
+          "Frankfurt",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "london-vancouver",
+      "a": "london",
+      "b": "vancouver",
+      "names": {
+        "en": [
+          "London",
+          "Vancouver"
+        ],
+        "zh": [
+          "伦敦",
+          "温哥华"
+        ]
+      }
+    },
+    {
+      "slug": "new-york-chicago",
+      "a": "new-york",
+      "b": "chicago",
+      "names": {
+        "en": [
+          "New York",
+          "Chicago"
+        ],
+        "zh": [
+          "纽约",
+          "芝加哥"
+        ]
+      }
+    },
+    {
+      "slug": "new-york-austin",
+      "a": "new-york",
+      "b": "austin",
+      "names": {
+        "en": [
+          "New York",
+          "Austin"
+        ],
+        "zh": [
+          "纽约",
+          "奥斯汀"
+        ]
+      }
+    },
+    {
+      "slug": "new-york-mexico-city",
+      "a": "new-york",
+      "b": "mexico-city",
+      "names": {
+        "en": [
+          "New York",
+          "Mexico City"
+        ],
+        "zh": [
+          "纽约",
+          "墨西哥城"
+        ]
+      }
+    },
+    {
+      "slug": "new-york-sao-paulo",
+      "a": "new-york",
+      "b": "sao-paulo",
+      "names": {
+        "en": [
+          "New York",
+          "São Paulo"
+        ],
+        "zh": [
+          "纽约",
+          "圣保罗"
+        ]
+      }
+    },
+    {
+      "slug": "new-york-buenos-aires",
+      "a": "new-york",
+      "b": "buenos-aires",
+      "names": {
+        "en": [
+          "New York",
+          "Buenos Aires"
+        ],
+        "zh": [
+          "纽约",
+          "布宜诺斯艾利斯"
+        ]
+      }
+    },
+    {
+      "slug": "san-francisco-new-york",
+      "a": "san-francisco",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "San Francisco",
+          "New York"
+        ],
+        "zh": [
+          "旧金山",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "seattle-new-york",
+      "a": "seattle",
+      "b": "new-york",
+      "names": {
+        "en": [
+          "Seattle",
+          "New York"
+        ],
+        "zh": [
+          "西雅图",
+          "纽约"
+        ]
+      }
+    },
+    {
+      "slug": "toronto-mexico-city",
+      "a": "toronto",
+      "b": "mexico-city",
+      "names": {
+        "en": [
+          "Toronto",
+          "Mexico City"
+        ],
+        "zh": [
+          "多伦多",
+          "墨西哥城"
+        ]
+      }
+    },
+    {
+      "slug": "los-angeles-sydney",
+      "a": "los-angeles",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Los Angeles",
+          "Sydney"
+        ],
+        "zh": [
+          "洛杉矶",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "san-francisco-sydney",
+      "a": "san-francisco",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "San Francisco",
+          "Sydney"
+        ],
+        "zh": [
+          "旧金山",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "vancouver-sydney",
+      "a": "vancouver",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Vancouver",
+          "Sydney"
+        ],
+        "zh": [
+          "温哥华",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "los-angeles-auckland",
+      "a": "los-angeles",
+      "b": "auckland",
+      "names": {
+        "en": [
+          "Los Angeles",
+          "Auckland"
+        ],
+        "zh": [
+          "洛杉矶",
+          "奥克兰"
+        ]
+      }
+    },
+    {
+      "slug": "san-francisco-auckland",
+      "a": "san-francisco",
+      "b": "auckland",
+      "names": {
+        "en": [
+          "San Francisco",
+          "Auckland"
+        ],
+        "zh": [
+          "旧金山",
+          "奥克兰"
+        ]
+      }
+    },
+    {
+      "slug": "london-riyadh",
+      "a": "london",
+      "b": "riyadh",
+      "names": {
+        "en": [
+          "London",
+          "Riyadh"
+        ],
+        "zh": [
+          "伦敦",
+          "利雅得"
+        ]
+      }
+    },
+    {
+      "slug": "london-johannesburg",
+      "a": "london",
+      "b": "johannesburg",
+      "names": {
+        "en": [
+          "London",
+          "Johannesburg"
+        ],
+        "zh": [
+          "伦敦",
+          "约翰内斯堡"
+        ]
+      }
+    },
+    {
+      "slug": "london-nairobi",
+      "a": "london",
+      "b": "nairobi",
+      "names": {
+        "en": [
+          "London",
+          "Nairobi"
+        ],
+        "zh": [
+          "伦敦",
+          "内罗毕"
+        ]
+      }
+    },
+    {
+      "slug": "london-cairo",
+      "a": "london",
+      "b": "cairo",
+      "names": {
+        "en": [
+          "London",
+          "Cairo"
+        ],
+        "zh": [
+          "伦敦",
+          "开罗"
+        ]
+      }
+    },
+    {
+      "slug": "paris-dubai",
+      "a": "paris",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Paris",
+          "Dubai"
+        ],
+        "zh": [
+          "巴黎",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "berlin-dubai",
+      "a": "berlin",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Berlin",
+          "Dubai"
+        ],
+        "zh": [
+          "柏林",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "istanbul-singapore",
+      "a": "istanbul",
+      "b": "singapore",
+      "names": {
+        "en": [
+          "Istanbul",
+          "Singapore"
+        ],
+        "zh": [
+          "伊斯坦布尔",
+          "新加坡"
+        ]
+      }
+    },
+    {
+      "slug": "istanbul-tokyo",
+      "a": "istanbul",
+      "b": "tokyo",
+      "names": {
+        "en": [
+          "Istanbul",
+          "Tokyo"
+        ],
+        "zh": [
+          "伊斯坦布尔",
+          "东京"
+        ]
+      }
+    },
+    {
+      "slug": "nairobi-dubai",
+      "a": "nairobi",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Nairobi",
+          "Dubai"
+        ],
+        "zh": [
+          "内罗毕",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "london-paris",
+      "a": "london",
+      "b": "paris",
+      "names": {
+        "en": [
+          "London",
+          "Paris"
+        ],
+        "zh": [
+          "伦敦",
+          "巴黎"
+        ]
+      }
+    },
+    {
+      "slug": "london-amsterdam",
+      "a": "london",
+      "b": "amsterdam",
+      "names": {
+        "en": [
+          "London",
+          "Amsterdam"
+        ],
+        "zh": [
+          "伦敦",
+          "阿姆斯特丹"
+        ]
+      }
+    },
+    {
+      "slug": "london-madrid",
+      "a": "london",
+      "b": "madrid",
+      "names": {
+        "en": [
+          "London",
+          "Madrid"
+        ],
+        "zh": [
+          "伦敦",
+          "马德里"
+        ]
+      }
+    },
+    {
+      "slug": "london-rome",
+      "a": "london",
+      "b": "rome",
+      "names": {
+        "en": [
+          "London",
+          "Rome"
+        ],
+        "zh": [
+          "伦敦",
+          "罗马"
+        ]
+      }
+    },
+    {
+      "slug": "london-zurich",
+      "a": "london",
+      "b": "zurich",
+      "names": {
+        "en": [
+          "London",
+          "Zürich"
+        ],
+        "zh": [
+          "伦敦",
+          "苏黎世"
+        ]
+      }
+    },
+    {
+      "slug": "london-stockholm",
+      "a": "london",
+      "b": "stockholm",
+      "names": {
+        "en": [
+          "London",
+          "Stockholm"
+        ],
+        "zh": [
+          "伦敦",
+          "斯德哥尔摩"
+        ]
+      }
+    },
+    {
+      "slug": "london-istanbul",
+      "a": "london",
+      "b": "istanbul",
+      "names": {
+        "en": [
+          "London",
+          "Istanbul"
+        ],
+        "zh": [
+          "伦敦",
+          "伊斯坦布尔"
+        ]
+      }
+    },
+    {
+      "slug": "dubai-riyadh",
+      "a": "dubai",
+      "b": "riyadh",
+      "names": {
+        "en": [
+          "Dubai",
+          "Riyadh"
+        ],
+        "zh": [
+          "迪拜",
+          "利雅得"
+        ]
+      }
+    },
+    {
+      "slug": "cairo-dubai",
+      "a": "cairo",
+      "b": "dubai",
+      "names": {
+        "en": [
+          "Cairo",
+          "Dubai"
+        ],
+        "zh": [
+          "开罗",
+          "迪拜"
+        ]
+      }
+    },
+    {
+      "slug": "london-frankfurt",
+      "a": "london",
+      "b": "frankfurt",
+      "names": {
+        "en": [
+          "London",
+          "Frankfurt"
+        ],
+        "zh": [
+          "伦敦",
+          "Frankfurt"
+        ]
+      }
+    },
+    {
+      "slug": "amsterdam-boston",
+      "a": "amsterdam",
+      "b": "boston",
+      "names": {
+        "en": [
+          "Amsterdam",
+          "Boston"
+        ],
+        "zh": [
+          "阿姆斯特丹",
+          "波士顿"
+        ]
+      }
+    },
+    {
+      "slug": "amsterdam-toronto",
+      "a": "amsterdam",
+      "b": "toronto",
+      "names": {
+        "en": [
+          "Amsterdam",
+          "Toronto"
+        ],
+        "zh": [
+          "阿姆斯特丹",
+          "多伦多"
+        ]
+      }
+    },
+    {
+      "slug": "bangkok-sydney",
+      "a": "bangkok",
+      "b": "sydney",
+      "names": {
+        "en": [
+          "Bangkok",
+          "Sydney"
+        ],
+        "zh": [
+          "曼谷",
+          "悉尼"
+        ]
+      }
+    },
+    {
+      "slug": "beijing-istanbul",
+      "a": "beijing",
+      "b": "istanbul",
+      "names": {
+        "en": [
+          "Beijing",
+          "Istanbul"
+        ],
+        "zh": [
+          "北京",
+          "伊斯坦布尔"
+        ]
+      }
     }
   ]
 }

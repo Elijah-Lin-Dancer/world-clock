@@ -53,19 +53,38 @@ function ymdOf(local: LocalDateTime): string {
 }
 
 /** 某城市某个**本地**日历日的工作区间（绝对时刻，半开）。 */
-function workIntervalOf(
+function workIntervalsOf(
   zone: string,
   date: string,
   work: WorkHours,
-): { start: number; end: number } {
+): { start: number; end: number }[] {
   const [year, month, day] = date.split('-').map(Number);
-  const start = firstInstantOf(
-    resolveLocal(zone, localFromMinuteOfDay(year!, month!, day!, work.startMinute)),
-  );
-  const end = firstInstantOf(
-    resolveLocal(zone, localFromMinuteOfDay(year!, month!, day!, work.endMinute)),
-  );
-  return { start, end };
+  const at = (minuteOfDay: number): number =>
+    firstInstantOf(resolveLocal(zone, localFromMinuteOfDay(year!, month!, day!, minuteOfDay))) as number;
+  const start = at(work.startMinute);
+  const end = at(work.endMinute);
+  if (end <= start) return [];
+
+  const lunchStart = work.lunchStartMinute;
+  const lunchEnd = work.lunchEndMinute;
+  if (
+    lunchStart === undefined ||
+    lunchEnd === undefined ||
+    !Number.isInteger(lunchStart) ||
+    !Number.isInteger(lunchEnd) ||
+    lunchStart <= work.startMinute ||
+    lunchEnd >= work.endMinute ||
+    lunchEnd <= lunchStart
+  ) {
+    return [{ start, end }];
+  }
+
+  const lunchStartAbs = at(lunchStart);
+  const lunchEndAbs = at(lunchEnd);
+  const out: { start: number; end: number }[] = [];
+  if (lunchStartAbs > start) out.push({ start, end: lunchStartAbs });
+  if (lunchEndAbs < end) out.push({ start: lunchEndAbs, end });
+  return out;
 }
 
 /**
@@ -86,8 +105,9 @@ function piecesWithin(
 
   const out: { start: number; end: number }[] = [];
   for (const day of days) {
-    const piece = workIntervalOf(zone, day, work);
-    if (piece.end > window.start && piece.start < window.end) out.push(piece);
+    for (const piece of workIntervalsOf(zone, day, work)) {
+      if (piece.end > window.start && piece.start < window.end) out.push(piece);
+    }
   }
   return out.sort((a, b) => a.start - b.start);
 }
@@ -117,21 +137,39 @@ export function findOverlap(query: OverlapQuery): readonly OverlapSlot[] {
   if (work.endMinute <= work.startMinute) {
     throw new RangeError('work.endMinute must be greater than work.startMinute (same-day window)');
   }
+  if ((work.lunchStartMinute === undefined) !== (work.lunchEndMinute === undefined)) {
+    throw new RangeError('lunchStartMinute and lunchEndMinute must be provided together');
+  }
+  if (work.lunchStartMinute !== undefined && work.lunchEndMinute !== undefined) {
+    assertMinuteOfDay(work.lunchStartMinute, 'work.lunchStartMinute');
+    assertMinuteOfDay(work.lunchEndMinute, 'work.lunchEndMinute');
+    if (
+      work.lunchStartMinute <= work.startMinute ||
+      work.lunchEndMinute >= work.endMinute ||
+      work.lunchEndMinute <= work.lunchStartMinute
+    ) {
+      throw new RangeError('lunch break must sit inside the work window');
+    }
+  }
 
   for (const zone of zones) assertZone(zone);
 
   // 锚点必须是 zones 里的一座；不在就退化为第一座（调用方约定了顺序，但不该因此崩）
   const anchorZone = zones.includes(query.anchorZone) ? query.anchorZone : zones[0]!;
-  const anchorPiece = workIntervalOf(anchorZone, date, work);
-  if (anchorPiece.end <= anchorPiece.start) return [];
+  const anchorPieces = workIntervalsOf(anchorZone, date, work);
+  if (anchorPieces.length === 0) return [];
+  const anchorSpan = {
+    start: anchorPieces[0]!.start,
+    end: anchorPieces[anchorPieces.length - 1]!.end,
+  };
 
   // 逐城收窄：每加一座城，就把候选区间集合与它的工作段求交
-  let windows: { start: number; end: number }[] = [anchorPiece];
+  let windows: { start: number; end: number }[] = anchorPieces;
   for (const zone of zones) {
     if (zone === anchorZone) continue;
     const next: { start: number; end: number }[] = [];
     for (const window of windows) {
-      for (const piece of piecesWithin(zone, anchorPiece, work)) {
+      for (const piece of piecesWithin(zone, anchorSpan, work)) {
         const start = Math.max(window.start, piece.start);
         const end = Math.min(window.end, piece.end);
         if (end > start) next.push({ start, end });

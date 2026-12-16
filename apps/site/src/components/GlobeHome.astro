@@ -330,11 +330,15 @@ const starsNear = starShadows(STAR_LAYERS.near);
       <p class="flex flex-wrap items-center gap-x-2 text-xs leading-relaxed text-ink-faint">
         <a href={`${base}/cities`} class="hero-foot-link">{t(lang, 'citypage.indexTitle')}</a>
         <span aria-hidden="true">·</span>
+        <a href={`${base}/my-cities`} class="hero-foot-link">{t(lang, 'myCities.title')}</a>
+        <span aria-hidden="true">·</span>
         <a href={`${base}/zones`} class="hero-foot-link">{t(lang, 'zonepage.indexTitle')}</a>
         <span aria-hidden="true">·</span>
         <a href={`${base}/countries`} class="hero-foot-link">{t(lang, 'countrypage.indexTitle')}</a>
         <span aria-hidden="true">·</span>
         <a href={`${base}/guides`} class="hero-foot-link">{t(lang, 'guide.indexTitle')}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${base}/city-guide`} class="hero-foot-link">{lang === 'zh' ? '城市指南' : 'City guides'}</a>
         <span aria-hidden="true">·</span>
         <a href={`${base}/about`} class="hero-foot-link">{t(lang, 'nav.about')}</a>
       </p>
@@ -356,6 +360,7 @@ const starsNear = starShadows(STAR_LAYERS.near);
   } from '@world-clock/tz-core';
   import { deltaLabel } from '../lib/time-format';
   import { webGLSupport } from '../lib/webgl-support';
+  import { heroAvoidRect } from '../lib/hero-avoid';
   import { creditParts } from '../lib/credit';
   import { plainText } from '../lib/plain-text';
   import { readInStorage, unlockInStorage } from '../lib/game-storage';
@@ -1035,6 +1040,7 @@ const starsNear = starShadows(STAR_LAYERS.near);
           const handle = mod.mountGlobe(canvas, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             sunOverride,
+            avoid: () => heroAvoidRect(root, stage),
             bordersUrl: `${import.meta.env.BASE_URL}earth-borders.png`,
             cityLayer: true,
             graticule: true,

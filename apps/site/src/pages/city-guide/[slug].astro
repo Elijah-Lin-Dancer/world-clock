@@ -1,0 +1,11 @@
+---
+import CityGuidePage from '../../components/CityGuidePage.astro';
+import { CITY_GUIDES } from '../../lib/city-guides';
+
+export function getStaticPaths() {
+  return CITY_GUIDES.map((guide) => ({ params: { slug: guide.slug }, props: { guide } }));
+}
+
+const { guide } = Astro.props;
+---
+<CityGuidePage guide={guide} lang="en" />

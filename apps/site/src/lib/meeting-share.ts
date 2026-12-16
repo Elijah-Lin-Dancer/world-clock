@@ -113,13 +113,21 @@ export function detectVisitorZone(): string {
 export function shareQuery(params: {
   readonly zones: readonly string[];
   readonly date: string;
-  readonly work: { readonly startHour: number; readonly endHour: number };
+  readonly work: {
+    readonly startHour: number;
+    readonly endHour: number;
+    readonly lunchStartHour?: number;
+    readonly lunchEndHour?: number;
+  };
   readonly pick: number;
 }): string {
   const p = new URLSearchParams();
   p.set('zones', params.zones.join(','));
   p.set('date', params.date);
   p.set('work', `${params.work.startHour}-${params.work.endHour}`);
+  if (params.work.lunchStartHour !== undefined && params.work.lunchEndHour !== undefined) {
+    p.set('lunch', `${params.work.lunchStartHour}-${params.work.lunchEndHour}`);
+  }
   p.set('pick', String(params.pick));
   return p.toString();
 }

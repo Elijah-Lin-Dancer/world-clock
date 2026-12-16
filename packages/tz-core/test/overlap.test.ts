@@ -101,6 +101,50 @@ describe('findOverlap · 夏令时影响', () => {
   });
 });
 
+describe('findOverlap · 午休', () => {
+  it('午休把重叠窗口切成两段，而不是整段消失', () => {
+    const slots = findOverlap({
+      zones: ['Asia/Shanghai', 'Asia/Tokyo'],
+      date: '2026-12-09',
+      anchorZone: 'Asia/Shanghai',
+      work: {
+        startMinute: 9 * 60,
+        endMinute: 18 * 60,
+        lunchStartMinute: 12 * 60,
+        lunchEndMinute: 13 * 60,
+      },
+    });
+
+    expect(slots).toHaveLength(2);
+    expect(slots.map((s) => s.minutes)).toEqual([120, 240]);
+  });
+
+  it('午休必须成对出现，且落在工作段内', () => {
+    expect(() =>
+      findOverlap({
+        zones: ['Asia/Shanghai', 'Asia/Tokyo'],
+        date: '2026-12-09',
+        anchorZone: 'Asia/Shanghai',
+        work: { startMinute: 9 * 60, endMinute: 18 * 60, lunchStartMinute: 12 * 60 },
+      }),
+    ).toThrow(RangeError);
+
+    expect(() =>
+      findOverlap({
+        zones: ['Asia/Shanghai', 'Asia/Tokyo'],
+        date: '2026-12-09',
+        anchorZone: 'Asia/Shanghai',
+        work: {
+          startMinute: 9 * 60,
+          endMinute: 18 * 60,
+          lunchStartMinute: 8 * 60,
+          lunchEndMinute: 13 * 60,
+        },
+      }),
+    ).toThrow(RangeError);
+  });
+});
+
 describe('findOverlap · 参数校验', () => {
   it('少于两个时区抛 RangeError', () => {
     expect(() =>
